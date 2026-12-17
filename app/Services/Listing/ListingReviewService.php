@@ -291,12 +291,19 @@ class ListingReviewService
 
     public function respondToReview(User $owner, ListingReview $review, string $content): ListingReviewResponse
     {
-        return ListingReviewResponse::updateOrCreate(
-            ['listing_review_id' => $review->id],
-            [
-                'owner_id' => $owner->id,
-                'content' => trim($content),
-            ],
-        );
+        return DB::transaction(function () use ($owner, $review, $content): ListingReviewResponse {
+            ListingReview::query()
+                ->whereKey($review->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            return ListingReviewResponse::updateOrCreate(
+                ['listing_review_id' => $review->id],
+                [
+                    'owner_id' => $owner->id,
+                    'content' => trim($content),
+                ],
+            );
+        });
     }
 }
