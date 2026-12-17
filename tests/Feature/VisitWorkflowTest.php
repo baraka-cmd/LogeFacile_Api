@@ -310,4 +310,23 @@ class VisitWorkflowTest extends TestCase
         Sanctum::actingAs($this->tenant);
         $this->postJson("/api/v1/me/visits/{$visit->id}/confirm")->assertOk();
     }
+    public function test_visit_resource_never_falls_back_to_private_owner_phone(): void
+    {
+        $visit = $this->requestVisit(now()->addDays(2));
+
+        Sanctum::actingAs($this->tenant);
+        $this->getJson("/api/v1/me/visits/{$visit->id}")
+            ->assertOk()
+            ->assertJsonPath('data.owner.phone', null);
+
+        $this->owner->profile()->update([
+            'public_phone' => '+243810000099',
+            'contact_phone_visible' => true,
+        ]);
+
+        $this->getJson("/api/v1/me/visits/{$visit->id}")
+            ->assertOk()
+            ->assertJsonPath('data.owner.phone', '+243810000099');
+    }
+
 }
