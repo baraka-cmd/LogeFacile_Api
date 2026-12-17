@@ -3,6 +3,8 @@
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\Profile\ProfileSummaryController;
+use App\Http\Controllers\Api\About\AboutController;
 use App\Http\Controllers\Api\Product\ProductController;
 use App\Http\Controllers\Api\CategoryController;
 use App\Http\Controllers\Api\BrandController;
@@ -63,6 +65,8 @@ use App\Http\Controllers\Api\Visit\VisitController;
 // 🔓 ROUTES PUBLIQUES (SANS AUTHENTIFICATION)
 // ============================================
 Route::prefix('v1')->group(function () {
+    Route::get('/app/about', [AboutController::class, 'show'])->middleware('throttle:60,1');
+
     // ============ PROPRIÉTAIRES PUBLICS ============
     Route::get('/proprietaires', [PublicOwnerController::class, 'index'])
         ->middleware('throttle:60,1');
@@ -74,6 +78,8 @@ Route::prefix('v1')->group(function () {
     Route::prefix('annonces')->group(function () {
         Route::get('/suggestions', [PublicListingController::class, 'suggestions'])
             ->middleware('throttle:30,1');
+        Route::get('/categories', [PublicListingController::class, 'categories'])
+            ->middleware('throttle:60,1');
         Route::get('/', [PublicListingController::class, 'index'])
             ->middleware('throttle:60,1');
         Route::get('/{listing}/reviews', [ListingReviewController::class, 'index'])
@@ -97,6 +103,10 @@ Route::prefix('v1')->group(function () {
             ->middleware('throttle:auth');
         Route::post('/refresh-token', [AuthController::class, 'refreshToken'])
             ->middleware('throttle:auth');
+        Route::get('/verify-email/{id}/{hash}', [AuthController::class, 'verifyEmail'])
+            ->whereNumber('id')
+            ->middleware(['signed', 'throttle:6,1'])
+            ->name('verification.verify');
     });
     
     // ============ PRODUITS (PUBLIC) ============
@@ -150,8 +160,12 @@ Route::prefix('v1')->group(function () {
 // 🔒 ROUTES PROTÉGÉES (AUTHENTIFICATION REQUISE)
 // ============================================
 Route::prefix('v1')->middleware(['auth:sanctum', 'user.active'])->group(function () {
+    Route::get('/me/profile-summary', ProfileSummaryController::class)
+        ->middleware('role:tenant,client,owner,seller');
     Route::get('/me/preferences', [UserPreferencesController::class, 'show']);
     Route::put('/me/preferences', [UserPreferencesController::class, 'update']);
+    Route::post('/auth/email/verification-notification', [AuthController::class, 'resendVerification'])
+        ->middleware('throttle:6,1');
     Route::post('/proprietaire/onboarding/dismiss', [OwnerDashboardController::class, 'dismissOnboarding'])
         ->middleware('role:owner');
     Route::post('/proprietaire/onboarding/reopen', [OwnerDashboardController::class, 'reopenOnboarding'])
@@ -165,16 +179,9 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'user.active'])->group(function
     Route::prefix('me/favoris')
         ->middleware('role:tenant,client')
         ->group(function () {
-            Route::get('/', [\App\Http\Controllers\Api\Listing\ListingFavoriteController::class, 'index'])
-                ->middleware('throttle:60,1');
-            Route::delete('/', [\App\Http\Controllers\Api\Listing\ListingFavoriteController::class, 'clear'])
-                ->middleware('throttle:10,1');
-            Route::put('/{listing}', [\App\Http\Controllers\Api\Listing\ListingFavoriteController::class, 'store'])
-                ->whereNumber('listing')
-                ->middleware('throttle:30,1');
-            Route::delete('/{listing}', [\App\Http\Controllers\Api\Listing\ListingFavoriteController::class, 'destroy'])
-                ->whereNumber('listing')
-                ->middleware('throttle:30,1');
+            Route::get('/', [\App\Http\Controllers\Api\Listing\ListingFavoriteController::class, 'index']);
+            Route::put('/{listing}', [\App\Http\Controllers\Api\Listing\ListingFavoriteController::class, 'store']);
+            Route::delete('/{listing}', [\App\Http\Controllers\Api\Listing\ListingFavoriteController::class, 'destroy']);
         });
 
     // ============ VISITES (LOCATAIRE) ============
@@ -186,7 +193,6 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'user.active'])->group(function
             Route::get('/{visit}', [VisitController::class, 'show'])->whereNumber('visit');
             Route::post('/{visit}/confirm', [VisitController::class, 'confirm'])->whereNumber('visit');
             Route::post('/{visit}/propose-time', [VisitController::class, 'proposeTime'])->whereNumber('visit');
-            Route::post('/{visit}/decline-proposal', [VisitController::class, 'declineProposal'])->whereNumber('visit');
             Route::post('/{visit}/cancel', [VisitController::class, 'cancel'])->whereNumber('visit');
         });
 
@@ -222,7 +228,6 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'user.active'])->group(function
             Route::post('/{visit}/reject', [VisitController::class, 'reject'])->whereNumber('visit');
             Route::post('/{visit}/confirm', [VisitController::class, 'confirm'])->whereNumber('visit');
             Route::post('/{visit}/propose-time', [VisitController::class, 'proposeTime'])->whereNumber('visit');
-            Route::post('/{visit}/decline-proposal', [VisitController::class, 'declineProposal'])->whereNumber('visit');
             Route::post('/{visit}/cancel', [VisitController::class, 'cancel'])->whereNumber('visit');
             Route::post('/{visit}/complete', [VisitController::class, 'complete'])->whereNumber('visit');
             Route::post('/{visit}/no-show', [VisitController::class, 'noShow'])->whereNumber('visit');
@@ -230,7 +235,7 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'user.active'])->group(function
 
     // ============ ANNONCES IMMOBILIÈRES (PROPRIÉTAIRE) ============
     Route::prefix('owner/listings')
-        ->middleware('role:owner,seller')
+        ->middleware('role:owner')
         ->group(function () {
             Route::get('/', [\App\Http\Controllers\Api\Owner\ListingController::class, 'index']);
             Route::post('/', [\App\Http\Controllers\Api\Owner\ListingController::class, 'store']);
