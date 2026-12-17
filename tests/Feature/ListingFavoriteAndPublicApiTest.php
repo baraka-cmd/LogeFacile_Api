@@ -440,6 +440,84 @@ class ListingFavoriteAndPublicApiTest extends TestCase
         $this->assertDatabaseCount('listing_favorites', 0);
     }
 
+    public function test_tenant_can_clear_all_favorites_without_affecting_another_tenant(): void
+    {
+        $first = Listing::create([
+            'owner_id' => $this->owner->id,
+            'title' => 'Premier logement',
+            'neighborhood' => 'Katindo',
+            'monthly_rent' => 180,
+            'currency' => 'USD',
+            'bedrooms' => 2,
+            'description' => 'Premier logement disponible.',
+            'status' => 'published',
+            'availability_status' => 'available',
+        ]);
+        $second = Listing::create([
+            'owner_id' => $this->owner->id,
+            'title' => 'Deuxième logement',
+            'neighborhood' => 'Himbi',
+            'monthly_rent' => 220,
+            'currency' => 'USD',
+            'bedrooms' => 3,
+            'description' => 'Deuxième logement disponible.',
+            'status' => 'published',
+            'availability_status' => 'available',
+        ]);
+
+        $this->tenant->listingFavorites()->createMany([
+            ['listing_id' => $first->id],
+            ['listing_id' => $second->id],
+        ]);
+        $this->otherTenant->listingFavorites()->create([
+            'listing_id' => $first->id,
+        ]);
+
+        Sanctum::actingAs($this->tenant);
+
+        $this->deleteJson('/api/v1/me/favoris')
+            ->assertOk()
+            ->assertJsonPath('data.deleted_count', 2)
+            ->assertJsonPath('data.is_empty', true);
+
+        $this->assertDatabaseMissing('listing_favorites', [
+            'user_id' => $this->tenant->id,
+        ]);
+        $this->assertDatabaseHas('listing_favorites', [
+            'user_id' => $this->otherTenant->id,
+            'listing_id' => $first->id,
+        ]);
+
+        $this->deleteJson('/api/v1/me/favoris')
+            ->assertOk()
+            ->assertJsonPath('data.deleted_count', 0);
+    }
+
+    public function test_tenant_cannot_favorite_a_listing_that_is_not_publicly_available(): void
+    {
+        $unavailable = Listing::create([
+            'owner_id' => $this->owner->id,
+            'title' => 'Logement déjà loué',
+            'neighborhood' => 'Katindo',
+            'monthly_rent' => 180,
+            'currency' => 'USD',
+            'bedrooms' => 2,
+            'description' => 'Logement déjà loué.',
+            'status' => 'published',
+            'availability_status' => 'rented',
+        ]);
+
+        Sanctum::actingAs($this->tenant);
+
+        $this->putJson('/api/v1/me/favoris/'.$unavailable->id)
+            ->assertUnprocessable();
+
+        $this->assertDatabaseMissing('listing_favorites', [
+            'user_id' => $this->tenant->id,
+            'listing_id' => $unavailable->id,
+        ]);
+    }
+
     public function test_legacy_client_role_can_list_and_manage_listing_favorites(): void
     {
         $listing = Listing::create([
