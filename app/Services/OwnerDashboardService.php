@@ -16,7 +16,7 @@ class OwnerDashboardService
         $visits = Visit::query()->where('owner_id', $owner->id);
         $reviews = ListingReview::query()->whereHas(
             'listing',
-            fn ($query) => $query->where('owner_id', $owner->id),
+            fn ($query) => $query->withTrashed()->where('owner_id', $owner->id),
         );
 
         $todayStart = now()->startOfDay();
@@ -37,10 +37,17 @@ class OwnerDashboardService
             'annonces_a_corriger' => (clone $listings)
                 ->where('moderation_status', 'flagged')
                 ->count(),
-            'visites_en_attente' => (clone $visits)->where('status', 'pending')->count(),
+            'visites_en_attente' => (clone $visits)->where(function ($query) {
+                $query->where('status', 'pending')
+                    ->orWhere(function ($reschedule) {
+                        $reschedule->where('status', 'reschedule_pending')
+                            ->whereColumn('proposed_by', 'tenant_id');
+                    });
+            })->count(),
             'visites_aujourdhui' => (clone $visits)
                 ->where('status', 'confirmed')
-                ->whereBetween('scheduled_at', [$todayStart, $tomorrowStart])
+                ->where('scheduled_at', '>=', $todayStart)
+                ->where('scheduled_at', '<', $tomorrowStart)
                 ->count(),
             'visites_a_venir' => (clone $visits)
                 ->where('status', 'confirmed')
@@ -68,15 +75,22 @@ class OwnerDashboardService
         $visitRelations = ['listing.image', 'tenant.profile'];
         $pendingVisitList = (clone $visits)
             ->with($visitRelations)
-            ->where('status', 'pending')
-            ->latest('created_at')
+            ->where(function ($query) {
+                $query->where('status', 'pending')
+                    ->orWhere(function ($reschedule) {
+                        $reschedule->where('status', 'reschedule_pending')
+                            ->whereColumn('proposed_by', 'tenant_id');
+                    });
+            })
+            ->latest('updated_at')
             ->limit(5)
             ->get();
 
         $todayVisitList = (clone $visits)
             ->with($visitRelations)
             ->where('status', 'confirmed')
-            ->whereBetween('scheduled_at', [$todayStart, $tomorrowStart])
+            ->where('scheduled_at', '>=', $todayStart)
+            ->where('scheduled_at', '<', $tomorrowStart)
             ->orderBy('scheduled_at')
             ->limit(5)
             ->get();
@@ -105,7 +119,7 @@ class OwnerDashboardService
             ->get();
 
         $recentReviews = (clone $reviews)
-            ->with(['listing.image', 'tenant.profile'])
+            ->with(['listing' => fn ($query) => $query->withTrashed(), 'listing.image', 'tenant.profile'])
             ->where('status', 'published')
             ->latest('created_at')
             ->limit(5)
