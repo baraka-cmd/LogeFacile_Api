@@ -75,12 +75,6 @@ Route::prefix('v1')->group(function () {
         ->middleware('throttle:60,1');
 
     // ============ ANNONCES IMMOBILIÈRES (PUBLIC) ============
-    Route::prefix('listing-review-reports')->group(function () {
-        Route::get('/', [AdminListingReviewController::class, 'reports']);
-        Route::post('/{report}/resolve', [AdminListingReviewController::class, 'resolve'])
-            ->whereNumber('report');
-    });
-
     Route::prefix('annonces')->group(function () {
         Route::get('/suggestions', [PublicListingController::class, 'suggestions'])
             ->middleware('throttle:30,1');
@@ -376,6 +370,12 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'user.active'])->group(function
 // 👑 ROUTES ADMIN (RÔLE ADMIN REQUIS)
 // ============================================
 Route::prefix('v1/admin')->middleware(['auth:sanctum', 'user.active', 'admin.panel'])->group(function () {
+
+    Route::prefix('listing-review-reports')->group(function () {
+        Route::get('/', [AdminListingReviewController::class, 'reports']);
+        Route::post('/{report}/resolve', [AdminListingReviewController::class, 'resolve'])
+            ->whereNumber('report');
+    });
 
     Route::get('/dashboard', [AdminDashboardController::class, 'index']);
 
