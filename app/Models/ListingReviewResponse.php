@@ -18,4 +18,10 @@ class ListingReviewResponse extends Model
     {
         return $this->belongsTo(User::class, 'owner_id');
     }
+
+    public function revisions(): HasMany
+    {
+        return $this->hasMany(ListingReviewResponseRevision::class, 'listing_review_response_id')
+            ->orderByDesc('created_at');
+    }
 }
