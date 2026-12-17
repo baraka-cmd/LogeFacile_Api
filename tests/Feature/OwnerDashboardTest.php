@@ -3,7 +3,9 @@
 namespace Tests\Feature;
 
 use App\Models\Listing;
+use App\Models\ListingReview;
 use App\Models\User;
+use App\Models\Visit;
 use App\Models\User\Role;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
@@ -36,20 +38,268 @@ class OwnerDashboardTest extends TestCase
         $this->createListing($ownerA, 'published', 'available');
         $this->createListing($ownerA, 'published', 'rented');
         $this->createListing($ownerA, 'draft', 'available');
+        $flagged = $this->createListing($ownerA, 'published', 'available');
+        $flagged->update(['moderation_status' => 'flagged']);
         $this->createListing($ownerB, 'published', 'available');
 
         Sanctum::actingAs($ownerA);
 
         $this->getJson('/api/v1/proprietaire/dashboard')
             ->assertOk()
-            ->assertJsonPath('data.statistics.total_annonces', 3)
+            ->assertJsonPath('data.statistics.total_annonces', 4)
             ->assertJsonPath('data.statistics.logements_disponibles', 1)
+            ->assertJsonPath('data.statistics.annonces_brouillon', 1)
+            ->assertJsonPath('data.statistics.annonces_a_corriger', 1)
             ->assertJsonPath('data.statistics.logements_loues', 1)
-            ->assertJsonCount(2, 'data.dernieres_annonces')
-            ->assertJsonPath('data.dernieres_annonces.0.owner_id', $ownerA->id);
+            ->assertJsonCount(4, 'data.dernieres_annonces')
+            ->assertJsonPath('data.dernieres_annonces.0.owner_id', $ownerA->id)
+            ->assertJsonFragment(['status' => 'draft'])
+            ->assertJsonFragment(['moderation_status' => 'flagged']);
 
         Sanctum::actingAs($tenant);
         $this->getJson('/api/v1/proprietaire/dashboard')->assertForbidden();
+    }
+
+
+
+    public function test_dashboard_separates_pending_today_upcoming_and_recent_visits(): void
+    {
+        $ownerRole = Role::create([
+            'name' => 'owner',
+            'display_name' => 'Proprietaire',
+            'is_active' => true,
+        ]);
+        $tenantRole = Role::create([
+            'name' => 'tenant',
+            'display_name' => 'Locataire',
+            'is_active' => true,
+        ]);
+
+        $owner = User::factory()->create();
+        $owner->roles()->attach($ownerRole);
+        $tenant = User::factory()->create();
+        $tenant->roles()->attach($tenantRole);
+        $listing = $this->createListing($owner, 'published', 'available');
+
+        $this->createVisit($listing, $tenant, $owner, 'pending');
+        $this->createVisit(
+            $listing,
+            $tenant,
+            $owner,
+            'reschedule_pending',
+            proposedBy: $tenant->id,
+        );
+        $this->createVisit(
+            $listing,
+            $tenant,
+            $owner,
+            'confirmed',
+            scheduledAt: now()->startOfDay()->addHours(10),
+        );
+        $this->createVisit(
+            $listing,
+            $tenant,
+            $owner,
+            'confirmed',
+            scheduledAt: now()->startOfDay()->addDay()->addHours(10),
+        );
+        $this->createVisit(
+            $listing,
+            $tenant,
+            $owner,
+            'completed',
+            scheduledAt: now()->subDay(),
+        );
+        $listing->delete();
+
+        Sanctum::actingAs($owner);
+
+        $this->getJson('/api/v1/proprietaire/dashboard')
+            ->assertOk()
+            ->assertJsonPath('data.statistics.visites_en_attente', 2)
+            ->assertJsonPath('data.statistics.visites_aujourdhui', 1)
+            ->assertJsonPath('data.statistics.visites_a_venir', 1)
+            ->assertJsonCount(2, 'data.demandes_en_attente')
+            ->assertJsonCount(1, 'data.visites_aujourdhui')
+            ->assertJsonCount(1, 'data.prochaines_visites')
+            ->assertJsonCount(1, 'data.visites_recentes')
+            ->assertJsonPath('data.demandes_en_attente.0.tenant.name', $tenant->name)
+            ->assertJsonPath('data.demandes_en_attente.0.listing.title', 'Annonce de test')
+            ->assertJsonMissingPath('data.demandes_en_attente.0.tenant.phone')
+            ->assertJsonMissingPath('data.demandes_en_attente.0.message')
+            ->assertJsonMissingPath('data.demandes_en_attente.0.owner_id');
+    }
+
+
+    public function test_review_statistics_include_only_published_reviews_for_owned_listings(): void
+    {
+        $ownerRole = Role::create([
+            'name' => 'owner',
+            'display_name' => 'Proprietaire',
+            'is_active' => true,
+        ]);
+        $tenantRole = Role::create([
+            'name' => 'tenant',
+            'display_name' => 'Locataire',
+            'is_active' => true,
+        ]);
+
+        $owner = User::factory()->create();
+        $owner->roles()->attach($ownerRole);
+        $otherOwner = User::factory()->create();
+        $otherOwner->roles()->attach($ownerRole);
+        $tenantA = User::factory()->create();
+        $tenantA->roles()->attach($tenantRole);
+        $tenantB = User::factory()->create();
+        $tenantB->roles()->attach($tenantRole);
+        $tenantC = User::factory()->create();
+        $tenantC->roles()->attach($tenantRole);
+
+        $ownedListing = $this->createListing($owner, 'published', 'available');
+        $otherListing = $this->createListing($otherOwner, 'published', 'available');
+
+        $publishedVisit = $this->createVisit($ownedListing, $tenantA, $owner, 'completed');
+        ListingReview::create([
+            'listing_id' => $ownedListing->id,
+            'tenant_id' => $tenantA->id,
+            'visit_id' => $publishedVisit->id,
+            'rating' => 4,
+            'content' => 'Avis publié.',
+            'status' => 'published',
+        ]);
+
+        $hiddenVisit = $this->createVisit($ownedListing, $tenantB, $owner, 'completed');
+        ListingReview::create([
+            'listing_id' => $ownedListing->id,
+            'tenant_id' => $tenantB->id,
+            'visit_id' => $hiddenVisit->id,
+            'rating' => 1,
+            'content' => 'Avis non publié.',
+            'status' => 'hidden',
+        ]);
+
+        $otherVisit = $this->createVisit($otherListing, $tenantC, $otherOwner, 'completed');
+        ListingReview::create([
+            'listing_id' => $otherListing->id,
+            'tenant_id' => $tenantC->id,
+            'visit_id' => $otherVisit->id,
+            'rating' => 5,
+            'content' => 'Avis autre propriétaire.',
+            'status' => 'published',
+        ]);
+
+        Sanctum::actingAs($owner);
+
+        $this->getJson('/api/v1/proprietaire/dashboard')
+            ->assertOk()
+            ->assertJsonPath('data.statistics.avis_total', 2)
+            ->assertJsonPath('data.statistics.avis_publies', 1)
+            ->assertJsonPath('data.statistics.note_moyenne', 4)
+            ->assertJsonPath('data.statistics.avis_sans_reponse', 1)
+            ->assertJsonCount(1, 'data.avis_recents');
+    }
+
+    public function test_inactive_owner_cannot_open_owner_dashboard(): void
+    {
+        $ownerRole = Role::create([
+            'name' => 'owner',
+            'display_name' => 'Proprietaire',
+            'is_active' => true,
+        ]);
+        $owner = User::factory()->create();
+        $owner->roles()->attach($ownerRole);
+        $owner->forceFill(['is_active' => false])->save();
+
+        Sanctum::actingAs($owner);
+
+        $this->getJson('/api/v1/proprietaire/dashboard')->assertForbidden();
+    }
+
+    public function test_seller_only_account_cannot_use_owner_dashboard(): void
+    {
+        $sellerRole = Role::create([
+            'name' => 'seller',
+            'display_name' => 'Vendeur',
+            'is_active' => true,
+        ]);
+        $seller = User::factory()->create();
+        $seller->roles()->attach($sellerRole);
+
+        Sanctum::actingAs($seller);
+
+        $this->getJson('/api/v1/proprietaire/dashboard')->assertForbidden();
+    }
+
+
+    public function test_inactive_owner_cannot_access_dashboard(): void
+    {
+        $ownerRole = Role::create([
+            'name' => 'owner',
+            'display_name' => 'Proprietaire',
+            'is_active' => true,
+        ]);
+        $owner = User::factory()->create(['is_active' => false]);
+        $owner->roles()->attach($ownerRole);
+
+        Sanctum::actingAs($owner);
+
+        $this->getJson('/api/v1/proprietaire/dashboard')->assertForbidden();
+    }
+
+    public function test_onboarding_dismissal_and_reopening_are_persisted(): void
+    {
+        $ownerRole = Role::create([
+            'name' => 'owner',
+            'display_name' => 'Proprietaire',
+            'is_active' => true,
+        ]);
+        $owner = User::factory()->create();
+        $owner->roles()->attach($ownerRole);
+        $owner->profile()->create([]);
+
+        Sanctum::actingAs($owner);
+
+        $this->postJson('/api/v1/proprietaire/onboarding/dismiss')->assertOk();
+        $this->assertNotNull($owner->fresh()->profile?->owner_onboarding_dismissed_at);
+        $this->getJson('/api/v1/proprietaire/dashboard')
+            ->assertOk()
+            ->assertJsonPath('data.onboarding.dismissed', true);
+
+        $this->postJson('/api/v1/proprietaire/onboarding/reopen')->assertOk();
+        $this->assertNull($owner->fresh()->profile?->owner_onboarding_dismissed_at);
+        $this->getJson('/api/v1/proprietaire/dashboard')
+            ->assertOk()
+            ->assertJsonPath('data.onboarding.dismissed', false);
+    }
+
+    public function test_owner_onboarding_reopen_route_is_registered_once(): void
+    {
+        $matchingRoutes = collect(app('router')->getRoutes()->getRoutes())
+            ->filter(fn ($route) => $route->uri() === 'api/v1/proprietaire/onboarding/reopen'
+                && in_array('POST', $route->methods(), true));
+
+        $this->assertCount(1, $matchingRoutes);
+    }
+
+
+    private function createVisit(
+        Listing $listing,
+        User $tenant,
+        User $owner,
+        string $status,
+        ?int $proposedBy = null,
+        $scheduledAt = null,
+    ): Visit {
+        return Visit::create([
+            'reference' => strtoupper(bin2hex(random_bytes(8))),
+            'listing_id' => $listing->id,
+            'tenant_id' => $tenant->id,
+            'owner_id' => $owner->id,
+            'requested_for' => now()->addDay(),
+            'proposed_by' => $proposedBy,
+            'scheduled_at' => $scheduledAt,
+            'status' => $status,
+        ]);
     }
 
     private function createListing(

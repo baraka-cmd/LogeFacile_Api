@@ -158,11 +158,9 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'user.active'])->group(function
     Route::post('/proprietaire/onboarding/dismiss', [OwnerDashboardController::class, 'dismissOnboarding'])
         ->middleware('role:owner');
     Route::post('/proprietaire/onboarding/reopen', [OwnerDashboardController::class, 'reopenOnboarding'])
-        ->middleware('role:owner,seller');
-    Route::post('/proprietaire/onboarding/reopen', [OwnerDashboardController::class, 'reopenOnboarding'])
-        ->middleware('role:owner,seller');
+        ->middleware('role:owner');
     Route::get('/proprietaire/dashboard', [OwnerDashboardController::class, 'index'])
-        ->middleware('role:owner,seller');
+        ->middleware('role:owner');
 
     // ============ FAVORIS IMMOBILIERS (LOCATAIRE) ============
     Route::prefix('me/favoris')
