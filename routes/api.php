@@ -186,6 +186,8 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'user.active'])->group(function
             Route::get('/{visit}', [VisitController::class, 'show'])->whereNumber('visit');
             Route::post('/{visit}/confirm', [VisitController::class, 'confirm'])->whereNumber('visit');
             Route::post('/{visit}/propose-time', [VisitController::class, 'proposeTime'])->whereNumber('visit');
+            Route::post('/{visit}/decline-proposal', [VisitController::class, 'declineProposal'])->whereNumber('visit');
+            Route::post('/{visit}/decline-proposal', [VisitController::class, 'declineProposal'])->whereNumber('visit');
             Route::post('/{visit}/cancel', [VisitController::class, 'cancel'])->whereNumber('visit');
         });
 
