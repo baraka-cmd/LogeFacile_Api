@@ -57,4 +57,9 @@ class ListingReview extends Model
     {
         return $this->hasOne(ListingReviewResponse::class);
     }
+
+    public function reports(): HasMany
+    {
+        return $this->hasMany(ListingReviewReport::class, 'listing_review_id');
+    }
 }
