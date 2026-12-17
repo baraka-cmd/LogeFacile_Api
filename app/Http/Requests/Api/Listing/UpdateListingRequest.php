@@ -28,7 +28,7 @@ class UpdateListingRequest extends FormRequest
             'neighborhood' => ['sometimes', $this->listingIsPublished() ? 'required' : 'nullable', 'string', 'min:2', 'max:150'],
             'monthly_rent' => ['sometimes', $this->listingIsPublished() ? 'required' : 'nullable', 'numeric', 'gt:0', 'max:9999999999'],
             'currency' => ['sometimes', 'required', 'string', Rule::in(['USD', 'CDF'])],
-            'bedrooms' => ['sometimes', 'required', 'integer', 'min:0', 'max:100'],
+            'bedrooms' => ['sometimes', $this->listingIsPublished() ? 'required' : 'nullable', 'integer', 'min:0', 'max:100'],
             'description' => ['sometimes', $this->listingIsPublished() ? 'required' : 'nullable', 'string', 'min:10', 'max:10000'],
             'status' => ['prohibited'],
         ];
