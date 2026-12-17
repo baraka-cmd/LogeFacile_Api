@@ -591,4 +591,74 @@ class ListingApiTest extends TestCase
             'moderation_status' => 'flagged',
         ]);
     }
+    
+    public function test_owner_can_save_an_incomplete_draft_and_publication_rejects_it(): void
+    {
+        Sanctum::actingAs($this->ownerA);
+
+        $response = $this->postJson('/api/v1/owner/listings', [
+            'title' => 'Maison en préparation',
+        ])->assertCreated()
+            ->assertJsonPath('data.status', 'draft')
+            ->assertJsonPath('data.title', 'Maison en préparation');
+
+        $listingId = $response->json('data.id');
+
+        $this->assertDatabaseHas('annonces', [
+            'id' => $listingId,
+            'owner_id' => $this->ownerA->id,
+            'status' => 'draft',
+            'neighborhood' => null,
+            'monthly_rent' => null,
+            'description' => null,
+        ]);
+
+        $this->postJson('/api/v1/owner/listings/'.$listingId.'/publish')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors([
+                'neighborhood',
+                'monthly_rent',
+                'description',
+                'photos',
+            ]);
+    }
+
+    public function test_owner_rent_sort_requires_and_respects_currency(): void
+    {
+        Listing::create([
+            'owner_id' => $this->ownerA->id,
+            'title' => 'Maison USD',
+            'neighborhood' => 'Himbi',
+            'monthly_rent' => 200,
+            'currency' => 'USD',
+            'bedrooms' => 2,
+            'description' => 'Maison facturée en dollars américains.',
+            'status' => 'draft',
+        ]);
+        Listing::create([
+            'owner_id' => $this->ownerA->id,
+            'title' => 'Maison CDF',
+            'neighborhood' => 'Katindo',
+            'monthly_rent' => 100000,
+            'currency' => 'CDF',
+            'bedrooms' => 2,
+            'description' => 'Maison facturée en francs congolais.',
+            'status' => 'draft',
+        ]);
+
+        Sanctum::actingAs($this->ownerA);
+
+        $this->getJson('/api/v1/owner/listings?sort=rent_asc')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['currency']);
+
+        $this->getJson('/api/v1/owner/listings?sort=rent_asc&currency=USD')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.currency', 'USD')
+            ->assertJsonPath('summary.total', 2)
+            ->assertJsonPath('pagination.total', 1);
+    }
+
+
 }
