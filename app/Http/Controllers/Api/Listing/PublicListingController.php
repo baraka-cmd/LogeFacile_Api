@@ -26,7 +26,7 @@ class PublicListingController extends Controller
         $sort = $filters['sort'] ?? 'recent';
         if ($sort === 'relevance' && ! empty($filters['q'])) {
             $term = trim($filters['q']);
-            $pattern = '%'.addcslashes($term, '\\\\%_').'%';
+            $pattern = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $term).'%';
             $query->orderByRaw(
                 'CASE WHEN title LIKE ? THEN 0 WHEN neighborhood LIKE ? THEN 1 ELSE 2 END',
                 [$pattern, $pattern],
