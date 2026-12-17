@@ -76,14 +76,14 @@ class UserPreferencesController extends Controller
      */
     private function allowedNotificationKeys($user): array
     {
-        $keys = ['support_replies', 'platform_announcements'];
+        $keys = [];
 
         if ($user->isTenant()) {
-            $keys = [...$keys, 'visit_updates', 'favorite_availability'];
+            $keys = [...$keys, 'favorite_availability'];
         }
 
         if ($user->isOwner() || $user->isSeller()) {
-            $keys = [...$keys, 'visit_requests', 'visit_updates', 'listing_updates', 'review_received'];
+            $keys = [...$keys, 'listing_updates'];
         }
 
         return array_values(array_unique($keys));
