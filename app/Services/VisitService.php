@@ -386,8 +386,9 @@ class VisitService
     {
         // Fixed-duration overlap: existing_start < candidate_end AND
         // existing_start > candidate_start - slot_duration.
-        $end = $start->copy()->addMinutes(self::SLOT_MINUTES);
-        $earliestNonOverlappingStart = $start->copy()->subMinutes(self::SLOT_MINUTES);
+        $slotMinutes = max(1, (int) config('visits.slot_duration_minutes', self::SLOT_MINUTES));
+        $end = $start->copy()->addMinutes($slotMinutes);
+        $earliestNonOverlappingStart = $start->copy()->subMinutes($slotMinutes);
 
         return Visit::query()
             ->where('owner_id', $visit->owner_id)
