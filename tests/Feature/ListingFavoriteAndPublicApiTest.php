@@ -638,6 +638,11 @@ class ListingFavoriteAndPublicApiTest extends TestCase
             ->assertOk()
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.id', $villaInHimbi->id);
+
+        $this->getJson('/api/v1/annonces?q=Je%20cherche%20une%20villa%20%C3%A0%20Himbi')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $villaInHimbi->id);
     }
 
     public function test_public_catalog_prioritizes_title_matches_for_relevance_sort(): void
