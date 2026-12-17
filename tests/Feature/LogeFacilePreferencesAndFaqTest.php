@@ -33,6 +33,7 @@ class LogeFacilePreferencesAndFaqTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.theme_mode', 'system')
             ->assertJsonPath('data.locale', 'fr')
+            ->assertJsonPath('data.notifications.all_notifications', true)
             ->assertJsonPath('data.notifications.visit_updates', true)
             ->assertJsonPath('data.notifications.review_updates', true)
             ->assertJsonPath('data.notifications.favorite_availability', true);
@@ -41,6 +42,7 @@ class LogeFacilePreferencesAndFaqTest extends TestCase
             'user_id' => $otherUser->id,
             'theme_mode' => 'dark',
             'notifications' => [
+                'all_notifications' => false,
                 'visit_updates' => false,
                 'review_updates' => false,
                 'favorite_availability' => false,
@@ -48,6 +50,7 @@ class LogeFacilePreferencesAndFaqTest extends TestCase
         ])
             ->assertOk()
             ->assertJsonPath('data.theme_mode', 'dark')
+            ->assertJsonPath('data.notifications.all_notifications', false)
             ->assertJsonPath('data.notifications.visit_updates', false)
             ->assertJsonPath('data.notifications.review_updates', false)
             ->assertJsonPath('data.notifications.favorite_availability', false);
@@ -62,6 +65,11 @@ class LogeFacilePreferencesAndFaqTest extends TestCase
         $this->assertDatabaseHas('user_notification_preferences', [
             'user_id' => $user->id,
             'event_key' => 'favorite_availability',
+            'in_app_enabled' => false,
+        ]);
+        $this->assertDatabaseHas('user_notification_preferences', [
+            'user_id' => $user->id,
+            'event_key' => 'all_notifications',
             'in_app_enabled' => false,
         ]);
         $this->assertDatabaseHas('user_notification_preferences', [
