@@ -123,6 +123,8 @@ class OwnerDashboardTest extends TestCase
             ->assertJsonCount(1, 'data.visites_aujourdhui')
             ->assertJsonCount(1, 'data.prochaines_visites')
             ->assertJsonCount(1, 'data.visites_recentes')
+            ->assertJsonCount(7, 'data.evolution_visites')
+            ->assertJsonPath('data.evolution_visites.6.count', 5)
             ->assertJsonPath('data.demandes_en_attente.0.tenant.name', $tenant->name)
             ->assertJsonPath('data.demandes_en_attente.0.listing.title', 'Annonce de test')
             ->assertJsonMissingPath('data.demandes_en_attente.0.tenant.phone')

@@ -128,6 +128,25 @@ class OwnerDashboardService
             ->limit(5)
             ->get();
 
+        $trendStart = now()->startOfDay()->subDays(6);
+        $trendCounts = (clone $visits)
+            ->where('created_at', '>=', $trendStart)
+            ->selectRaw('DATE(created_at) as visit_day, COUNT(*) as total')
+            ->groupBy('visit_day')
+            ->orderBy('visit_day')
+            ->pluck('total', 'visit_day');
+
+        $visitTrend = collect(range(0, 6))->map(function (int $offset) use ($trendStart, $trendCounts) {
+            $day = $trendStart->copy()->addDays($offset);
+            $date = $day->toDateString();
+
+            return [
+                'date' => $date,
+                'label' => $day->format('d/m'),
+                'count' => (int) $trendCounts->get($date, 0),
+            ];
+        })->all();
+
         $onboarding = $this->ownerOnboarding($owner);
         $onboardingSteps = collect($onboarding['steps'])->keyBy('id');
         $alerts = [];
@@ -200,6 +219,7 @@ class OwnerDashboardService
             'today_visits' => $todayVisitList,
             'recent_visits' => $recentVisits,
             'upcoming_visits' => $upcomingVisitList,
+            'visit_trend' => $visitTrend,
             'recent_reviews' => $recentReviews,
             'alerts' => $alerts,
             'onboarding' => $onboarding,
