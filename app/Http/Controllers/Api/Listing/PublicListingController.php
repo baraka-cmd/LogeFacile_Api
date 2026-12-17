@@ -164,7 +164,7 @@ class PublicListingController extends Controller
                     'currency' => $listing->currency,
                     'bedrooms' => $listing->bedrooms,
                     'property_type' => $listing->property_type,
-                    'photo' => $listing->image?->url,
+                    'photo' => $listing->image ? ['url' => $listing->image->url] : null,
                 ])->values(),
                 'popular_searches' => $popularSearches,
             ],
