@@ -140,8 +140,13 @@ class ListingFavoriteAndPublicApiTest extends TestCase
             ->assertJsonPath('data.proprietaire.listings_count', 2)
             ->assertJsonCount(2, 'data.annonces');
 
+        // The public directory hides owners without visible listings, but an
+        // active owner can still preview their public identity directly.
         $this->getJson('/api/v1/proprietaires/'.$ownerWithoutAvailableListings->id)
-            ->assertNotFound();
+            ->assertOk()
+            ->assertJsonPath('data.proprietaire.id', $ownerWithoutAvailableListings->id)
+            ->assertJsonPath('data.proprietaire.listings_count', 0)
+            ->assertJsonCount(0, 'data.annonces');
     }
 
     public function test_public_catalog_combines_filters_and_excludes_rented_listings(): void
@@ -749,6 +754,31 @@ class ListingFavoriteAndPublicApiTest extends TestCase
         $this->getJson('/api/v1/annonces/suggestions?q=H')
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['q']);
+    }
+
+    public function test_public_owner_profile_exposes_phone_only_when_visibility_is_enabled(): void
+    {
+        Listing::create([
+            'owner_id' => $this->owner->id,
+            'title' => 'Maison avec contact public',
+            'neighborhood' => 'Himbi',
+            'monthly_rent' => 250,
+            'currency' => 'USD',
+            'bedrooms' => 3,
+            'description' => 'Maison disponible.',
+            'status' => 'published',
+            'availability_status' => 'available',
+        ]);
+
+        $this->getJson('/api/v1/proprietaires/'.$this->owner->id)
+            ->assertOk()
+            ->assertJsonPath('data.proprietaire.public_phone', '+243810000000');
+
+        $this->owner->profile()->update(['contact_phone_visible' => false]);
+
+        $this->getJson('/api/v1/proprietaires/'.$this->owner->id)
+            ->assertOk()
+            ->assertJsonPath('data.proprietaire.public_phone', null);
     }
 
 }
