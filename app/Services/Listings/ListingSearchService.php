@@ -95,8 +95,8 @@ class ListingSearchService
             'icon' => 'home_work',
             'listings_count' => (int) Listing::query()->visibleInCatalog()->count(),
         ]])->concat(collect($labels)->map(
-            fn (string $label, string $type, int $index): array => [
-                'id' => $index + 1,
+            fn (string $label, string $type): array => [
+                'id' => array_search($type, Listing::PROPERTY_TYPES, true) + 1,
                 'slug' => $type,
                 'name' => $label,
                 'icon' => match ($type) {
