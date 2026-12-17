@@ -17,7 +17,7 @@ final class NotificationPreferenceRegistry
      */
     public static function keysFor(User $user): array
     {
-        $keys = [];
+        $keys = ['platform_announcements'];
 
         if ($user->isTenant()) {
             $keys = [...$keys, 'favorite_availability', 'visit_updates'];
