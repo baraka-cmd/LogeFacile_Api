@@ -292,6 +292,81 @@ class VisitWorkflowTest extends TestCase
             ->assertJsonPath('data.0.listing.title', 'Maison de test');
     }
 
+    public function test_repeated_active_request_for_same_listing_and_slot_is_rejected(): void
+    {
+        $slot = now()->addDays(2)->setTime(14, 0);
+        $this->requestVisit($slot);
+
+        Sanctum::actingAs($this->tenant);
+        $this->postJson('/api/v1/me/visits', [
+            'listing_id' => $this->listing->id,
+            'requested_for' => $slot->toISOString(),
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors('requested_for');
+
+        $this->assertDatabaseCount('visits', 1);
+    }
+
+    public function test_proposing_a_new_time_clears_the_old_confirmed_slot_until_accepted(): void
+    {
+        $visit = $this->requestVisit(now()->addDays(2)->setTime(10, 0));
+        $this->confirmVisit($visit);
+        $oldScheduledAt = $visit->fresh()->scheduled_at;
+        $newSlot = now()->addDays(3)->setTime(15, 0);
+
+        Sanctum::actingAs($this->owner);
+        $this->postJson("/api/v1/owner/visits/{$visit->id}/propose-time", [
+            'proposed_for' => $newSlot->toISOString(),
+            'reason' => 'Indisponibilité exceptionnelle.',
+        ])->assertOk()
+            ->assertJsonPath('data.status', 'reschedule_pending')
+            ->assertJsonPath('data.scheduled_at', null)
+            ->assertJsonPath('data.proposed_for', $newSlot->toISOString());
+
+        $this->assertDatabaseHas('visit_status_histories', [
+            'visit_id' => $visit->id,
+            'action' => 'time_proposed',
+        ]);
+        $history = $visit->histories()->where('action', 'time_proposed')->firstOrFail();
+        $this->assertSame(
+            $oldScheduledAt->toISOString(),
+            $history->metadata['previous_scheduled_at'],
+        );
+    }
+
+    public function test_owner_cannot_accept_a_request_after_its_requested_slot_has_passed(): void
+    {
+        $requestedFor = now()->addMinute();
+        $visit = $this->requestVisit($requestedFor);
+
+        Carbon::setTestNow($requestedFor->copy()->addMinute());
+        Sanctum::actingAs($this->owner);
+        $this->postJson("/api/v1/owner/visits/{$visit->id}/accept")
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('requested_for');
+
+        $this->assertDatabaseHas('visits', [
+            'id' => $visit->id,
+            'status' => 'pending',
+        ]);
+        Carbon::setTestNow();
+    }
+
+    public function test_visit_lists_return_server_side_pagination_and_role_aware_counts(): void
+    {
+        $this->requestVisit(now()->addDays(2));
+        $this->requestVisit(now()->addDays(3));
+
+        Sanctum::actingAs($this->owner);
+        $this->getJson('/api/v1/owner/visits?per_page=1&page=1')
+            ->assertOk()
+            ->assertJsonPath('pagination.total', 2)
+            ->assertJsonPath('pagination.per_page', 1)
+            ->assertJsonPath('pagination.has_more', true)
+            ->assertJsonPath('counts.action_required', 2)
+            ->assertJsonPath('counts.statuses.pending', 2);
+    }
+
     private function requestVisit(Carbon $requestedFor): Visit
     {
         Sanctum::actingAs($this->tenant);
