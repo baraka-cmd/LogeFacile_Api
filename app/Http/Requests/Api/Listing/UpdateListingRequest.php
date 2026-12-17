@@ -22,7 +22,7 @@ class UpdateListingRequest extends FormRequest
             'title' => ['sometimes', $this->listingIsPublished() ? 'required' : 'nullable', 'string', 'min:5', 'max:255'],
             'property_type' => [
                 'sometimes',
-                'required',
+                $this->listingIsPublished() ? 'required' : 'nullable',
                 Rule::in(Listing::PROPERTY_TYPES),
             ],
             'neighborhood' => ['sometimes', $this->listingIsPublished() ? 'required' : 'nullable', 'string', 'min:2', 'max:150'],
