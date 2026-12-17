@@ -132,23 +132,99 @@ class VisitController extends Controller
     {
         $validated = $request->validate([
             'page' => ['sometimes', 'integer', 'min:1'],
-            'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
+            'per_page' => ['sometimes', 'integer', 'min:1', 'max:50'],
             'status' => ['sometimes', 'string', 'in:'.implode(',', Visit::STATUSES)],
             'listing_id' => ['sometimes', 'integer', 'min:1'],
+            'search' => ['sometimes', 'string', 'max:100'],
+            'period' => ['sometimes', 'string', 'in:today,upcoming,past'],
+            'sort' => ['sometimes', 'string', 'in:newest,oldest,appointment_asc,appointment_desc'],
         ]);
-        $query = Visit::query()
-            ->where($ownerColumn, $request->user()->id)
-            ->with(['listing.image', 'tenant.profile', 'owner.profile']);
 
+        // The authenticated participant is always the scope boundary.
+        // Client-supplied IDs and filters can narrow this scope, never widen it.
+        $scope = Visit::query()->where($ownerColumn, $request->user()->id);
+        if (! empty($validated['listing_id'])) {
+            $scope->where('listing_id', $validated['listing_id']);
+        }
+
+        $statsQuery = clone $scope;
+        $today = now()->toDateString();
+        $actionRequiredStatuses = $ownerColumn === 'owner_id'
+            ? ['pending']
+            : ['awaiting_tenant_confirmation'];
+        $actionRequired = (clone $statsQuery)
+            ->where(function ($query) use ($actionRequiredStatuses, $ownerColumn, $request) {
+                $query->whereIn('status', $actionRequiredStatuses);
+                $query->orWhere(function ($query) use ($ownerColumn, $request) {
+                    $query->where('status', 'reschedule_pending')
+                        ->where('proposed_by', '!=', $request->user()->id);
+                });
+            })
+            ->count();
+
+        $counts = [
+            'action_required' => $actionRequired,
+            'confirmed' => (clone $statsQuery)->where('status', 'confirmed')->count(),
+            'today' => (clone $statsQuery)
+                ->where('status', 'confirmed')
+                ->whereDate('scheduled_at', $today)
+                ->count(),
+            'upcoming' => (clone $statsQuery)
+                ->where('status', 'confirmed')
+                ->where('scheduled_at', '>', now())
+                ->count(),
+            'completed' => (clone $statsQuery)
+                ->whereIn('status', ['completed', 'no_show'])
+                ->count(),
+        ];
+
+        $query = clone $scope;
         if (! empty($validated['status'])) {
             $query->where('status', $validated['status']);
         }
-        if (! empty($validated['listing_id'])) {
-            $query->where('listing_id', $validated['listing_id']);
+        if (! empty($validated['search'])) {
+            $term = trim($validated['search']);
+            $query->where(function ($query) use ($term, $ownerColumn) {
+                $query->where('reference', 'like', "%{$term}%")
+                    ->orWhereHas('listing', fn ($listing) => $listing
+                        ->where('title', 'like', "%{$term}%"));
+
+                $participant = $ownerColumn === 'owner_id' ? 'tenant' : 'owner';
+                $query->orWhereHas($participant, function ($user) use ($term) {
+                    $user->where('name', 'like', "%{$term}%")
+                        ->orWhereHas('profile', fn ($profile) => $profile
+                            ->where('first_name', 'like', "%{$term}%")
+                            ->orWhere('last_name', 'like', "%{$term}%"));
+                });
+            });
+        }
+        if (($validated['period'] ?? null) === 'today') {
+            $query->where('status', 'confirmed')->whereDate('scheduled_at', $today);
+        } elseif (($validated['period'] ?? null) === 'upcoming') {
+            $query->where('status', 'confirmed')->where('scheduled_at', '>', now());
+        } elseif (($validated['period'] ?? null) === 'past') {
+            $query->where(function ($query) {
+                $query->whereIn('status', ['completed', 'no_show', 'cancelled', 'rejected', 'expired'])
+                    ->orWhere(function ($query) {
+                        $query->where('status', 'confirmed')->where('scheduled_at', '<', now());
+                    });
+            });
         }
 
-        $visits = $query->latest()->paginate(
-            (int) ($validated['per_page'] ?? 50),
+        $query->with(['listing.image', 'tenant.profile', 'owner.profile', 'histories.actor.profile']);
+        $sort = $validated['sort'] ?? 'newest';
+        if ($sort === 'oldest') {
+            $query->oldest();
+        } elseif ($sort === 'appointment_asc') {
+            $query->orderByRaw('COALESCE(scheduled_at, proposed_for, requested_for) ASC');
+        } elseif ($sort === 'appointment_desc') {
+            $query->orderByRaw('COALESCE(scheduled_at, proposed_for, requested_for) DESC');
+        } else {
+            $query->latest();
+        }
+
+        $visits = $query->paginate(
+            (int) ($validated['per_page'] ?? 20),
             ['*'],
             'page',
             (int) ($validated['page'] ?? 1),
@@ -161,8 +237,10 @@ class VisitController extends Controller
                 'total' => $visits->total(),
                 'current_page' => $visits->currentPage(),
                 'last_page' => $visits->lastPage(),
+                'per_page' => $visits->perPage(),
                 'has_more' => $visits->hasMorePages(),
             ],
+            'counts' => $counts,
         ]);
     }
 
