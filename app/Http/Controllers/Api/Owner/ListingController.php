@@ -20,27 +20,42 @@ class ListingController extends Controller
 {
     public function __construct(private readonly ListingService $service) {}
 
-    public function index(Request $request): JsonResponse
+    public function index(OwnerListingIndexRequest $request): JsonResponse
     {
         Gate::authorize('viewAny', Listing::class);
 
-        $filters = $request->validate([
-            'status' => ['nullable', 'string', 'in:draft,published'],
-            'availability_status' => ['nullable', 'string', 'in:available,rented'],
-            'filter' => ['nullable', 'string', 'in:all,available,draft,rented,flagged,archived'],
-            'property_type' => ['nullable', 'string', 'in:apartment,house,studio,villa'],
-            'sort' => ['nullable', 'string', 'in:recent,oldest,rent_asc,rent_desc,favorites,visits'],
-            'search' => ['nullable', 'string', 'max:150'],
-            'per_page' => ['nullable', 'integer', 'min:1', 'max:50'],
-        ]);
-
+        $filters = $request->validated();
         $filter = $filters['filter'] ?? 'all';
+        $ownerId = $request->user()->id;
+
+        $summary = Listing::withTrashed()
+            ->where('owner_id', $ownerId)
+            ->selectRaw("
+                COUNT(CASE WHEN deleted_at IS NULL THEN 1 END) AS total,
+                SUM(CASE WHEN deleted_at IS NULL AND status = 'published'
+                    AND availability_status = 'available' AND moderation_status = 'normal'
+                    THEN 1 ELSE 0 END) AS published_available,
+                SUM(CASE WHEN deleted_at IS NULL AND status = 'draft'
+                    THEN 1 ELSE 0 END) AS drafts,
+                SUM(CASE WHEN deleted_at IS NULL AND availability_status = 'rented'
+                    THEN 1 ELSE 0 END) AS rented,
+                SUM(CASE WHEN deleted_at IS NULL AND moderation_status IN ('flagged', 'removed')
+                    THEN 1 ELSE 0 END) AS flagged,
+                SUM(CASE WHEN deleted_at IS NOT NULL THEN 1 ELSE 0 END) AS archived
+            ")
+            ->first();
+
         $query = ($filter === 'archived'
             ? Listing::withTrashed()->whereNotNull('deleted_at')
             : Listing::query())
-            ->where('owner_id', $request->user()->id)
-            ->with('image')
-            ->withCount(['favorites', 'visits']);
+            ->where('owner_id', $ownerId)
+            ->with(['image'])
+            ->withCount([
+                'favorites',
+                'visits as visit_requests_count',
+                'visits as confirmed_visits_count' => fn ($visits) => $visits->where('status', 'confirmed'),
+                'visits as completed_visits_count' => fn ($visits) => $visits->where('status', 'completed'),
+            ]);
 
         if (! empty($filters['status'])) {
             $query->where('status', $filters['status']);
@@ -51,9 +66,18 @@ class ListingController extends Controller
         if (! empty($filters['property_type'])) {
             $query->where('property_type', $filters['property_type']);
         }
+        if (! empty($filters['currency'])) {
+            $query->where('currency', $filters['currency']);
+        }
+        if (! empty($filters['created_from'])) {
+            $query->whereDate('created_at', '>=', $filters['created_from']);
+        }
+        if (! empty($filters['created_to'])) {
+            $query->whereDate('created_at', '<=', $filters['created_to']);
+        }
         if (! empty($filters['search'])) {
             $search = trim($filters['search']);
-            $pattern = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $search).'%';
+            $pattern = '%'.str_replace(['\\\\', '%', '_'], ['\\\\\\\\', '\\\\%', '\\\\_'], $search).'%';
             $matchingTypes = collect(Listing::PROPERTY_TYPES)
                 ->filter(fn (string $type) => Str::contains(
                     Str::lower(match ($type) {
@@ -90,7 +114,7 @@ class ListingController extends Controller
                 $query->where('availability_status', 'rented');
                 break;
             case 'flagged':
-                $query->where('moderation_status', 'flagged');
+                $query->whereIn('moderation_status', ['flagged', 'removed']);
                 break;
         }
 
@@ -99,15 +123,24 @@ class ListingController extends Controller
             'rent_asc' => $query->orderBy('monthly_rent')->latest(),
             'rent_desc' => $query->orderByDesc('monthly_rent')->latest(),
             'favorites' => $query->orderByDesc('favorites_count')->latest(),
-            'visits' => $query->orderByDesc('visits_count')->latest(),
+            'visits' => $query->orderByDesc('confirmed_visits_count')->latest(),
             default => $query->latest(),
         };
+
         $listings = $query->paginate((int) ($filters['per_page'] ?? 15));
 
         return response()->json([
             'success' => true,
             'message' => 'Annonces récupérées avec succès.',
             'data' => ListingResource::collection($listings->items()),
+            'summary' => [
+                'total' => (int) ($summary->total ?? 0),
+                'published_available' => (int) ($summary->published_available ?? 0),
+                'drafts' => (int) ($summary->drafts ?? 0),
+                'rented' => (int) ($summary->rented ?? 0),
+                'flagged' => (int) ($summary->flagged ?? 0),
+                'archived' => (int) ($summary->archived ?? 0),
+            ],
             'pagination' => [
                 'total' => $listings->total(),
                 'count' => $listings->count(),
