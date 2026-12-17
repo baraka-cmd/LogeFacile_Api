@@ -218,9 +218,10 @@ class OwnerDashboardService
             ->where('moderation_status', 'normal')
             ->exists();
 
+        // La qualité d'une annonce ne dépend pas de sa disponibilité :
+        // un logement loué peut déjà avoir une fiche complète et de qualité.
         $qualityListing = (clone $listings)
             ->where('status', 'published')
-            ->where('availability_status', 'available')
             ->where('moderation_status', 'normal')
             ->whereHas('image')
             ->where('title', '!=', '')
@@ -229,6 +230,21 @@ class OwnerDashboardService
             ->where('monthly_rent', '>', 0)
             ->orderBy('id')
             ->first(['id']);
+
+        // Si aucune annonce complète n'existe, l'étape doit ouvrir une annonce
+        // réellement modifiable ; sans annonce, elle doit proposer la création.
+        $qualityTarget = null;
+        if ($qualityListing === null) {
+            $qualityTarget = (clone $listings)
+                ->where('status', 'published')
+                ->where('moderation_status', 'normal')
+                ->latest('updated_at')
+                ->first(['id']);
+
+            $qualityTarget ??= (clone $listings)
+                ->latest('updated_at')
+                ->first(['id']);
+        }
 
         $steps = [
             [
@@ -253,8 +269,10 @@ class OwnerDashboardService
                 'id' => 'first_listing_quality_checked',
                 'title' => 'Finalisez la qualité de votre annonce',
                 'completed' => $qualityListing !== null,
-                'action' => 'listing_detail',
-                'listing_id' => $qualityListing?->id,
+                'action' => $qualityListing !== null
+                    ? 'manage_listings'
+                    : ($qualityTarget !== null ? 'listing_detail' : 'create_listing'),
+                'listing_id' => $qualityTarget?->id,
             ],
         ];
 
