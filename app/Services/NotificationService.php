@@ -1,12 +1,12 @@
 <?php
 
-namespace App\Services;
+namespace App\\Services;
 
-use App\Models\Listing;
-use App\Models\ListingFavorite;
-use App\Models\Support\Notification;
-use App\Models\User\UserNotificationPreference;
-use Illuminate\Support\Facades\DB;
+use App\\Models\\Listing;
+use App\\Models\\ListingFavorite;
+use App\\Models\\Support\\Notification;
+use App\\Models\\User\\UserNotificationPreference;
+use Illuminate\\Support\\Facades\\DB;
 
 class NotificationService
 {
@@ -41,37 +41,21 @@ class NotificationService
             ->pluck('user_id')
             ->unique();
 
-        if ($availabilityStatus === 'rented') {
-            foreach ($tenantIds as $tenantId) {
-                if (! $this->notificationsEnabled((int) $tenantId, 'favorite_availability')) {
-                    continue;
-                }
-                $this->createOnce(
-                    (int) $tenantId,
-                    'favorite_listing_rented',
-                    'Logement devenu indisponible',
-                    'Un logement enregistré dans vos favoris est maintenant loué.',
-                    ['annonce_id' => $listing->id, 'listing_id' => $listing->id],
-                    'favorite:'.$listing->id.':rented',
-                    'listing',
-                    (string) $listing->id,
-                );
-            }
-
-            return;
-        }
-
         foreach ($tenantIds as $tenantId) {
             if (! $this->notificationsEnabled((int) $tenantId, 'favorite_availability')) {
                 continue;
             }
+
+            $isRented = $availabilityStatus === 'rented';
             $this->createOnce(
                 (int) $tenantId,
-                'favorite_listing_available',
-                'Logement de nouveau disponible',
-                'Un logement enregistré dans vos favoris est de nouveau disponible.',
+                $isRented ? 'favorite_listing_rented' : 'favorite_listing_available',
+                $isRented ? 'Logement devenu indisponible' : 'Logement de nouveau disponible',
+                $isRented
+                    ? 'Un logement enregistré dans vos favoris est maintenant loué.'
+                    : 'Un logement enregistré dans vos favoris est de nouveau disponible.',
                 ['annonce_id' => $listing->id, 'listing_id' => $listing->id],
-                'favorite:'.$listing->id.':available',
+                'favorite:'.$listing->id.':'.$availabilityStatus,
                 'listing',
                 (string) $listing->id,
             );
@@ -80,6 +64,11 @@ class NotificationService
 
     public function notifyOwnerListingModerated(Listing $listing, string $status): void
     {
+        if (! $listing->owner_id
+            || ! $this->notificationsEnabled($listing->owner_id, 'listing_updates')) {
+            return;
+        }
+
         $published = $status === 'published';
         $this->createOnce(
             $listing->owner_id,
