@@ -1,16 +1,16 @@
 <?php
 
-namespace Tests\\Feature;
+namespace Tests\Feature;
 
-use App\\Models\\Listing;
-use App\\Models\\Support\\Notification;
-use App\\Models\\User;
-use App\\Models\\User\\Role;
-use App\\Models\\User\\UserNotificationPreference;
-use App\\Services\\NotificationService;
-use Illuminate\\Foundation\\Testing\\RefreshDatabase;
-use Laravel\\Sanctum\\Sanctum;
-use Tests\\TestCase;
+use App\Models\Listing;
+use App\Models\Support\Notification;
+use App\Models\User;
+use App\Models\User\Role;
+use App\Models\User\UserNotificationPreference;
+use App\Services\NotificationService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Laravel\Sanctum\Sanctum;
+use Tests\TestCase;
 
 class UserPreferencesSettingsTest extends TestCase
 {
