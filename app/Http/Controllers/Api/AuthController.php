@@ -356,9 +356,6 @@ class AuthController extends Controller
 
         // Mettre à jour le profil détaillé
         $profileData = $request->validatedProfileData();
-        $profileData = array_filter($profileData, function ($value) {
-            return $value !== null;
-        });
 
         if ($user->profile) {
             $user->profile->update($profileData);
