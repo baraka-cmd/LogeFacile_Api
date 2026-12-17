@@ -88,9 +88,6 @@ class UpdateProfileRequest extends FormRequest
             'address.string' => 'L\'adresse doit être une chaîne de caractères',
             'address.max' => 'L\'adresse ne peut pas dépasser 500 caractères',
 
-            'language.string' => 'La langue doit être une chaîne de caractères',
-            'language.max' => 'La langue ne peut pas dépasser 10 caractères',
-
             'currency.string' => 'La devise doit être une chaîne de caractères',
             'currency.max' => 'La devise ne peut pas dépasser 10 caractères',
         ];
