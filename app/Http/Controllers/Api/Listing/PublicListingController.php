@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\Listing;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Listing\PublicListingIndexRequest;
 use App\Http\Resources\Api\Listing\PublicListingResource;
+use App\Http\Resources\Api\Listing\PublicListingSearchResource;
 use App\Models\Listing;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -36,7 +37,7 @@ class PublicListingController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Annonces disponibles récupérées avec succès.',
-            'data' => PublicListingResource::collection($listings->items()),
+            'data' => PublicListingSearchResource::collection($listings->items()),
             'pagination' => [
                 'total' => $listings->total(),
                 'count' => $listings->count(),
