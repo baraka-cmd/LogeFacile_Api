@@ -22,7 +22,7 @@ class StoreListingRequest extends FormRequest
             'neighborhood' => ['nullable', 'string', 'min:2', 'max:150'],
             'monthly_rent' => ['nullable', 'numeric', 'gt:0', 'max:9999999999'],
             'currency' => ['sometimes', 'required', 'string', Rule::in(['USD', 'CDF'])],
-            'bedrooms' => ['sometimes', 'required', 'integer', 'min:0', 'max:100'],
+            'bedrooms' => ['nullable', 'integer', 'min:0', 'max:100'],
             'description' => ['nullable', 'string', 'min:10', 'max:10000'],
         ];
     }
