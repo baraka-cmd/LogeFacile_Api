@@ -301,7 +301,7 @@ class VisitWorkflowTest extends TestCase
         $this->postJson('/api/v1/me/visits', [
             'listing_id' => $this->listing->id,
             'requested_for' => $requestedFor->toISOString(),
-        ))->assertUnprocessable()
+        ])->assertUnprocessable()
             ->assertJsonValidationErrors('requested_for');
 
         $this->assertDatabaseCount('visits', 1);
