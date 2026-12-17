@@ -58,8 +58,9 @@ class VisitResource extends JsonResource
             'owner' => $owner ? [
                 'id' => $owner->id,
                 'name' => $owner->profile?->full_name ?: $owner->name,
-                'phone' => $owner->profile?->public_phone
-                    ?: $owner->profile?->phone,
+                'phone' => $owner->profile?->contact_phone_visible === true
+                    ? $owner->profile?->public_phone
+                    : null,
                 'avatar_url' => $owner->profile?->avatar_url,
             ] : null,
             'history' => $this->whenLoaded('histories', fn () => $this->histories
