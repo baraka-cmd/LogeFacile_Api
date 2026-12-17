@@ -143,6 +143,7 @@ class LogeFacilePreferencesAndFaqTest extends TestCase
     public function test_visit_and_review_notifications_respect_their_preferences(): void
     {
         $owner = User::factory()->create(['is_active' => true]);
+        $this->attachOwnerRole($owner);
         $tenant = User::factory()->create(['is_active' => true]);
         $listing = Listing::create([
             'owner_id' => $owner->id,
