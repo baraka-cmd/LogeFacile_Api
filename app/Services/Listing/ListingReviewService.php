@@ -5,6 +5,8 @@ namespace App\Services\Listing;
 use App\Models\Listing;
 use App\Models\ListingReview;
 use App\Models\ListingReviewResponse;
+use App\Models\ListingReviewReport;
+use App\Models\ListingReviewResponseRevision;
 use App\Models\User;
 use App\Models\Visit;
 use Illuminate\Database\QueryException;
@@ -167,6 +169,12 @@ class ListingReviewService
         if (isset($filters['rating'])) {
             $query->where('rating', $filters['rating']);
         }
+        if (isset($filters['rating_min'])) {
+            $query->where('rating', '>=', $filters['rating_min']);
+        }
+        if (isset($filters['rating_max'])) {
+            $query->where('rating', '<=', $filters['rating_max']);
+        }
         if (($filters['with_photos'] ?? false) === true) {
             $query->whereHas('images');
         }
@@ -202,38 +210,59 @@ class ListingReviewService
         ];
     }
 
-    /** @return array<string, int|float> */
+    /** @return array<string, mixed> */
     public function getOwnerSummary(User $owner): array
     {
-        $reviews = ListingReview::query()
-            ->whereHas('listing', fn ($query) => $query->withTrashed()->where('owner_id', $owner->id))
-            ->where('status', 'published');
-        $total = (clone $reviews)->count();
+        $ownedReviews = ListingReview::query()->whereHas(
+            'listing',
+            fn ($query) => $query->withTrashed()->where('owner_id', $owner->id),
+        );
+        $published = (clone $ownedReviews)->where('status', 'published');
+        $distribution = (clone $published)
+            ->selectRaw('rating, COUNT(*) as aggregate')
+            ->groupBy('rating')
+            ->pluck('aggregate', 'rating');
 
         return [
-            'total_reviews' => $total,
-            'average_rating' => round((float) ((clone $reviews)->avg('rating') ?? 0), 2),
-            'published_reviews' => $total,
-            'unanswered_reviews' => (clone $reviews)->whereDoesntHave('response')->count(),
+            // total_reviews means every persisted review, not only public reviews.
+            'total_reviews' => (clone $ownedReviews)->count(),
+            'published_reviews' => (clone $published)->count(),
+            'pending_reviews' => (clone $ownedReviews)->where('status', 'pending')->count(),
+            'hidden_reviews' => (clone $ownedReviews)->whereIn('status', ['hidden', 'rejected', 'removed'])->count(),
+            'average_rating' => round((float) ((clone $published)->avg('rating') ?? 0), 2),
+            'unanswered_reviews' => (clone $published)->whereDoesntHave('response')->count(),
+            'negative_reviews' => (clone $published)->whereIn('rating', [1, 2])->count(),
+            'evaluated_listings' => Listing::withTrashed()
+                ->where('owner_id', $owner->id)
+                ->whereHas('reviews', fn ($query) => $query->where('status', 'published'))
+                ->count(),
+            'rating_distribution' => collect(range(5, 1))
+                ->mapWithKeys(fn (int $rating) => [$rating => (int) ($distribution[$rating] ?? 0)])
+                ->all(),
         ];
     }
 
-    public function getOwnerListings(User $owner)
+    public function getOwnerListings(User $owner, int $perPage = 20, int $page = 1)
     {
+        $published = fn ($query) => $query->where('status', 'published');
+
         return Listing::withTrashed()
             ->where('owner_id', $owner->id)
             ->with('image')
             ->withCount([
-                'reviews as reviews_count' => fn ($query) => $query->where('status', 'published'),
-                'reviews as unanswered_reviews_count' => fn ($query) => $query
-                    ->where('status', 'published')
-                    ->whereDoesntHave('response'),
+                'reviews as reviews_count' => $published,
+                'reviews as unanswered_reviews_count' => fn ($query) => $published($query)->whereDoesntHave('response'),
+                'reviews as reviews_with_photos_count' => fn ($query) => $published($query)->whereHas('images'),
+                'reviews as one_star_reviews_count' => fn ($query) => $published($query)->where('rating', 1),
+                'reviews as two_star_reviews_count' => fn ($query) => $published($query)->where('rating', 2),
+                'reviews as three_star_reviews_count' => fn ($query) => $published($query)->where('rating', 3),
+                'reviews as four_star_reviews_count' => fn ($query) => $published($query)->where('rating', 4),
+                'reviews as five_star_reviews_count' => fn ($query) => $published($query)->where('rating', 5),
             ])
-            ->withAvg([
-                'reviews as average_rating' => fn ($query) => $query->where('status', 'published'),
-            ], 'rating')
+            ->withAvg(['reviews as average_rating' => $published], 'rating')
+            ->withMax(['reviews as last_review_at' => $published], 'created_at')
             ->latest()
-            ->get();
+            ->paginate($perPage, ['*'], 'page', $page);
     }
 
     /** @param array<string, mixed> $filters */
@@ -254,6 +283,12 @@ class ListingReviewService
         if (isset($filters['rating'])) {
             $query->where('rating', $filters['rating']);
         }
+        if (isset($filters['rating_min'])) {
+            $query->where('rating', '>=', $filters['rating_min']);
+        }
+        if (isset($filters['rating_max'])) {
+            $query->where('rating', '<=', $filters['rating_max']);
+        }
         if (($filters['with_photos'] ?? false) === true) {
             $query->whereHas('images');
         }
@@ -264,9 +299,17 @@ class ListingReviewService
         }
         if (! empty($filters['search'])) {
             $search = trim($filters['search']);
-            $query->where(fn ($builder) => $builder
-                ->where('title', 'like', "%{$search}%")
-                ->orWhere('content', 'like', "%{$search}%"));
+            $query->where(function ($builder) use ($search) {
+                $builder->where('title', 'like', "%{$search}%")
+                    ->orWhere('content', 'like', "%{$search}%")
+                    ->orWhereHas('listing', fn ($listing) => $listing->withTrashed()
+                        ->where('title', 'like', "%{$search}%")
+                        ->orWhere('neighborhood', 'like', "%{$search}%"))
+                    ->orWhereHas('tenant.profile', fn ($profile) => $profile
+                        ->where('full_name', 'like', "%{$search}%"))
+                    ->orWhereHas('tenant', fn ($tenant) => $tenant
+                        ->where('name', 'like', "%{$search}%"));
+            });
         }
 
         return $query
@@ -289,6 +332,42 @@ class ListingReviewService
         );
     }
 
+    public function getOwnerReviewDetail(User $owner, int $reviewId): ListingReview
+    {
+        return ListingReview::query()
+            ->whereKey($reviewId)
+            ->whereHas('listing', fn ($query) => $query->withTrashed()->where('owner_id', $owner->id))
+            ->with([
+                'listing' => fn ($query) => $query->withTrashed()->with('image'),
+                'tenant.profile',
+                'images',
+                'response',
+                'visit',
+            ])
+            ->firstOrFail();
+    }
+
+    public function reportOwnerReview(
+        User $owner,
+        ListingReview $review,
+        string $reason,
+        ?string $details,
+    ): ListingReviewReport {
+        return DB::transaction(function () use ($owner, $review, $reason, $details) {
+            return ListingReviewReport::firstOrCreate(
+                [
+                    'listing_review_id' => $review->id,
+                    'owner_id' => $owner->id,
+                ],
+                [
+                    'reason' => $reason,
+                    'details' => $details ? trim($details) : null,
+                    'status' => 'open',
+                ],
+            );
+        });
+    }
+
     public function respondToReview(User $owner, ListingReview $review, string $content): ListingReviewResponse
     {
         return DB::transaction(function () use ($owner, $review, $content): ListingReviewResponse {
@@ -297,13 +376,30 @@ class ListingReviewService
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            return ListingReviewResponse::updateOrCreate(
-                ['listing_review_id' => $review->id],
-                [
+            $response = ListingReviewResponse::query()
+                ->where('listing_review_id', $review->id)
+                ->lockForUpdate()
+                ->first();
+
+            if ($response) {
+                ListingReviewResponseRevision::create([
+                    'listing_review_response_id' => $response->id,
+                    'owner_id' => $response->owner_id,
+                    'content' => $response->content,
+                    'created_at' => now(),
+                ]);
+                $response->update([
                     'owner_id' => $owner->id,
                     'content' => trim($content),
-                ],
-            );
+                ]);
+                return $response->refresh();
+            }
+
+            return ListingReviewResponse::create([
+                'listing_review_id' => $review->id,
+                'owner_id' => $owner->id,
+                'content' => trim($content),
+            ]);
         });
     }
 }

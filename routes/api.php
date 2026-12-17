@@ -34,6 +34,7 @@ use App\Http\Controllers\Api\Listing\ListingReviewController;
 use App\Http\Controllers\Api\Listing\PublicOwnerController;
 use App\Http\Controllers\Api\Admin\AdminDashboardController;
 use App\Http\Controllers\Api\Admin\AdminListingController;
+use App\Http\Controllers\Api\Admin\AdminListingReviewController;
 use App\Http\Controllers\Api\Support\FaqController;
 use App\Http\Controllers\Api\Support\FaqCategoryController;
 use App\Http\Controllers\Api\Support\SupportTicketController;
@@ -194,11 +195,15 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'user.active'])->group(function
 
     // ============ AVIS DES LOGEMENTS DU PROPRIÉTAIRE ============
     Route::prefix('owner/reviews')
-        ->middleware('role:owner,seller')
+        ->middleware('role:owner')
         ->group(function () {
             Route::get('/summary', [ListingReviewController::class, 'ownerSummary']);
             Route::get('/listings', [ListingReviewController::class, 'ownerListings']);
             Route::get('/', [ListingReviewController::class, 'ownerIndex']);
+            Route::get('/{review}', [ListingReviewController::class, 'ownerShow'])->whereNumber('review');
+            Route::post('/{review}/reports', [ListingReviewController::class, 'report'])
+                ->whereNumber('review')
+                ->middleware('throttle:5,1');
             Route::post('/{review}/response', [ListingReviewController::class, 'respond'])
                 ->whereNumber('review');
             Route::put('/{review}/response', [ListingReviewController::class, 'respond'])
@@ -365,6 +370,12 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'user.active'])->group(function
 // 👑 ROUTES ADMIN (RÔLE ADMIN REQUIS)
 // ============================================
 Route::prefix('v1/admin')->middleware(['auth:sanctum', 'user.active', 'admin.panel'])->group(function () {
+
+    Route::prefix('listing-review-reports')->group(function () {
+        Route::get('/', [AdminListingReviewController::class, 'reports']);
+        Route::post('/{report}/resolve', [AdminListingReviewController::class, 'resolve'])
+            ->whereNumber('report');
+    });
 
     Route::get('/dashboard', [AdminDashboardController::class, 'index']);
 
