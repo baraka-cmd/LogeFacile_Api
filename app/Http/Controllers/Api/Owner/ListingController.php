@@ -13,6 +13,7 @@ use App\Services\ListingService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\Response;
 
 class ListingController extends Controller
@@ -52,9 +53,28 @@ class ListingController extends Controller
         }
         if (! empty($filters['search'])) {
             $search = trim($filters['search']);
-            $query->where(fn ($builder) => $builder
-                ->where('title', 'like', '%'.$search.'%')
-                ->orWhere('neighborhood', 'like', '%'.$search.'%'));
+            $pattern = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $search).'%';
+            $matchingTypes = collect(Listing::PROPERTY_TYPES)
+                ->filter(fn (string $type) => Str::contains(
+                    Str::lower(match ($type) {
+                        'apartment' => 'Appartement',
+                        'house' => 'Maison',
+                        'studio' => 'Studio',
+                        'villa' => 'Villa',
+                    }),
+                    Str::lower($search),
+                ))
+                ->values()
+                ->all();
+
+            $query->where(function ($builder) use ($pattern, $matchingTypes) {
+                $builder->where('title', 'like', $pattern)
+                    ->orWhere('neighborhood', 'like', $pattern)
+                    ->orWhere('description', 'like', $pattern);
+                if ($matchingTypes !== []) {
+                    $builder->orWhereIn('property_type', $matchingTypes);
+                }
+            });
         }
 
         switch ($filter) {
