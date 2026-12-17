@@ -196,6 +196,14 @@ class NotificationService
 
     private function notificationsEnabled(int $userId, string $eventKey): bool
     {
+        $globalEnabled = UserNotificationPreference::query()
+            ->where('user_id', $userId)
+            ->where('event_key', 'all_notifications')
+            ->value('in_app_enabled');
+        if ($globalEnabled !== null && ! (bool) $globalEnabled) {
+            return false;
+        }
+
         $enabled = UserNotificationPreference::query()
             ->where('user_id', $userId)
             ->where('event_key', $eventKey)
