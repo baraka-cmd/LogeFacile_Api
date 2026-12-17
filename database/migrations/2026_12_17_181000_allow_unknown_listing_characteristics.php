@@ -10,7 +10,7 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('annonces', function (Blueprint $table): void {
-            $table->string('property_type')->nullable()->default(null)->change();
+            $table->string('property_type', 30)->nullable()->default(null)->change();
             $table->unsignedSmallInteger('bedrooms')->nullable()->default(null)->change();
         });
     }
@@ -21,7 +21,7 @@ return new class extends Migration
         DB::table('annonces')->whereNull('bedrooms')->update(['bedrooms' => 0]);
 
         Schema::table('annonces', function (Blueprint $table): void {
-            $table->string('property_type')->nullable(false)->default('apartment')->change();
+            $table->string('property_type', 30)->nullable(false)->default('apartment')->change();
             $table->unsignedSmallInteger('bedrooms')->nullable(false)->default(0)->change();
         });
     }
