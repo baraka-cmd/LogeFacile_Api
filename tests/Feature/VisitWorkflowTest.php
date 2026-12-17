@@ -292,6 +292,145 @@ class VisitWorkflowTest extends TestCase
             ->assertJsonPath('data.0.listing.title', 'Maison de test');
     }
 
+    public function test_repeated_active_request_for_same_listing_and_slot_is_rejected(): void
+    {
+        $slot = now()->addDays(2)->setTime(14, 0);
+        $this->requestVisit($slot);
+
+        Sanctum::actingAs($this->tenant);
+        $this->postJson('/api/v1/me/visits', [
+            'listing_id' => $this->listing->id,
+            'requested_for' => $slot->toISOString(),
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors('requested_for');
+
+        $this->assertDatabaseCount('visits', 1);
+    }
+
+    public function test_proposing_a_new_time_clears_the_old_confirmed_slot_until_accepted(): void
+    {
+        $visit = $this->requestVisit(now()->addDays(2)->setTime(10, 0));
+        $this->confirmVisit($visit);
+        $oldScheduledAt = $visit->fresh()->scheduled_at;
+        $newSlot = now()->addDays(3)->setTime(15, 0);
+
+        Sanctum::actingAs($this->owner);
+        $this->postJson("/api/v1/owner/visits/{$visit->id}/propose-time", [
+            'proposed_for' => $newSlot->toISOString(),
+            'reason' => 'Indisponibilité exceptionnelle.',
+        ])->assertOk()
+            ->assertJsonPath('data.status', 'reschedule_pending')
+            ->assertJsonPath('data.scheduled_at', null)
+            ->assertJsonPath('data.proposed_for', $newSlot->toISOString());
+
+        $this->assertDatabaseHas('visit_status_histories', [
+            'visit_id' => $visit->id,
+            'action' => 'time_proposed',
+        ]);
+        $history = $visit->histories()->where('action', 'time_proposed')->firstOrFail();
+        $this->assertSame(
+            $oldScheduledAt->toISOString(),
+            $history->metadata['previous_scheduled_at'],
+        );
+    }
+
+    public function test_owner_cannot_accept_a_request_after_its_requested_slot_has_passed(): void
+    {
+        $requestedFor = now()->addMinute();
+        $visit = $this->requestVisit($requestedFor);
+
+        Carbon::setTestNow($requestedFor->copy()->addMinute());
+        Sanctum::actingAs($this->owner);
+        $this->postJson("/api/v1/owner/visits/{$visit->id}/accept")
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('requested_for');
+
+        $this->assertDatabaseHas('visits', [
+            'id' => $visit->id,
+            'status' => 'pending',
+        ]);
+        Carbon::setTestNow();
+    }
+
+    public function test_visit_lists_return_server_side_pagination_and_role_aware_counts(): void
+    {
+        $this->requestVisit(now()->addDays(2));
+        $this->requestVisit(now()->addDays(3));
+
+        Sanctum::actingAs($this->owner);
+        $this->getJson('/api/v1/owner/visits?per_page=1&page=1')
+            ->assertOk()
+            ->assertJsonPath('pagination.total', 2)
+            ->assertJsonPath('pagination.per_page', 1)
+            ->assertJsonPath('pagination.has_more', true)
+            ->assertJsonPath('counts.action_required', 2)
+            ->assertJsonPath('counts.statuses.pending', 2);
+    }
+
+    public function test_only_overdue_pending_requests_expire_when_sla_is_configured(): void
+    {
+        config()->set('visits.pending_response_hours', 2);
+
+        $pending = $this->requestVisit(now()->addDays(2));
+        $pending->forceFill(['created_at' => now()->subHours(3)])->save();
+
+        $confirmed = $this->requestVisit(now()->addDays(3));
+        $this->confirmVisit($confirmed);
+        $confirmed->forceFill(['created_at' => now()->subHours(3)])->save();
+
+        $this->artisan('visits:expire-pending')->assertExitCode(0);
+
+        $this->assertDatabaseHas('visits', [
+            'id' => $pending->id,
+            'status' => 'expired',
+        ]);
+        $this->assertDatabaseHas('visits', [
+            'id' => $confirmed->id,
+            'status' => 'confirmed',
+        ]);
+        $this->assertDatabaseHas('visit_status_histories', [
+            'visit_id' => $pending->id,
+            'action' => 'expired',
+            'new_status' => 'expired',
+            'changed_by' => null,
+        ]);
+        $this->assertDatabaseHas('notifications', [
+            'user_id' => $this->tenant->id,
+            'target_type' => 'visit',
+            'target_id' => (string) $pending->id,
+            'title' => 'Demande de visite expirée',
+        ]);
+        $this->assertDatabaseHas('notifications', [
+            'user_id' => $this->owner->id,
+            'target_type' => 'visit',
+            'target_id' => (string) $pending->id,
+            'title' => 'Demande de visite expirée',
+        ]);
+    }
+
+    public function test_no_show_records_who_was_absent_and_the_reporting_owner(): void
+    {
+        $visit = $this->requestVisit(now()->addDays(2));
+        $this->confirmVisit($visit);
+        $visit->update(['scheduled_at' => now()->subMinute()]);
+
+        Sanctum::actingAs($this->owner);
+        $this->postJson("/api/v1/owner/visits/{$visit->id}/no-show", [
+            'no_show_by' => 'tenant',
+            'reason' => 'Le locataire ne s’est pas présenté.',
+        ])->assertOk()
+            ->assertJsonPath('data.status', 'no_show')
+            ->assertJsonPath('data.no_show_by', 'tenant')
+            ->assertJsonPath('data.no_show_reason', 'Le locataire ne s’est pas présenté.')
+            ->assertJsonPath('data.no_show_reported_by', $this->owner->id);
+
+        $this->assertDatabaseHas('visit_status_histories', [
+            'visit_id' => $visit->id,
+            'action' => 'no_show',
+            'reason' => 'Le locataire ne s’est pas présenté.',
+        ]);
+    }
+
     private function requestVisit(Carbon $requestedFor): Visit
     {
         Sanctum::actingAs($this->tenant);

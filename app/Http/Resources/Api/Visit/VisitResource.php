@@ -31,6 +31,9 @@ class VisitResource extends JsonResource
             'proposed_by' => $this->proposed_by,
             'scheduled_at' => $this->scheduled_at?->toISOString(),
             'status' => $this->status,
+            'no_show_by' => $this->no_show_by,
+            'no_show_reason' => $this->no_show_reason,
+            'no_show_reported_by' => $this->no_show_reported_by,
             'message' => $this->message,
             'rejection_reason' => $this->rejection_reason,
             'cancellation_reason' => $this->cancellation_reason,
@@ -52,14 +55,13 @@ class VisitResource extends JsonResource
             'tenant' => $tenant ? [
                 'id' => $tenant->id,
                 'name' => $tenant->profile?->full_name ?: $tenant->name,
-                'phone' => $tenant->profile?->phone,
+                'phone' => $tenant->profile?->public_phone,
                 'avatar_url' => $tenant->profile?->avatar_url,
             ] : null,
             'owner' => $owner ? [
                 'id' => $owner->id,
                 'name' => $owner->profile?->full_name ?: $owner->name,
-                'phone' => $owner->profile?->public_phone
-                    ?: $owner->profile?->phone,
+                'phone' => $owner->profile?->public_phone,
                 'avatar_url' => $owner->profile?->avatar_url,
             ] : null,
             'history' => $this->whenLoaded('histories', fn () => $this->histories

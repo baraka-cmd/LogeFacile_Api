@@ -63,6 +63,12 @@ Schedule::command('visits:send-reminders')
     ->withoutOverlapping()
     ->onOneServer();
 
+// Expire unanswered visit requests only after the platform configures its SLA.
+Schedule::command('visits:expire-pending')
+    ->everyFifteenMinutes()
+    ->withoutOverlapping()
+    ->onOneServer();
+
 // --------------------------------------------------
 // NETTOYAGE DES NOTIFICATIONS ANCIENNES
 // --------------------------------------------------

@@ -31,6 +31,32 @@ class VisitService
             }
 
             $requestedFor = Carbon::parse($data['requested_for']);
+            if ($requestedFor->lessThanOrEqualTo(now())) {
+                throw ValidationException::withMessages([
+                    'requested_for' => 'La date souhaitée doit être dans le futur.',
+                ]);
+            }
+
+            // Serialize requests for the same listing via the listing row lock above.
+            // This prevents an identical active request from being created twice.
+            $duplicate = Visit::query()
+                ->where('listing_id', $listing->id)
+                ->where('tenant_id', $tenant->id)
+                ->where('requested_for', $requestedFor)
+                ->whereIn('status', [
+                    'pending',
+                    'awaiting_tenant_confirmation',
+                    'reschedule_pending',
+                    'confirmed',
+                ])
+                ->exists();
+
+            if ($duplicate) {
+                throw ValidationException::withMessages([
+                    'requested_for' => 'Une demande active existe déjà pour ce logement et ce créneau.',
+                ]);
+            }
+
             $visit = Visit::create([
                 'reference' => 'VST-'.now()->format('Ymd').'-'.Str::upper(Str::random(6)),
                 'listing_id' => $listing->id,
@@ -66,6 +92,12 @@ class VisitService
         return DB::transaction(function () use ($visit, $owner) {
             $visit = $this->lockVisit($visit, $owner);
             $this->ensure($visit->owner_id === $owner->id && $visit->status === 'pending');
+            $this->assertListingStillVisitEligible($visit);
+            if (! $visit->requested_for || $visit->requested_for->isPast()) {
+                throw ValidationException::withMessages([
+                    'requested_for' => 'Le créneau demandé est déjà passé. Proposez une nouvelle date.',
+                ]);
+            }
 
             $oldStatus = $visit->status;
             $visit->forceFill([
@@ -98,8 +130,10 @@ class VisitService
 
             $this->ensure($isInitialConfirmation || $isCounterpartyConfirmation);
 
+            $this->assertListingStillVisitEligible($visit);
+
             $scheduledAt = $visit->proposed_for;
-            if (! $scheduledAt) {
+            if (! $scheduledAt || $scheduledAt->isPast()) {
                 throw ValidationException::withMessages([
                     'visit' => 'Aucun créneau n’est proposé pour cette visite.',
                 ]);
@@ -182,10 +216,21 @@ class VisitService
             );
 
             $oldStatus = $visit->status;
+            if ($proposedFor->lessThanOrEqualTo(now())) {
+                throw ValidationException::withMessages([
+                    'proposed_for' => 'Le nouveau créneau doit être dans le futur.',
+                ]);
+            }
+
+            $this->assertListingStillVisitEligible($visit);
+            $previousScheduledAt = $visit->scheduled_at;
+
             $visit->forceFill([
                 'status' => 'reschedule_pending',
                 'proposed_for' => $proposedFor,
                 'proposed_by' => $actor->id,
+                // Keep the previous appointment in history, not as the active date.
+                'scheduled_at' => null,
             ])->save();
             $this->record(
                 $visit,
@@ -194,7 +239,10 @@ class VisitService
                 $visit->status,
                 $actor,
                 $reason,
-                ['proposed_for' => $proposedFor->toISOString()],
+                [
+                    'proposed_for' => $proposedFor->toISOString(),
+                    'previous_scheduled_at' => $previousScheduledAt?->toISOString(),
+                ],
             );
 
             $recipient = $actor->id === $visit->tenant_id
@@ -250,9 +298,9 @@ class VisitService
         });
     }
 
-    public function complete(Visit $visit, User $owner, bool $noShow): Visit
+    public function complete(Visit $visit, User $owner, bool $noShow, ?array $noShowDetails = null): Visit
     {
-        return DB::transaction(function () use ($visit, $owner, $noShow) {
+        return DB::transaction(function () use ($visit, $owner, $noShow, $noShowDetails) {
             $visit = $this->lockVisit($visit, $owner);
             $this->ensure(
                 $visit->owner_id === $owner->id
@@ -265,8 +313,19 @@ class VisitService
             $visit->forceFill([
                 'status' => $newStatus,
                 'completed_at' => $noShow ? null : now(),
+                'no_show_by' => $noShow ? ($noShowDetails['no_show_by'] ?? 'unknown') : null,
+                'no_show_reason' => $noShow ? ($noShowDetails['reason'] ?? null) : null,
+                'no_show_reported_by' => $noShow ? $owner->id : null,
             ])->save();
-            $this->record($visit, $newStatus, $oldStatus, $newStatus, $owner);
+            $this->record(
+                $visit,
+                $newStatus,
+                $oldStatus,
+                $newStatus,
+                $owner,
+                $noShow ? ($noShowDetails['reason'] ?? null) : null,
+                $noShow ? ['no_show_by' => $noShowDetails['no_show_by'] ?? 'unknown'] : null,
+            );
             $this->notify(
                 $visit,
                 [$visit->tenant_id],
@@ -278,6 +337,36 @@ class VisitService
             );
 
             return $this->loadDetails($visit);
+        });
+    }
+
+    public function expireIfOverdue(Visit $candidate, int $responseHours): bool
+    {
+        return DB::transaction(function () use ($candidate, $responseHours) {
+            $visit = Visit::query()
+                ->whereKey($candidate->id)
+                ->lockForUpdate()
+                ->first();
+
+            if (! $visit
+                || $visit->status !== 'pending'
+                || ! $visit->created_at
+                || $visit->created_at->gt(now()->subHours($responseHours))) {
+                return false;
+            }
+
+            $oldStatus = $visit->status;
+            $visit->forceFill(['status' => 'expired'])->save();
+            $this->record($visit, 'expired', $oldStatus, 'expired', null);
+            $this->notify(
+                $visit,
+                [$visit->tenant_id, $visit->owner_id],
+                'Demande de visite expirée',
+                'La demande de visite est arrivée à échéance sans réponse.',
+                'expired',
+            );
+
+            return true;
         });
     }
 
@@ -306,20 +395,34 @@ class VisitService
 
     private function hasScheduleConflict(Visit $visit, Carbon $start): bool
     {
-        $end = $start->copy()->addMinutes(self::SLOT_MINUTES);
+        // Fixed-duration overlap: existing_start < candidate_end AND
+        // existing_start > candidate_start - slot_duration.
+        $slotMinutes = max(1, (int) config('visits.slot_duration_minutes', self::SLOT_MINUTES));
+        $end = $start->copy()->addMinutes($slotMinutes);
+        $earliestNonOverlappingStart = $start->copy()->subMinutes($slotMinutes);
 
         return Visit::query()
             ->where('owner_id', $visit->owner_id)
             ->where('status', 'confirmed')
             ->whereNotNull('scheduled_at')
             ->where('id', '!=', $visit->id)
-            ->get(['scheduled_at'])
-            ->contains(function (Visit $scheduledVisit) use ($start, $end) {
-                $existingStart = $scheduledVisit->scheduled_at;
-                $existingEnd = $existingStart->copy()->addMinutes(self::SLOT_MINUTES);
+            ->where('scheduled_at', '<', $end)
+            ->where('scheduled_at', '>', $earliestNonOverlappingStart)
+            ->exists();
+    }
 
-                return $existingStart->lt($end) && $existingEnd->gt($start);
-            });
+    private function assertListingStillVisitEligible(Visit $visit): void
+    {
+        $listing = Listing::query()
+            ->whereKey($visit->listing_id)
+            ->lockForUpdate()
+            ->first();
+
+        if (! $listing || ! $listing->isVisibleInCatalog()) {
+            throw ValidationException::withMessages([
+                'listing_id' => 'Ce logement n’est plus disponible pour organiser une visite.',
+            ]);
+        }
     }
 
     private function record(
@@ -327,7 +430,7 @@ class VisitService
         string $action,
         ?string $oldStatus,
         string $newStatus,
-        User $actor,
+        ?User $actor,
         ?string $reason = null,
         ?array $metadata = null,
     ): void {
@@ -336,7 +439,7 @@ class VisitService
             'action' => $action,
             'old_status' => $oldStatus,
             'new_status' => $newStatus,
-            'changed_by' => $actor->id,
+            'changed_by' => $actor?->id,
             'reason' => $reason,
             'metadata' => $metadata,
         ]);
