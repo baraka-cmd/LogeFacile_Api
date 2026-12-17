@@ -89,7 +89,9 @@ class VisitResource extends JsonResource
                 'id' => $owner->id,
                 'name' => $owner->profile?->full_name ?: $owner->name,
                 'phone' => $isTenant
-                    ? ($owner->profile?->public_phone ?: $owner->profile?->phone)
+                    ? ($owner->profile?->contact_phone_visible === true
+                        ? $owner->profile?->public_phone
+                        : null)
                     : null,
                 'avatar_url' => $owner->profile?->avatar_url,
             ] : null,
