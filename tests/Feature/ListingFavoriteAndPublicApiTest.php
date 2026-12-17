@@ -596,6 +596,45 @@ class ListingFavoriteAndPublicApiTest extends TestCase
             ->assertJsonPath('data.listings.0.id', $apartment->id);
     }
 
+    public function test_public_search_interprets_property_type_and_neighborhood_phrase(): void
+    {
+        $villaInHimbi = Listing::create([
+            'owner_id' => $this->owner->id,
+            'title' => 'Bien locatif moderne',
+            'property_type' => 'villa',
+            'neighborhood' => 'Himbi',
+            'monthly_rent' => 280,
+            'currency' => 'USD',
+            'bedrooms' => 4,
+            'description' => 'Maison spacieuse avec terrasse.',
+            'status' => 'published',
+            'availability_status' => 'available',
+        ]);
+        Listing::create([
+            'owner_id' => $this->owner->id,
+            'title' => 'Villa à Katindo',
+            'property_type' => 'villa',
+            'neighborhood' => 'Katindo',
+            'monthly_rent' => 260,
+            'currency' => 'USD',
+            'bedrooms' => 3,
+            'description' => 'Logement disponible.',
+            'status' => 'published',
+            'availability_status' => 'available',
+        ]);
+
+        $this->getJson('/api/v1/annonces?q=Villa%20%C3%A0%20Himbi')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $villaInHimbi->id);
+
+        $this->getJson('/api/v1/annonces/suggestions?q=Villa%20%C3%A0%20Himbi')
+            ->assertOk()
+            ->assertJsonPath('data.neighborhoods.0.label', 'Himbi')
+            ->assertJsonPath('data.property_types.0.value', 'villa')
+            ->assertJsonPath('data.listings.0.id', $villaInHimbi->id);
+    }
+
     public function test_public_catalog_prioritizes_title_matches_for_relevance_sort(): void
     {
         $neighborhoodMatch = Listing::create([
