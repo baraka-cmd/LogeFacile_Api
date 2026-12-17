@@ -12,6 +12,13 @@ class PublicListingReviewIndexRequest extends FormRequest
         return true;
     }
 
+    protected function prepareForValidation(): void
+    {
+        if ($this->has('with_photos')) {
+            $this->merge(['with_photos' => $this->boolean('with_photos')]);
+        }
+    }
+
     public function rules(): array
     {
         return [
