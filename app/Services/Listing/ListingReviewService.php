@@ -242,7 +242,7 @@ class ListingReviewService
         ];
     }
 
-    public function getOwnerListings(User $owner)
+    public function getOwnerListings(User $owner, int $perPage = 20, int $page = 1)
     {
         $published = fn ($query) => $query->where('status', 'published');
 
@@ -262,7 +262,7 @@ class ListingReviewService
             ->withAvg(['reviews as average_rating' => $published], 'rating')
             ->withMax(['reviews as last_review_at' => $published], 'created_at')
             ->latest()
-            ->paginate(20);
+            ->paginate($perPage, ['*'], 'page', $page);
     }
 
     /** @param array<string, mixed> $filters */
