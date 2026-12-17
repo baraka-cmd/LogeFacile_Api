@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Listing;
 use App\Models\ListingFavorite;
+use App\Models\ListingReview;
 use App\Models\Support\Notification;
 use App\Models\User\UserNotificationPreference;
 use Illuminate\Support\Facades\DB;
@@ -84,6 +85,56 @@ class NotificationService
         );
     }
 
+
+    public function notifyListingReviewPublished(ListingReview $review): void
+    {
+        $review->loadMissing('listing');
+        $listing = $review->listing;
+
+        if (! $listing?->owner_id || ! $this->notificationsEnabled($listing->owner_id, 'review_updates')) {
+            return;
+        }
+
+        $this->createOnce(
+            $listing->owner_id,
+            'listing_review_published',
+            'Nouvel avis reçu',
+            'Un locataire a publié un avis sur « '.$listing->title.' ». ',
+            [
+                'review_id' => $review->id,
+                'listing_id' => $listing->id,
+            ],
+            'review:'.$review->id.':published',
+            'listing',
+            (string) $listing->id,
+        );
+    }
+
+    public function notifyListingReviewResponded(ListingReview $review, int $responseId): void
+    {
+        $review->loadMissing('listing');
+        $listing = $review->listing;
+
+        if (! $listing || ! $this->notificationsEnabled((int) $review->tenant_id, 'review_updates')) {
+            return;
+        }
+
+        $this->createOnce(
+            (int) $review->tenant_id,
+            'listing_review_responded',
+            'Réponse à votre avis',
+            'Le propriétaire a répondu à votre avis sur « '.$listing->title.' ». ',
+            [
+                'review_id' => $review->id,
+                'response_id' => $responseId,
+                'listing_id' => $listing->id,
+            ],
+            'review:'.$review->id.':response',
+            'listing',
+            (string) $listing->id,
+        );
+    }
+
     private function createOnce(
         int $userId,
         string $type,
@@ -131,6 +182,14 @@ class NotificationService
 
     private function notificationsEnabled(int $userId, string $eventKey): bool
     {
+        $globalEnabled = UserNotificationPreference::query()
+            ->where('user_id', $userId)
+            ->where('event_key', 'all_notifications')
+            ->value('in_app_enabled');
+        if ($globalEnabled !== null && ! (bool) $globalEnabled) {
+            return false;
+        }
+
         $enabled = UserNotificationPreference::query()
             ->where('user_id', $userId)
             ->where('event_key', $eventKey)
