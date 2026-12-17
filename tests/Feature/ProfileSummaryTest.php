@@ -91,7 +91,6 @@ class ProfileSummaryTest extends TestCase
         $tenant->roles()->attach(Role::where('name', 'tenant')->value('id'));
 
         $listing = $this->createListing($owner);
-        $this->createListing($otherOwner);
         $otherListing = $this->createListing($otherOwner);
         $visit = Visit::create([
             'reference' => 'VIS-PROFILE-OWNER-001',
