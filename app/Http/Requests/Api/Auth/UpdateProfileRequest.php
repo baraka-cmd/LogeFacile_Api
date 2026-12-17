@@ -47,7 +47,6 @@ class UpdateProfileRequest extends FormRequest
             'country' => 'nullable|string|max:100',
             'city' => 'nullable|string|max:100',
             'address' => 'nullable|string|max:500',
-            'language' => 'nullable|string|max:10',
             'currency' => 'nullable|string|max:10',
         ];
     }
@@ -126,7 +125,6 @@ class UpdateProfileRequest extends FormRequest
             'country',
             'city',
             'address',
-            'language',
             'currency',
             'phone',
             'public_phone',
@@ -157,7 +155,6 @@ class UpdateProfileRequest extends FormRequest
             'country',
             'city',
             'address',
-            'language',
             'currency',
         ];
 
