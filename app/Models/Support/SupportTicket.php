@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Str;
 
 class SupportTicket extends Model
@@ -109,6 +110,14 @@ class SupportTicket extends Model
     public function messages(): HasMany
     {
         return $this->hasMany(TicketMessage::class, 'ticket_id');
+    }
+
+    /**
+     * Dernier message, chargé efficacement pour les listes de tickets.
+     */
+    public function latestMessage(): HasOne
+    {
+        return $this->hasOne(TicketMessage::class, 'ticket_id')->latestOfMany();
     }
 
     /**
