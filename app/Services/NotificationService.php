@@ -113,7 +113,7 @@ class NotificationService
             $listing->owner_id,
             'listing_review_published',
             'Nouvel avis reçu',
-            'Un locataire a publié un avis sur « '.$listing->title.' ». ',
+            'Un locataire a publié un avis sur « '.$listing->title.' ».',
             [
                 'review_id' => $review->id,
                 'listing_id' => $listing->id,
@@ -137,7 +137,7 @@ class NotificationService
             $review->tenant_id,
             'listing_review_responded',
             'Réponse à votre avis',
-            'Le propriétaire a répondu à votre avis sur « '.$listing->title.' ». ',
+            'Le propriétaire a répondu à votre avis sur « '.$listing->title.' ».',
             [
                 'review_id' => $review->id,
                 'response_id' => $responseId,
