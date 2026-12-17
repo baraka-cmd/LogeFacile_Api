@@ -63,7 +63,7 @@ class PublicListingIndexRequest extends FormRequest
             'commune' => ['sometimes', 'nullable', 'string', 'max:120'],
             'loyer_min' => ['sometimes', 'nullable', 'numeric', 'gt:0'],
             'loyer_max' => ['sometimes', 'nullable', 'numeric', 'gt:0'],
-            'currency' => ['sometimes', 'required_with:loyer_min,loyer_max', 'string', Rule::in(['USD', 'CDF'])],
+            'currency' => ['required_with:loyer_min,loyer_max', 'string', Rule::in(['USD', 'CDF'])],
             'chambres' => ['sometimes', 'nullable', 'integer', 'min:1'],
             'property_type' => [
                 'sometimes',
