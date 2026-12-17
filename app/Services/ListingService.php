@@ -26,7 +26,7 @@ class ListingService
             'owner_id' => $ownerId,
             'property_type' => $data['property_type'] ?? 'apartment',
             'currency' => $data['currency'] ?? 'USD',
-            'bedrooms' => $data['bedrooms'] ?? 0,
+            'bedrooms' => $data['bedrooms'] ?? null,
             'status' => 'draft',
         ]);
     }
@@ -110,7 +110,7 @@ class ListingService
         if (! in_array($listing->currency, ['USD', 'CDF'], true)) {
             $missing['currency'] = ['La devise doit être USD ou CDF.'];
         }
-        if ((int) $listing->bedrooms < 0) {
+        if ($listing->bedrooms === null || (int) $listing->bedrooms < 0) {
             $missing['bedrooms'] = ['Le nombre de chambres est invalide.'];
         }
         if (blank($listing->description) || mb_strlen(trim((string) $listing->description)) < 10) {
