@@ -564,6 +564,16 @@ class ListingFavoriteAndPublicApiTest extends TestCase
 
         $this->getJson('/api/v1/me/favoris')->assertForbidden();
         $this->putJson('/api/v1/me/favoris/'.$listing->id)->assertForbidden();
+        $this->deleteJson('/api/v1/me/favoris/'.$listing->id)->assertForbidden();
+        $this->deleteJson('/api/v1/me/favoris')->assertForbidden();
+    }
+
+    public function test_favorite_endpoints_require_authentication(): void
+    {
+        $this->getJson('/api/v1/me/favoris')->assertUnauthorized();
+        $this->putJson('/api/v1/me/favoris/1')->assertUnauthorized();
+        $this->deleteJson('/api/v1/me/favoris/1')->assertUnauthorized();
+        $this->deleteJson('/api/v1/me/favoris')->assertUnauthorized();
     }
 
     public function test_owner_can_change_only_its_listing_availability(): void
