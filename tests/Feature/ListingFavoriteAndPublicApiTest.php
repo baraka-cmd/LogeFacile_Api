@@ -663,7 +663,9 @@ class ListingFavoriteAndPublicApiTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.neighborhoods.0.label', 'Himbi')
             ->assertJsonCount(1, 'data.listings')
-            ->assertJsonPath('data.listings.0.title', 'Appartement moderne à Himbi');
+            ->assertJsonPath('data.listings.0.title', 'Appartement moderne à Himbi')
+            ->assertJsonMissingPath('data.listings.0.owner_id')
+            ->assertJsonMissingPath('data.listings.0.owner_phone');
     }
 
 }
