@@ -104,6 +104,7 @@ class LogeFacilePreferencesAndFaqTest extends TestCase
     public function test_global_notification_preference_suppresses_non_essential_events(): void
     {
         $owner = User::factory()->create(['is_active' => true]);
+        $this->attachOwnerRole($owner);
         $tenant = User::factory()->create(['is_active' => true]);
         $listing = Listing::create([
             'owner_id' => $owner->id,
@@ -214,6 +215,20 @@ class LogeFacilePreferencesAndFaqTest extends TestCase
             'user_id' => $tenant->id,
             'deduplication_key' => 'review:'.$review->id.':response',
         ]);
+    }
+
+    private function attachOwnerRole(User $owner): void
+    {
+        $role = Role::firstOrCreate(
+            ['name' => 'owner'],
+            [
+                'display_name' => 'Propriétaire',
+                'is_active' => true,
+                'is_system' => true,
+            ],
+        );
+
+        $owner->roles()->syncWithoutDetaching([$role->id]);
     }
 
     public function test_faq_catalog_filters_by_role_and_vote_is_unique(): void
