@@ -468,11 +468,12 @@ class ListingApiTest extends TestCase
         $available = Listing::create([
             'owner_id' => $this->ownerA->id,
             'title' => 'Maison disponible à Himbi',
+            'property_type' => 'villa',
             'neighborhood' => 'Himbi',
             'monthly_rent' => 150,
             'currency' => 'USD',
             'bedrooms' => 3,
-            'description' => 'Maison disponible à louer.',
+            'description' => 'Maison disponible à louer avec jardin.',
             'status' => 'published',
             'availability_status' => 'available',
         ]);
@@ -502,6 +503,16 @@ class ListingApiTest extends TestCase
         Sanctum::actingAs($this->ownerA);
 
         $this->getJson('/api/v1/owner/listings?filter=available&search=Himbi&sort=rent_desc')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $available->id);
+
+        $this->getJson('/api/v1/owner/listings?filter=available&search=jardin')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $available->id);
+
+        $this->getJson('/api/v1/owner/listings?filter=available&search=Villa')
             ->assertOk()
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.id', $available->id);
