@@ -1,10 +1,10 @@
 <?php
 
-namespace App\\Http\\Requests\\Api\\User;
+namespace App\Http\Requests\Api\User;
 
-use App\\Support\\NotificationPreferenceRegistry;
-use Illuminate\\Foundation\\Http\\FormRequest;
-use Illuminate\\Validation\\Rule;
+use App\Support\NotificationPreferenceRegistry;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class UpdateUserPreferencesRequest extends FormRequest
 {
