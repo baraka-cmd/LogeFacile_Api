@@ -36,7 +36,7 @@ class ListingResource extends JsonResource
             'title' => $this->title,
             'property_type' => $this->property_type,
             'neighborhood' => $this->neighborhood,
-            'monthly_rent' => (float) $this->monthly_rent,
+            'monthly_rent' => $this->monthly_rent !== null ? (float) $this->monthly_rent : null,
             'currency' => $this->currency,
             'bedrooms' => $this->bedrooms,
             'description' => $this->description,
