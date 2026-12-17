@@ -170,8 +170,6 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'user.active'])->group(function
         ->middleware('role:owner');
     Route::post('/proprietaire/onboarding/reopen', [OwnerDashboardController::class, 'reopenOnboarding'])
         ->middleware('role:owner,seller');
-    Route::post('/proprietaire/onboarding/reopen', [OwnerDashboardController::class, 'reopenOnboarding'])
-        ->middleware('role:owner,seller');
     Route::get('/proprietaire/dashboard', [OwnerDashboardController::class, 'index'])
         ->middleware('role:owner,seller');
 
