@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: laravel-{{ github.ref }}
+  group: laravel-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
