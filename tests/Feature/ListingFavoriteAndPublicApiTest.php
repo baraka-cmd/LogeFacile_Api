@@ -443,6 +443,54 @@ class ListingFavoriteAndPublicApiTest extends TestCase
         $this->assertDatabaseCount('listing_favorites', 0);
     }
 
+    public function test_favorites_hide_unpublished_and_removed_listings(): void
+    {
+        $visible = Listing::create([
+            'owner_id' => $this->owner->id,
+            'title' => 'Annonce publiée',
+            'neighborhood' => 'Katindo',
+            'monthly_rent' => 180,
+            'currency' => 'USD',
+            'bedrooms' => 2,
+            'description' => 'Annonce publiée.',
+            'status' => 'published',
+        ]);
+        $draft = Listing::create([
+            'owner_id' => $this->owner->id,
+            'title' => 'Brouillon',
+            'neighborhood' => 'Katindo',
+            'monthly_rent' => 180,
+            'currency' => 'USD',
+            'bedrooms' => 2,
+            'description' => 'Brouillon privé.',
+            'status' => 'draft',
+        ]);
+        $removed = Listing::create([
+            'owner_id' => $this->owner->id,
+            'title' => 'Annonce retirée',
+            'neighborhood' => 'Katindo',
+            'monthly_rent' => 180,
+            'currency' => 'USD',
+            'bedrooms' => 2,
+            'description' => 'Annonce retirée de la publication.',
+            'status' => 'published',
+            'moderation_status' => 'removed',
+        ]);
+
+        $this->tenant->listingFavorites()->createMany([
+            ['listing_id' => $visible->id],
+            ['listing_id' => $draft->id],
+            ['listing_id' => $removed->id],
+        ]);
+
+        Sanctum::actingAs($this->tenant);
+
+        $this->getJson('/api/v1/me/favoris')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $visible->id);
+    }
+
     public function test_tenant_can_clear_all_favorites_without_affecting_another_tenant(): void
     {
         $first = Listing::create([
