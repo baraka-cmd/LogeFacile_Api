@@ -24,7 +24,7 @@ class ListingService
         return Listing::create([
             ...$data,
             'owner_id' => $ownerId,
-            'property_type' => $data['property_type'] ?? 'apartment',
+            'property_type' => $data['property_type'] ?? null,
             'currency' => $data['currency'] ?? 'USD',
             'bedrooms' => $data['bedrooms'] ?? null,
             'status' => 'draft',
