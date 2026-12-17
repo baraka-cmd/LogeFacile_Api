@@ -146,23 +146,23 @@ class UpdateProfileRequest extends FormRequest
      */
     public function validatedProfileData(): array
     {
-        return array_filter([
-            'phone' => $this->phone ?? null,
-            'public_phone' => $this->public_phone ?? null,
-            'contact_phone_visible' => $this->has('contact_phone_visible')
-                ? (bool) $this->contact_phone_visible
-                : null,
-            'first_name' => $this->first_name ?? null,
-            'last_name' => $this->last_name ?? null,
-            'birth_date' => $this->birth_date ?? null,
-            'gender' => $this->gender ?? null,
-            'country' => $this->country ?? null,
-            'city' => $this->city ?? null,
-            'address' => $this->address ?? null,
-            'language' => $this->language ?? null,
-            'currency' => $this->currency ?? null,
-        ], function ($value) {
-            return $value !== null;
-        });
+        $validated = $this->validated();
+
+        // Keep explicitly submitted null values so optional fields can be cleared.
+        // Missing keys remain absent and therefore leave the stored value unchanged.
+        return array_intersect_key($validated, array_flip([
+            'phone',
+            'public_phone',
+            'contact_phone_visible',
+            'first_name',
+            'last_name',
+            'birth_date',
+            'gender',
+            'country',
+            'city',
+            'address',
+            'language',
+            'currency',
+        ]));
     }
 }
