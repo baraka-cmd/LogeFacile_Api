@@ -18,7 +18,7 @@ class AdminFaqController extends Controller
         $filters = $request->validate([
             'search' => ['nullable', 'string', 'max:120'],
             'category_id' => ['nullable', 'integer', 'exists:faq_categories,id'],
-            'audience' => ['nullable', Rule::in(['all', 'client', 'seller', 'delivery_driver'])],
+            'audience' => ['nullable', Rule::in(['all', 'tenant', 'owner'])],
             'status' => ['nullable', Rule::in(['published', 'draft'])],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
         ]);
@@ -32,7 +32,7 @@ class AdminFaqController extends Controller
         if (isset($filters['status'])) {
             $query->where('is_active', $filters['status'] === 'published');
         }
-        if (!empty($filters['search'])) {
+        if (! empty($filters['search'])) {
             $search = $filters['search'];
             $query->where(fn ($builder) => $builder
                 ->where('question', 'like', "%{$search}%")
@@ -61,7 +61,7 @@ class AdminFaqController extends Controller
                 'faq_category_id' => $data['faq_category_id'],
                 'question' => trim($data['question']),
                 'answer' => $this->sanitize($data['answer']),
-                'slug' => Str::slug($data['question']) . '-' . Str::lower(Str::random(8)),
+                'slug' => Str::slug($data['question']).'-'.Str::lower(Str::random(8)),
                 'audience' => $data['audience'],
                 'sort_order' => $data['sort_order'] ?? 0,
                 'is_popular' => $data['is_popular'] ?? false,
@@ -102,7 +102,7 @@ class AdminFaqController extends Controller
                 'faq_category_id' => $data['faq_category_id'],
                 'question' => trim($data['question']),
                 'answer' => $this->sanitize($data['answer']),
-                'slug' => Str::slug($data['question']) . '-' . $faq->id,
+                'slug' => Str::slug($data['question']).'-'.$faq->id,
                 'audience' => $data['audience'],
                 'sort_order' => $data['sort_order'] ?? $faq->sort_order,
                 'is_popular' => $data['is_popular'] ?? false,
@@ -191,7 +191,10 @@ class AdminFaqController extends Controller
             'faq_category_id' => ['required', 'integer', 'exists:faq_categories,id'],
             'question' => ['required', 'string', 'min:5', 'max:500'],
             'answer' => ['required', 'string', 'min:1', 'max:50000'],
-            'audience' => ['required', Rule::in(['all', 'client', 'seller', 'delivery_driver'])],
+            'audience' => [
+                'required',
+                Rule::in(['all', 'tenant', 'owner', 'client', 'seller']),
+            ],
             'sort_order' => ['nullable', 'integer', 'min:0', 'max:100000'],
             'is_popular' => ['nullable', 'boolean'],
         ]);
@@ -200,6 +203,12 @@ class AdminFaqController extends Controller
             ->where('is_active', true)
             ->exists();
         abort_unless($category, 422, 'La catégorie sélectionnée est inactive.');
+
+        $data['audience'] = match ($data['audience']) {
+            'client' => 'tenant',
+            'seller' => 'owner',
+            default => $data['audience'],
+        };
 
         return $data;
     }

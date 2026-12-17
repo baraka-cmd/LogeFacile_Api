@@ -2,17 +2,15 @@
 
 namespace App\Http\Requests\Api\Auth;
 
-use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Contracts\Validation\Validator;
+use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
-use Illuminate\Support\Facades\Auth;
 
 class UpdateProfileRequest extends FormRequest
 {
     /**
      * Autoriser la requête
-     * 
-     * @return bool
      */
     public function authorize(): bool
     {
@@ -21,17 +19,27 @@ class UpdateProfileRequest extends FormRequest
 
     /**
      * Règles de validation pour la mise à jour du profil
-     * 
-     * @return array<string, \Illuminate\Contracts\Validation\ValidationRule|array|string>
+     *
+     * @return array<string, ValidationRule|array|string>
      */
     public function rules(): array
     {
-        $userId = Auth::id();
-
         return [
             'name' => 'sometimes|required|string|max:255',
-            'email' => 'sometimes|required|string|email|max:255|unique:users,email,' . $userId,
-            'phone' => 'nullable|string|max:20',
+            'phone' => [
+                'nullable',
+                'string',
+                'max:20',
+                'regex:/^\+?[0-9][0-9\s\-().]{7,19}$/',
+            ],
+            'public_phone' => [
+                'nullable',
+                'string',
+                'max:20',
+                'required_if:contact_phone_visible,true',
+                'regex:/^\+?[0-9][0-9\s\-().]{7,19}$/',
+            ],
+            'contact_phone_visible' => 'sometimes|boolean',
             'first_name' => 'nullable|string|max:100',
             'last_name' => 'nullable|string|max:100',
             'birth_date' => 'nullable|date|before:today',
@@ -46,7 +54,7 @@ class UpdateProfileRequest extends FormRequest
 
     /**
      * Messages d'erreur personnalisés
-     * 
+     *
      * @return array<string, string>
      */
     public function messages(): array
@@ -55,12 +63,11 @@ class UpdateProfileRequest extends FormRequest
             'name.string' => 'Le nom doit être une chaîne de caractères',
             'name.max' => 'Le nom ne peut pas dépasser 255 caractères',
 
-            'email.email' => 'L\'adresse email est invalide',
-            'email.unique' => 'Cette adresse email est déjà utilisée',
-            'email.max' => 'L\'adresse email ne peut pas dépasser 255 caractères',
-
             'phone.string' => 'Le téléphone doit être une chaîne de caractères',
             'phone.max' => 'Le téléphone ne peut pas dépasser 20 caractères',
+            'public_phone.string' => 'Le téléphone public doit être une chaîne de caractères',
+            'public_phone.max' => 'Le téléphone public ne peut pas dépasser 20 caractères',
+            'contact_phone_visible.boolean' => 'La visibilité du téléphone doit être vraie ou fausse',
 
             'first_name.string' => 'Le prénom doit être une chaîne de caractères',
             'first_name.max' => 'Le prénom ne peut pas dépasser 100 caractères',
@@ -92,8 +99,7 @@ class UpdateProfileRequest extends FormRequest
 
     /**
      * Personnaliser la réponse en cas de validation échouée
-     * 
-     * @param Validator $validator
+     *
      * @throws HttpResponseException
      */
     protected function failedValidation(Validator $validator): void
@@ -109,18 +115,9 @@ class UpdateProfileRequest extends FormRequest
 
     /**
      * Préparer les données pour la validation
-     * 
-     * @return void
      */
     protected function prepareForValidation(): void
     {
-        // Nettoyer l'email si présent
-        if ($this->has('email')) {
-            $this->merge([
-                'email' => trim(strtolower($this->email)),
-            ]);
-        }
-
         // Nettoyer les champs texte
         $textFields = [
             'name',
@@ -132,6 +129,7 @@ class UpdateProfileRequest extends FormRequest
             'language',
             'currency',
             'phone',
+            'public_phone',
         ];
 
         foreach ($textFields as $field) {
@@ -145,15 +143,15 @@ class UpdateProfileRequest extends FormRequest
 
     /**
      * Récupérer les données validées pour la mise à jour du profil
-     * 
-     * @return array
      */
     public function validatedProfileData(): array
     {
         return array_filter([
-            'name' => $this->name ?? null,
-            'email' => $this->email ?? null,
             'phone' => $this->phone ?? null,
+            'public_phone' => $this->public_phone ?? null,
+            'contact_phone_visible' => $this->has('contact_phone_visible')
+                ? (bool) $this->contact_phone_visible
+                : null,
             'first_name' => $this->first_name ?? null,
             'last_name' => $this->last_name ?? null,
             'birth_date' => $this->birth_date ?? null,

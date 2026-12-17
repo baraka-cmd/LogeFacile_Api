@@ -1,0 +1,57 @@
+<?php
+
+namespace App\Http\Resources\Api\Owner;
+
+use App\Http\Resources\Api\Listing\ListingResource;
+use App\Http\Resources\Api\Visit\VisitResource;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
+
+class OwnerDashboardResource extends JsonResource
+{
+    public function toArray(Request $request): array
+    {
+        $owner = $this->resource['owner'];
+        $profile = $owner->profile;
+
+        return [
+            'proprietaire' => [
+                'nom' => $owner->name,
+                'telephone' => $profile?->phone,
+            ],
+            'statistics' => [
+                'total_annonces' => (int) $this->resource['statistics']['total_annonces'],
+                'logements_disponibles' => (int) $this->resource['statistics']['logements_disponibles'],
+                'logements_loues' => (int) $this->resource['statistics']['logements_loues'],
+                'visites_en_attente' => (int) $this->resource['statistics']['visites_en_attente'],
+                'visites_a_venir' => (int) $this->resource['statistics']['visites_a_venir'],
+                'visites_aujourdhui' => (int) $this->resource['statistics']['visites_aujourdhui'],
+                'avis_total' => (int) $this->resource['statistics']['avis_total'],
+                'avis_publies' => (int) $this->resource['statistics']['avis_publies'],
+                'note_moyenne' => (float) $this->resource['statistics']['note_moyenne'],
+                'avis_sans_reponse' => (int) $this->resource['statistics']['avis_sans_reponse'],
+            ],
+            'dernieres_annonces' => ListingResource::collection(
+                $this->resource['recent_listings'],
+            )->resolve($request),
+            'visites_recentes' => VisitResource::collection(
+                $this->resource['recent_visits'],
+            )->resolve($request),
+            'prochaines_visites' => VisitResource::collection(
+                $this->resource['upcoming_visits'],
+            )->resolve($request),
+            'avis_recents' => $this->resource['recent_reviews']->map(fn ($review) => [
+                'id' => $review->id,
+                'listing_id' => $review->listing_id,
+                'listing_title' => $review->listing?->title,
+                'rating' => $review->rating,
+                'title' => $review->title,
+                'content' => $review->content,
+                'created_at' => $review->created_at?->toIso8601String(),
+                'tenant_name' => $review->tenant?->name,
+            ])->values()->all(),
+            'alerts' => $this->resource['alerts'],
+            'onboarding' => $this->resource['onboarding'],
+        ];
+    }
+}

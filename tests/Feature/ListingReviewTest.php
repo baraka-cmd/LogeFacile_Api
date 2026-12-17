@@ -1,0 +1,214 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Listing;
+use App\Models\ListingReview;
+use App\Models\User;
+use App\Models\User\Role;
+use App\Models\Visit;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Laravel\Sanctum\Sanctum;
+use Tests\TestCase;
+
+class ListingReviewTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $owner;
+
+    private User $otherOwner;
+
+    private User $tenant;
+
+    private User $otherTenant;
+
+    private Listing $listing;
+
+    private Listing $otherListing;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $ownerRole = Role::firstOrCreate(['name' => 'owner'], ['display_name' => 'Propriétaire']);
+        $tenantRole = Role::firstOrCreate(['name' => 'tenant'], ['display_name' => 'Locataire']);
+        $this->owner = User::factory()->create(['is_active' => true]);
+        $this->owner->roles()->attach($ownerRole);
+        $this->otherOwner = User::factory()->create(['is_active' => true]);
+        $this->otherOwner->roles()->attach($ownerRole);
+        $this->tenant = User::factory()->create(['is_active' => true]);
+        $this->tenant->roles()->attach($tenantRole);
+        $this->otherTenant = User::factory()->create(['is_active' => true]);
+        $this->otherTenant->roles()->attach($tenantRole);
+
+        $this->listing = $this->makeListing($this->owner, 'Maison Himbi');
+        $this->otherListing = $this->makeListing($this->otherOwner, 'Appartement Katindo');
+        Storage::fake('public');
+    }
+
+    public function test_review_requires_a_completed_visit_and_is_unique_per_tenant_listing(): void
+    {
+        Sanctum::actingAs($this->tenant);
+        $this->getJson("/api/v1/me/annonces/{$this->listing->id}/reviews/eligibility")
+            ->assertOk()
+            ->assertJsonPath('data.can_review', false)
+            ->assertJsonPath('data.review_status', 'not_eligible');
+
+        $this->postJson("/api/v1/me/annonces/{$this->listing->id}/reviews", [
+            'rating' => 5,
+            'content' => 'Logement très propre et fidèle aux photos.',
+        ])->assertForbidden();
+
+        $visit = $this->completedVisit($this->tenant, $this->listing);
+        $this->getJson("/api/v1/me/annonces/{$this->listing->id}/reviews/eligibility")
+            ->assertOk()
+            ->assertJsonPath('data.can_review', true)
+            ->assertJsonPath('data.review_experience_type', 'visit');
+
+        $this->postJson("/api/v1/me/annonces/{$this->listing->id}/reviews", [
+            'rating' => 5,
+            'condition_rating' => 4,
+            'listing_accuracy_rating' => 5,
+            'content' => 'Logement très propre et fidèle aux photos.',
+        ])->assertCreated()
+            ->assertJsonPath('data.experience_type', 'visit')
+            ->assertJsonPath('data.status', 'published');
+
+        $this->assertDatabaseHas('listing_reviews', [
+            'listing_id' => $this->listing->id,
+            'tenant_id' => $this->tenant->id,
+            'visit_id' => $visit->id,
+        ]);
+        $this->postJson("/api/v1/me/annonces/{$this->listing->id}/reviews", [
+            'rating' => 4,
+            'content' => 'Un autre avis pour cette maison.',
+        ])->assertUnprocessable();
+    }
+
+    public function test_public_reviews_and_aggregates_are_scoped_to_one_listing(): void
+    {
+        $firstVisit = $this->completedVisit($this->tenant, $this->listing);
+        $secondVisit = $this->completedVisit($this->otherTenant, $this->otherListing);
+        ListingReview::create([
+            'listing_id' => $this->listing->id,
+            'tenant_id' => $this->tenant->id,
+            'visit_id' => $firstVisit->id,
+            'rating' => 4,
+            'content' => 'Très bonne visite et belle maison.',
+            'status' => 'published',
+        ]);
+        ListingReview::create([
+            'listing_id' => $this->otherListing->id,
+            'tenant_id' => $this->otherTenant->id,
+            'visit_id' => $secondVisit->id,
+            'rating' => 2,
+            'content' => 'Avis relatif à un autre logement.',
+            'status' => 'published',
+        ]);
+
+        $this->getJson("/api/v1/annonces/{$this->listing->id}/reviews")
+            ->assertOk()
+            ->assertJsonPath('stats.total_reviews', 1)
+            ->assertJsonPath('stats.average_rating', 4)
+            ->assertJsonPath('data.0.listing_id', $this->listing->id)
+            ->assertJsonMissing(['content' => 'Avis relatif à un autre logement.']);
+    }
+
+    public function test_owner_reviews_are_listing_scoped_and_only_owner_can_respond(): void
+    {
+        $ownedVisit = $this->completedVisit($this->tenant, $this->listing);
+        $foreignVisit = $this->completedVisit($this->otherTenant, $this->otherListing);
+        $ownedReview = ListingReview::create([
+            'listing_id' => $this->listing->id,
+            'tenant_id' => $this->tenant->id,
+            'visit_id' => $ownedVisit->id,
+            'rating' => 5,
+            'content' => 'Le logement correspond à la description.',
+            'status' => 'published',
+        ]);
+        ListingReview::create([
+            'listing_id' => $this->otherListing->id,
+            'tenant_id' => $this->otherTenant->id,
+            'visit_id' => $foreignVisit->id,
+            'rating' => 1,
+            'content' => 'Ce logement appartient à une autre personne.',
+            'status' => 'published',
+        ]);
+
+        Sanctum::actingAs($this->owner);
+        $this->getJson('/api/v1/owner/reviews/listings')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.listing.title', 'Maison Himbi');
+        $this->getJson('/api/v1/owner/reviews?listing_id='.$this->otherListing->id)
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+        $this->postJson("/api/v1/owner/reviews/{$ownedReview->id}/response", [
+            'content' => 'Merci pour votre retour.',
+        ])->assertOk();
+
+        Sanctum::actingAs($this->otherOwner);
+        $this->postJson("/api/v1/owner/reviews/{$ownedReview->id}/response", [
+            'content' => 'Tentative de réponse non autorisée.',
+        ])->assertNotFound();
+
+        $this->assertDatabaseHas('listing_review_responses', [
+            'listing_review_id' => $ownedReview->id,
+            'owner_id' => $this->owner->id,
+            'content' => 'Merci pour votre retour.',
+        ]);
+    }
+
+    public function test_listing_review_photos_are_stored_and_visible(): void
+    {
+        $this->completedVisit($this->tenant, $this->listing);
+        Sanctum::actingAs($this->tenant);
+
+        $response = $this->post("/api/v1/me/annonces/{$this->listing->id}/reviews", [
+            'rating' => 4,
+            'content' => 'Belle maison, visite agréable.',
+            'images' => [UploadedFile::fake()->image('salon.jpg')],
+        ]);
+
+        $response->assertCreated()->assertJsonCount(1, 'data.images');
+        $this->assertDatabaseCount('listing_review_images', 1);
+        $path = $response->json('data.images.0.url');
+        $this->assertStringContainsString('/storage/listing-reviews/', $path);
+        Storage::disk('public')->assertExists(
+            'listing-reviews/'.basename(parse_url($path, PHP_URL_PATH)),
+        );
+    }
+
+    private function makeListing(User $owner, string $title): Listing
+    {
+        return Listing::create([
+            'owner_id' => $owner->id,
+            'title' => $title,
+            'property_type' => 'house',
+            'neighborhood' => 'Himbi',
+            'monthly_rent' => 250,
+            'currency' => 'USD',
+            'bedrooms' => 3,
+            'description' => 'Maison publiée pour tester les avis.',
+            'status' => 'published',
+            'availability_status' => 'available',
+        ]);
+    }
+
+    private function completedVisit(User $tenant, Listing $listing): Visit
+    {
+        return Visit::create([
+            'reference' => 'VIS-'.uniqid(),
+            'listing_id' => $listing->id,
+            'tenant_id' => $tenant->id,
+            'owner_id' => $listing->owner_id,
+            'requested_for' => now()->subDays(2),
+            'scheduled_at' => now()->subDay(),
+            'status' => 'completed',
+            'completed_at' => now()->subDay(),
+        ]);
+    }
+}

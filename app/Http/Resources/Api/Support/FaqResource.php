@@ -25,6 +25,7 @@ class FaqResource extends JsonResource
             'sort_order' => $this->sort_order,
             'views_count' => $this->views_count,
             'helpful_count' => $this->helpful_count,
+            'has_voted' => (bool) ($this->has_voted ?? false),
             'category' => $this->when(
                 $this->resource->relationLoaded('faqCategory'),
                 fn () => new FaqCategoryResource($this->resource->getRelation('faqCategory'))

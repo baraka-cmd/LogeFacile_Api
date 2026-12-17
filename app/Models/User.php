@@ -2,17 +2,28 @@
 
 namespace App\Models;
 
+use App\Models\Catalog\Product;
+use App\Models\Catalog\Stock;
+use App\Models\Marketing\Promotion;
+use App\Models\Order\Order;
+use App\Models\Order\OrderItem;
+use App\Models\Review\Favorite;
+use App\Models\Review\Review;
+use App\Models\Seller\SellerKycSubmission;
+use App\Models\Seller\SellerPayout;
+use App\Models\Seller\SellerProfile;
+use App\Models\Seller\SellerTransaction;
+use App\Models\Support\Notification;
+use App\Models\User\Role;
+use App\Models\User\UserAddress;
+use App\Models\User\UserNotificationPreference;
+use App\Models\User\UserPreference;
+use App\Models\User\UserProfile;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Laravel\Sanctum\HasApiTokens;
-use Illuminate\Database\Eloquent\SoftDeletes;
-use App\Models\User\UserProfile;
-use App\Models\User\UserAddress;
-use App\Models\User\Role;
-use App\Models\Seller\SellerProfile;
-use App\Models\Seller\SellerKycSubmission;
-use App\Models\Concerns\ScopesBySeller;
 
 class User extends Authenticatable
 {
@@ -73,7 +84,7 @@ class User extends Authenticatable
 
     /**
      * Dates à traiter comme des dates Carbon
-     * 
+     *
      * @var array<string>
      */
     protected $dates = [
@@ -107,22 +118,27 @@ class User extends Authenticatable
 
     public function orders()
     {
-        return $this->hasMany(\App\Models\Order\Order::class);
+        return $this->hasMany(Order::class);
     }
 
     public function favorites()
     {
-        return $this->hasMany(\App\Models\Review\Favorite::class);
+        return $this->hasMany(Favorite::class);
+    }
+
+    public function listingFavorites()
+    {
+        return $this->hasMany(ListingFavorite::class);
     }
 
     public function reviews()
     {
-        return $this->hasMany(\App\Models\Review\Review::class);
+        return $this->hasMany(Review::class);
     }
 
     public function notifications()
     {
-        return $this->hasMany(\App\Models\Support\Notification::class);
+        return $this->hasMany(Notification::class);
     }
 
     // ============================================
@@ -147,7 +163,32 @@ class User extends Authenticatable
      */
     public function sellerProducts()
     {
-        return $this->hasMany(\App\Models\Catalog\Product::class, 'seller_id');
+        return $this->hasMany(Product::class, 'seller_id');
+    }
+
+    public function listings()
+    {
+        return $this->hasMany(Listing::class, 'owner_id');
+    }
+
+    public function visitsAsTenant()
+    {
+        return $this->hasMany(Visit::class, 'tenant_id');
+    }
+
+    public function visitsAsOwner()
+    {
+        return $this->hasMany(Visit::class, 'owner_id');
+    }
+
+    public function preferences()
+    {
+        return $this->hasOne(UserPreference::class);
+    }
+
+    public function notificationPreferences()
+    {
+        return $this->hasMany(UserNotificationPreference::class);
     }
 
     /**
@@ -155,7 +196,7 @@ class User extends Authenticatable
      */
     public function sellerOrderItems()
     {
-        return $this->hasMany(\App\Models\Order\OrderItem::class, 'seller_id');
+        return $this->hasMany(OrderItem::class, 'seller_id');
     }
 
     /**
@@ -163,7 +204,7 @@ class User extends Authenticatable
      */
     public function sellerReviews()
     {
-        return $this->hasMany(\App\Models\Review\Review::class, 'seller_id');
+        return $this->hasMany(Review::class, 'seller_id');
     }
 
     /**
@@ -171,7 +212,7 @@ class User extends Authenticatable
      */
     public function sellerStocks()
     {
-        return $this->hasMany(\App\Models\Catalog\Stock::class, 'seller_id');
+        return $this->hasMany(Stock::class, 'seller_id');
     }
 
     /**
@@ -179,7 +220,7 @@ class User extends Authenticatable
      */
     public function sellerPromotions()
     {
-        return $this->hasMany(\App\Models\Marketing\Promotion::class, 'seller_id');
+        return $this->hasMany(Promotion::class, 'seller_id');
     }
 
     /**
@@ -187,7 +228,7 @@ class User extends Authenticatable
      */
     public function sellerTransactions()
     {
-        return $this->hasMany(\App\Models\Seller\SellerTransaction::class, 'seller_id');
+        return $this->hasMany(SellerTransaction::class, 'seller_id');
     }
 
     /**
@@ -195,7 +236,7 @@ class User extends Authenticatable
      */
     public function sellerPayouts()
     {
-        return $this->hasMany(\App\Models\Seller\SellerPayout::class, 'seller_id');
+        return $this->hasMany(SellerPayout::class, 'seller_id');
     }
 
     // ============================================
@@ -230,6 +271,16 @@ class User extends Authenticatable
     public function isClient(): bool
     {
         return $this->hasRole('client');
+    }
+
+    public function isTenant(): bool
+    {
+        return $this->hasRole('tenant') || $this->hasRole('client');
+    }
+
+    public function isOwner(): bool
+    {
+        return $this->hasRole('owner');
     }
 
     public function hasPermission(string $permissionName): bool

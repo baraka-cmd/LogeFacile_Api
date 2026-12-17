@@ -5,173 +5,131 @@ namespace Database\Seeders;
 use App\Models\Support\Faq;
 use App\Models\Support\FaqCategory;
 use Illuminate\Database\Seeder;
+use RuntimeException;
 
 class FaqsSeeder extends Seeder
 {
-    /**
-     * Run the database seeds.
-     */
     public function run(): void
     {
-        // Récupérer les catégories
-        $commandesCategory = FaqCategory::where('slug', 'commandes')->first();
-        $paiementsCategory = FaqCategory::where('slug', 'paiements')->first();
-        $livraisonCategory = FaqCategory::where('slug', 'livraison')->first();
-        $retoursCategory = FaqCategory::where('slug', 'retours-remboursements')->first();
-        $compteCategory = FaqCategory::where('slug', 'compte-securite')->first();
+        $categories = FaqCategory::query()
+            ->whereIn('slug', [
+                'recherche-logements',
+                'contact-visites',
+                'espace-proprietaire',
+                'favoris-disponibilite',
+                'compte-securite',
+            ])
+            ->pluck('id', 'slug');
 
         $faqs = [
-            // ============================================
-            // COMMANDES
-            // ============================================
             [
-                'faq_category_id' => $commandesCategory?->id,
-                'question' => 'Comment suivre ma commande ?',
-                'answer' => "Pour suivre votre commande :\n\n1. Ouvrez l'application ShopPro\n2. Allez dans votre profil\n3. Sélectionnez « Mes commandes »\n4. Ouvrez la commande concernée\n5. Consultez le statut en temps réel\n\nLes statuts possibles sont :\n• Commande confirmée\n• En préparation\n• Expédiée\n• En livraison\n• Livrée",
-                'slug' => 'comment-suivre-ma-commande',
-                'is_active' => true,
+                'category' => 'recherche-logements',
+                'audience' => 'all',
+                'question' => 'Comment trouver un logement qui correspond à mes critères ?',
+                'answer' => 'Ouvrez la recherche de logements, saisissez une ville ou un quartier, puis utilisez les filtres disponibles (type de logement, budget et nombre de chambres). Vérifiez les détails et les photos de chaque annonce avant de contacter le propriétaire.',
+                'slug' => 'trouver-un-logement-selon-mes-criteres',
                 'is_popular' => true,
                 'sort_order' => 1,
             ],
             [
-                'faq_category_id' => $commandesCategory?->id,
-                'question' => 'Puis-je annuler ma commande ?',
-                'answer' => "Oui, vous pouvez annuler votre commande si elle n'a pas encore été expédiée.\n\nPour annuler :\n1. Ouvrez « Mes commandes »\n2. Sélectionnez la commande concernée\n3. Cliquez sur « Annuler la commande »\n4. Choisissez le motif d'annulation\n5. Confirmez l'annulation\n\nSi la commande est déjà expédiée, vous pourrez demander un retour après réception.",
-                'slug' => 'puis-je-annuler-ma-commande',
-                'is_active' => true,
+                'category' => 'recherche-logements',
+                'audience' => 'all',
+                'question' => 'Les annonces affichées sont-elles toutes disponibles ?',
+                'answer' => "La disponibilité peut changer après la publication d'une annonce. Consultez son statut et contactez le propriétaire pour le confirmer avant de vous déplacer. Une annonce qui n'est plus disponible doit être signalée afin que l'équipe puisse la vérifier.",
+                'slug' => 'verifier-disponibilite-annonce',
                 'is_popular' => true,
                 'sort_order' => 2,
             ],
             [
-                'faq_category_id' => $commandesCategory?->id,
-                'question' => 'Comment modifier ma commande après validation ?',
-                'answer' => "Une fois la commande validée, il n'est pas possible de la modifier directement.\n\nSi vous souhaitez changer un article ou la quantité :\n1. Annulez la commande actuelle (si possible)\n2. Passez une nouvelle commande\n\nPour toute assistance, contactez notre support avec votre numéro de commande.",
-                'slug' => 'comment-modifier-ma-commande',
-                'is_active' => true,
-                'is_popular' => false,
-                'sort_order' => 3,
-            ],
-
-            // ============================================
-            // PAIEMENTS
-            // ============================================
-            [
-                'faq_category_id' => $paiementsCategory?->id,
-                'question' => 'Quels moyens de paiement acceptez-vous ?',
-                'answer' => "Pour le moment, le seul moyen de paiement disponible est le paiement en espèces à la livraison. Les paiements Mobile Money et par carte bancaire ne sont pas encore intégrés dans l'application.",
-                'slug' => 'quels-moyens-de-paiement',
-                'is_active' => true,
+                'category' => 'contact-visites',
+                'audience' => 'tenant',
+                'question' => 'Comment contacter le propriétaire d’un logement ?',
+                'answer' => "Ouvrez l'annonce et utilisez les coordonnées ou l'action de contact proposées sur sa fiche. Présentez votre demande clairement et confirmez les modalités avec le propriétaire. Ne partagez jamais votre mot de passe ni un code de vérification.",
+                'slug' => 'contacter-proprietaire-logement',
                 'is_popular' => true,
                 'sort_order' => 1,
             ],
             [
-                'faq_category_id' => $paiementsCategory?->id,
-                'question' => 'Le paiement est-il sécurisé ?',
-                'answer' => "Aucun paiement électronique n'est traité dans l'application pour le moment. Le montant reste dû à la réception de la commande et le paiement est confirmé après encaissement.",
-                'slug' => 'le-paiement-est-il-securise',
-                'is_active' => true,
+                'category' => 'contact-visites',
+                'audience' => 'tenant',
+                'question' => 'Comment organiser une visite ?',
+                'answer' => "Contactez le propriétaire depuis l'annonce pour convenir directement d'un jour, d'une heure et du lieu de rendez-vous. Confirmez les informations avant de partir et ne versez pas d'argent avant d'avoir vérifié le logement, l'identité de votre interlocuteur et les conditions convenues.",
+                'slug' => 'organiser-visite-logement',
                 'is_popular' => true,
                 'sort_order' => 2,
             ],
             [
-                'faq_category_id' => $paiementsCategory?->id,
-                'question' => 'Comment obtenir un remboursement ?',
-                'answer' => "Une demande de retour ne déclenche pas automatiquement un remboursement. Ouvrez la commande livrée, choisissez l'article concerné et soumettez le motif. L'équipe vérifiera la demande et vous communiquera les modalités après décision. Aucun remboursement n'est confirmé par l'application avant son traitement réel.",
-                'slug' => 'comment-obtenir-un-remboursement',
-                'is_active' => true,
-                'is_popular' => true,
-                'sort_order' => 3,
-            ],
-
-            // ============================================
-            // LIVRAISON
-            // ============================================
-            [
-                'faq_category_id' => $livraisonCategory?->id,
-                'question' => 'Quels sont les délais de livraison ?',
-                'answer' => "Délais de livraison selon la zone :\n\n📍 Goma (ville) : 2-24 heures\n📍 Goma (périphérie) : 1-2 jours\n📍 Autres villes du Nord-Kivu : 2-4 jours\n📍 Reste de la RDC : 3-7 jours\n\nNote : Les délais peuvent varier selon la disponibilité des produits et les conditions météorologiques.",
-                'slug' => 'quels-sont-les-delais-de-livraison',
-                'is_active' => true,
+                'category' => 'espace-proprietaire',
+                'audience' => 'owner',
+                'question' => 'Comment publier une annonce de logement ?',
+                'answer' => "Connectez-vous avec votre compte propriétaire, ouvrez la gestion des annonces et choisissez d'en créer une. Complétez les informations demandées, ajoutez des photos représentatives et soumettez l'annonce. Son affichage dépend de sa validation et de son statut.",
+                'slug' => 'publier-annonce-logement',
                 'is_popular' => true,
                 'sort_order' => 1,
             ],
             [
-                'faq_category_id' => $livraisonCategory?->id,
-                'question' => 'La livraison est-elle gratuite ?',
-                'answer' => "Oui ! La livraison est gratuite pour toute commande de 50 000 FCFA ou plus.\n\nFrais de livraison standard :\n• Livraison Standard : 2 000 FCFA (3-7 jours)\n• Livraison Express : 5 000 FCFA (1-2 jours)\n• Point Relais : 1 000 FCFA (2-5 jours)\n\nAstuce : Ajoutez plus de produits à votre panier pour atteindre le seuil de livraison gratuite !",
-                'slug' => 'la-livraison-est-elle-gratuite',
-                'is_active' => true,
-                'is_popular' => true,
-                'sort_order' => 2,
-            ],
-            [
-                'faq_category_id' => $livraisonCategory?->id,
-                'question' => 'Livrez-vous partout en RDC ?',
-                'answer' => "Oui, ShopPro livre dans toute la République Démocratique du Congo.\n\nZones desservies :\n• Nord-Kivu (Goma, Beni, Butembo)\n• Sud-Kivu (Bukavu, Uvira)\n• Kinshasa\n• Lubumbashi\n• Kisangani\n• Et bien d'autres villes\n\nPour connaître les délais exacts pour votre ville, contactez notre support.",
-                'slug' => 'livrez-vous-partout-en-rdc',
-                'is_active' => true,
-                'is_popular' => false,
-                'sort_order' => 3,
-            ],
-
-            // ============================================
-            // RETOURS & REMBOURSEMENTS
-            // ============================================
-            [
-                'faq_category_id' => $retoursCategory?->id,
-                'question' => 'Comment retourner un produit ?',
-                'answer' => "Vous pouvez soumettre une demande depuis le détail d'un article livré, dans les 7 jours suivant la livraison. Indiquez la quantité et le motif. La demande doit être examinée avant tout retour physique ; elle ne vaut pas confirmation de remboursement.",
-                'slug' => 'comment-retourner-un-produit',
-                'is_active' => true,
-                'is_popular' => true,
-                'sort_order' => 1,
-            ],
-            [
-                'faq_category_id' => $retoursCategory?->id,
-                'question' => 'Quelles sont les conditions de remboursement ?',
-                'answer' => "Conditions de remboursement :\n\n1. Produit défectueux à la réception\n2. Produit incorrect reçu\n3. Produit endommagé pendant la livraison\n4. Produit non conforme à la description\n\nLe remboursement est effectué après vérification par notre équipe dans un délai de 2-5 jours ouvrés.",
-                'slug' => 'conditions-de-remboursement',
-                'is_active' => true,
+                'category' => 'espace-proprietaire',
+                'audience' => 'owner',
+                'question' => 'Comment modifier ou retirer une annonce ?',
+                'answer' => "Depuis la gestion de vos annonces, sélectionnez le logement concerné pour accéder aux actions disponibles. Mettez à jour les informations inexactes et retirez ou désactivez rapidement une annonce qui n'est plus disponible.",
+                'slug' => 'modifier-retirer-annonce',
                 'is_popular' => false,
                 'sort_order' => 2,
             ],
-
-            // ============================================
-            // COMPTE & SÉCURITÉ
-            // ============================================
             [
-                'faq_category_id' => $compteCategory?->id,
-                'question' => 'Comment modifier mon mot de passe ?',
-                'answer' => "Pour modifier votre mot de passe :\n\n1. Ouvrez votre profil\n2. Sélectionnez « Changer mot de passe »\n3. Entrez votre mot de passe actuel\n4. Choisissez un nouveau mot de passe fort\n5. Confirmez le nouveau mot de passe\n\nConseils :\n• Au moins 8 caractères\n• Lettres majuscules et minuscules\n• Chiffres\n• Caractères spéciaux",
-                'slug' => 'comment-modifier-mon-mot-de-passe',
-                'is_active' => true,
+                'category' => 'favoris-disponibilite',
+                'audience' => 'tenant',
+                'question' => 'Comment enregistrer un logement dans mes favoris ?',
+                'answer' => "Connectez-vous, puis utilisez le bouton de favori sur la fiche du logement. Vous retrouverez les annonces enregistrées dans la rubrique des favoris de votre compte. Si vous êtes déconnecté, connectez-vous avant d'enregistrer un favori.",
+                'slug' => 'enregistrer-logement-favoris',
                 'is_popular' => true,
                 'sort_order' => 1,
             ],
             [
-                'faq_category_id' => $compteCategory?->id,
-                'question' => 'Comment mettre à jour mon adresse de livraison ?',
-                'answer' => "Pour mettre à jour votre adresse :\n\n1. Allez dans « Mes adresses » depuis votre profil\n2. Cliquez sur « Ajouter une adresse » ou modifiez une adresse existante\n3. Remplissez les informations (province, ville, commune, quartier...)\n4. Ajoutez un point de repère pour aider le livreur\n5. Définissez l'adresse par défaut\n\nAstuce : Un point de repère précis (ex : « Près de l'église X ») facilite la livraison.",
-                'slug' => 'comment-modifier-mon-adresse',
-                'is_active' => true,
-                'is_popular' => true,
+                'category' => 'favoris-disponibilite',
+                'audience' => 'tenant',
+                'question' => 'Que faire si un logement en favori n’est plus disponible ?',
+                'answer' => "La disponibilité d'un logement peut évoluer. Vérifiez le statut de l'annonce et contactez le propriétaire pour obtenir une confirmation récente. Vous pouvez retirer le logement de vos favoris s'il ne vous intéresse plus.",
+                'slug' => 'favori-logement-indisponible',
+                'is_popular' => false,
                 'sort_order' => 2,
             ],
             [
-                'faq_category_id' => $compteCategory?->id,
-                'question' => 'Comment supprimer mon compte ?',
-                'answer' => "Pour supprimer votre compte :\n\n1. Contactez notre support via « Nous contacter »\n2. Indiquez « Suppression de compte » comme sujet\n3. Précisez votre email et nom complet\n4. Notre équipe traitera votre demande sous 48h\n\nNote : La suppression est définitive. Toutes vos données (commandes, favoris, adresses) seront supprimées conformément à notre politique de confidentialité.",
-                'slug' => 'comment-supprimer-mon-compte',
-                'is_active' => true,
-                'is_popular' => false,
-                'sort_order' => 3,
+                'category' => 'compte-securite',
+                'audience' => 'all',
+                'question' => 'Comment protéger mon compte LogeFacile ?',
+                'answer' => "Utilisez un mot de passe unique et gardez-le confidentiel. Ne communiquez jamais vos codes de vérification. Vérifiez les informations d'une annonce et l'identité de votre interlocuteur avant tout rendez-vous ou paiement.",
+                'slug' => 'proteger-compte-logefacile',
+                'is_popular' => true,
+                'sort_order' => 1,
+            ],
+            [
+                'category' => 'compte-securite',
+                'audience' => 'all',
+                'question' => 'Comment signaler une annonce ou un comportement suspect ?',
+                'answer' => "Utilisez le moyen de signalement disponible sur l'annonce ou contactez l'assistance en indiquant le lien de l'annonce et les faits observés. N'envoyez pas de mot de passe ni de code de vérification. L'équipe pourra examiner le signalement.",
+                'slug' => 'signaler-annonce-suspecte',
+                'is_popular' => true,
+                'sort_order' => 2,
             ],
         ];
 
         foreach ($faqs as $faq) {
-            Faq::updateOrCreate(
+            $categoryId = $categories->get($faq['category']);
+            if ($categoryId === null) {
+                throw new RuntimeException(
+                    'La categorie FAQ est absente : '.$faq['category'],
+                );
+            }
+
+            unset($faq['category']);
+            Faq::query()->updateOrCreate(
                 ['slug' => $faq['slug']],
-                $faq
+                [
+                    ...$faq,
+                    'faq_category_id' => $categoryId,
+                    'is_active' => true,
+                ],
             );
         }
     }

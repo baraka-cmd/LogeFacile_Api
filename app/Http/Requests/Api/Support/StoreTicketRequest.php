@@ -5,6 +5,7 @@ namespace App\Http\Requests\Api\Support;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Http\Exceptions\HttpResponseException;
+use Illuminate\Validation\Rule;
 
 class StoreTicketRequest extends FormRequest
 {
@@ -31,12 +32,30 @@ class StoreTicketRequest extends FormRequest
             'category' => [
                 'required',
                 'string',
-                'in:order,payment,delivery,product,account,technical,other',
+                Rule::in([
+                    'listing_problem',
+                    'fraud_suspicion',
+                    'owner_problem',
+                    'account_problem',
+                    'favorite_problem',
+                    'technical_problem',
+                    'other',
+                ]),
             ],
 
             'description' => 'required|string|min:10|max:2000',
 
-            'order_id' => 'nullable|integer|exists:orders,id',
+            'annonce_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('annonces', 'id'),
+            ],
+            'attachment' => [
+                'nullable',
+                'file',
+                'mimetypes:image/jpeg,image/png,image/webp',
+                'max:2048',
+            ],
 
             'priority' => [
                 'nullable',

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Support\ContactRequest;
 use App\Models\Support\SupportTicket;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Auth;
 
 class ContactController extends Controller
@@ -22,18 +23,24 @@ class ContactController extends Controller
     {
         try {
             // Déterminer l'utilisateur (null si invité)
-            $userId = Auth::check() ? Auth::id() : null;
+            if (!Auth::check()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Authentification requise.',
+                ], 401);
+            }
+
+            $userId = Auth::id();
 
             $ticket = SupportTicket::create([
                 'ticket_number' => SupportTicket::generateTicketNumber(),
                 'user_id' => $userId,
-                'order_id' => $request->order_id,
+                'annonce_id' => $request->annonce_id,
                 'subject' => $request->subject,
+                'description' => $request->message,
                 'category' => $request->category,
                 'status' => 'open',
                 'priority' => $request->priority ?? 'medium',
-                'message' => $request->message,
-                'attachment' => $request->attachment,
             ]);
 
             return response()->json([
@@ -46,10 +53,10 @@ class ContactController extends Controller
             ], 201);
 
         } catch (\Exception $e) {
+            Log::error('ContactController::store', ['error' => $e]);
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de l\'envoi du message',
-                'error' => $e->getMessage(),
             ], 500);
         }
     }

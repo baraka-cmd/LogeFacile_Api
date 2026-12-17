@@ -7,6 +7,7 @@ use App\Http\Requests\Api\Auth\RegisterRequest;
 use App\Http\Requests\Api\Auth\RegisterSellerRequest;
 use App\Http\Requests\Api\Auth\LoginRequest;
 use App\Http\Requests\Api\Auth\UpdateProfileRequest;
+use App\Http\Requests\Api\Auth\UploadAvatarRequest;
 use App\Http\Requests\Api\Auth\ChangePasswordRequest;
 use App\Http\Requests\Api\Auth\ForgotPasswordRequest;
 use App\Http\Requests\Api\Auth\ResetPasswordRequest;
@@ -55,8 +56,9 @@ class AuthController extends Controller
                     'currency' => 'FCFA',
                 ]);
 
-                $clientRole = Role::query()->where('name', 'client')->where('is_active', true)->firstOrFail();
-                $user->roles()->attach($clientRole->id);
+                $roleName = $request->account_type === 'owner' ? 'owner' : 'tenant';
+                $role = Role::query()->where('name', $roleName)->where('is_active', true)->firstOrFail();
+                $user->roles()->attach($role->id);
 
                 $token = $user->createAuthToken('auth_token');
                 $refreshToken = RefreshToken::create([
@@ -82,7 +84,9 @@ class AuthController extends Controller
                     'user' => new UserResource($result['user']),
                     'token' => $result['token'],
                     'refresh_token' => $result['refreshToken']->token,
-                    'expires_at' => $result['refreshToken']->expires_at->toISOString(),
+                    'expires_at' => now()
+                        ->addMinutes((int) config('sanctum.expiration', 1440))
+                        ->toISOString(),
                 ],
             ], 201);
         } catch (Throwable $exception) {
@@ -221,7 +225,9 @@ class AuthController extends Controller
                 'user' => new UserResource($user),
                 'token' => $token,
                 'refresh_token' => $refreshToken->token,
-                'expires_at' => now()->addDays(30)->toISOString(),
+                'expires_at' => now()
+                    ->addMinutes((int) config('sanctum.expiration', 1440))
+                    ->toISOString(),
             ],
         ], 200);
 
@@ -341,28 +347,18 @@ class AuthController extends Controller
     try {
         $user = $request->user();
 
-        // Mettre à jour les informations de base
-        if ($request->has('name')) {
-            $user->name = $request->name;
+        $accountData = array_filter([
+            'name' => $request->validated('name'),
+        ], fn ($value) => $value !== null);
+        if ($accountData !== []) {
+            $user->update($accountData);
         }
-        $user->save();
 
         // Mettre à jour le profil détaillé
         $profileData = $request->validatedProfileData();
         $profileData = array_filter($profileData, function ($value) {
             return $value !== null;
         });
-
-        // ✅ S'assurer que l'adresse est incluse
-        if ($request->has('address')) {
-            $profileData['address'] = $request->address;
-        }
-        if ($request->has('language')) {
-            $profileData['language'] = $request->language;
-        }
-        if ($request->has('currency')) {
-            $profileData['currency'] = $request->currency;
-        }
 
         if ($user->profile) {
             $user->profile->update($profileData);
@@ -509,28 +505,26 @@ class AuthController extends Controller
      * @param Request $request
      * @return \Illuminate\Http\JsonResponse
      */
-    public function uploadAvatar(Request $request)
+    public function uploadAvatar(UploadAvatarRequest $request)
 {
     try {
-        $request->validate([
-            'avatar' => 'required|image|mimes:jpeg,png,jpg,webp|max:2048',
-        ]);
-
         $user = $request->user();
-
-        // Supprimer l'ancien avatar
-        if ($user->profile && $user->profile->avatar) {
-            Storage::disk('public')->delete($user->profile->avatar);
-        }
-
-        // Uploader le nouveau avatar
+        $oldAvatar = $user->profile?->avatar;
         $path = $request->file('avatar')->store('avatars', 'public');
 
-        // Mettre à jour le profil
-        if ($user->profile) {
-            $user->profile->update(['avatar' => $path]);
-        } else {
-            $user->profile()->create(['avatar' => $path]);
+        try {
+            if ($user->profile) {
+                $user->profile->update(['avatar' => $path]);
+            } else {
+                $user->profile()->create(['avatar' => $path]);
+            }
+        } catch (\Throwable $exception) {
+            Storage::disk('public')->delete($path);
+            throw $exception;
+        }
+
+        if ($oldAvatar && $oldAvatar !== $path) {
+            Storage::disk('public')->delete($oldAvatar);
         }
 
         // Recharger avec les relations
@@ -895,7 +889,9 @@ public function refreshToken(Request $request)
                 'data' => [
                     'token' => $newAccessToken,
                     'refresh_token' => $newRefreshToken->token,
-                    'expires_at' => $newRefreshToken->expires_at->toISOString(),
+                    'expires_at' => now()
+                        ->addMinutes((int) config('sanctum.expiration', 1440))
+                        ->toISOString(),
                 ],
             ], 200);
         });

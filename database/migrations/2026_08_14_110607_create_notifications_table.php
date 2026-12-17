@@ -38,7 +38,12 @@ return new class extends Migration
                 'stock_alert',   // Alerte stock
                 'system',        // Système
                 'chat',          // Message
-                'review'         // Avis
+                'review',        // Avis
+                'listing_published',
+                'listing_hidden',
+                'listing_restored',
+                'favorite_listing_rented',
+                'favorite_listing_available'
             ])->comment("Type de notification");
             
             // 🔗 Données liées

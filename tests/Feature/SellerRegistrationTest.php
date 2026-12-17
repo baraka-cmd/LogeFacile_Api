@@ -30,6 +30,14 @@ class SellerRegistrationTest extends TestCase
             ['name' => 'client'],
             ['display_name' => 'Client', 'is_active' => true]
         );
+        Role::firstOrCreate(
+            ['name' => 'tenant'],
+            ['display_name' => 'Locataire', 'is_active' => true]
+        );
+        Role::firstOrCreate(
+            ['name' => 'owner'],
+            ['display_name' => 'Proprietaire', 'is_active' => true]
+        );
         $sellerRole = Role::firstOrCreate(
             ['name' => 'seller'],
             ['display_name' => 'Vendeur', 'is_active' => true]
@@ -45,11 +53,12 @@ class SellerRegistrationTest extends TestCase
             'password' => 'Password123',
             'password_confirmation' => 'Password123',
             'phone' => '+243900000000',
+            'account_type' => 'tenant',
         ]);
 
         $response->assertCreated()
             ->assertJsonPath('success', true)
-            ->assertJsonPath('data.user.roles.0.name', 'client')
+            ->assertJsonPath('data.user.roles.0.name', 'tenant')
             ->assertJsonStructure(['data' => ['user', 'token', 'refresh_token', 'expires_at']]);
 
         $this->assertDatabaseCount('users', 1);

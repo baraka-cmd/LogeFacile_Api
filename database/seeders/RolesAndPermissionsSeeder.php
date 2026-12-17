@@ -20,6 +20,10 @@ class RolesAndPermissionsSeeder extends Seeder
             ['name' => 'read-product', 'display_name' => 'Lire un produit', 'group' => 'products', 'action' => 'read'],
             ['name' => 'update-product', 'display_name' => 'Modifier un produit', 'group' => 'products', 'action' => 'update'],
             ['name' => 'delete-product', 'display_name' => 'Supprimer un produit', 'group' => 'products', 'action' => 'delete'],
+            ['name' => 'create-listing', 'display_name' => 'Créer une annonce immobilière', 'group' => 'listings', 'action' => 'create'],
+            ['name' => 'read-listing', 'display_name' => 'Lire une annonce immobilière', 'group' => 'listings', 'action' => 'read'],
+            ['name' => 'update-listing', 'display_name' => 'Modifier une annonce immobilière', 'group' => 'listings', 'action' => 'update'],
+            ['name' => 'delete-listing', 'display_name' => 'Supprimer une annonce immobilière', 'group' => 'listings', 'action' => 'delete'],
             
             // Commandes
             ['name' => 'create-order', 'display_name' => 'Créer une commande', 'group' => 'orders', 'action' => 'create'],
@@ -75,6 +79,10 @@ class RolesAndPermissionsSeeder extends Seeder
             ['name' => 'admin.audit.view', 'display_name' => 'Consulter les audits administratifs', 'group' => 'audit', 'action' => 'read'],
             ['name' => 'admin.products.view', 'display_name' => 'Consulter le catalogue produits', 'group' => 'products', 'action' => 'read'],
             ['name' => 'admin.products.manage', 'display_name' => 'Gérer les produits', 'group' => 'products', 'action' => 'manage'],
+            ['name' => 'admin.listings.view', 'display_name' => 'Consulter les annonces immobilières', 'group' => 'listings', 'action' => 'read'],
+            ['name' => 'admin.listings.manage', 'display_name' => 'Modérer les annonces immobilières', 'group' => 'listings', 'action' => 'manage'],
+            ['name' => 'admin.banners.view', 'display_name' => 'Consulter les bannières', 'group' => 'banners', 'action' => 'read'],
+            ['name' => 'admin.banners.manage', 'display_name' => 'Gérer les bannières', 'group' => 'banners', 'action' => 'manage'],
             ['name' => 'admin.catalog.view', 'display_name' => 'Consulter catégories et marques', 'group' => 'catalog', 'action' => 'read'],
             ['name' => 'admin.catalog.manage', 'display_name' => 'Gérer catégories et marques', 'group' => 'catalog', 'action' => 'manage'],
             ['name' => 'admin.orders.view', 'display_name' => 'Consulter les commandes marketplace', 'group' => 'orders', 'action' => 'read'],
@@ -127,6 +135,20 @@ class RolesAndPermissionsSeeder extends Seeder
                 'level' => 10,
                 'is_system' => true,
             ],
+            [
+                'name' => 'tenant',
+                'display_name' => 'Locataire',
+                'description' => 'Recherche des logements et gère ses favoris',
+                'level' => 20,
+                'is_system' => true,
+            ],
+            [
+                'name' => 'owner',
+                'display_name' => 'Propriétaire',
+                'description' => 'Publie et gère ses annonces immobilières',
+                'level' => 50,
+                'is_system' => true,
+            ],
         ];
 
         foreach ($roles as $roleData) {
@@ -147,9 +169,15 @@ class RolesAndPermissionsSeeder extends Seeder
                 ]);
             } elseif ($role->name === 'client') {
                 $role->givePermissionTo([
-                    'read-product',
-                    'create-order', 'read-order',
-                    'create-payment', 'read-payment',
+                    'read-listing',
+                ]);
+            } elseif ($role->name === 'tenant') {
+                $role->givePermissionTo([
+                    'read-listing',
+                ]);
+            } elseif ($role->name === 'owner') {
+                $role->givePermissionTo([
+                    'create-listing', 'read-listing', 'update-listing', 'delete-listing',
                 ]);
             }
         }

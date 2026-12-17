@@ -27,9 +27,13 @@ class ContactRequest extends FormRequest
     {
         return [
             'subject' => 'required|string|max:255',
-            'category' => 'required|string|in:general,order,payment,delivery,return,account,technical,other',
+            'category' => [
+                'required',
+                'string',
+                'in:listing_problem,fraud_suspicion,owner_problem,account_problem,favorite_problem,technical_problem,other',
+            ],
             'message' => 'required|string|min:10|max:2000',
-            'order_id' => 'nullable|integer|exists:orders,id',
+            'annonce_id' => 'nullable|integer|exists:annonces,id',
             'priority' => 'nullable|string|in:low,medium,high,urgent',
             'attachment' => 'nullable|string|max:255',
         ];
@@ -54,7 +58,7 @@ class ContactRequest extends FormRequest
             'message.min' => 'Le message doit contenir au moins 10 caractères',
             'message.max' => 'Le message ne peut pas dépasser 2000 caractères',
 
-            'order_id.exists' => 'La commande sélectionnée n\'existe pas',
+            'annonce_id.exists' => 'L’annonce sélectionnée n\'existe pas',
 
             'priority.in' => 'La priorité sélectionnée est invalide',
 

@@ -1,0 +1,61 @@
+<?php
+
+namespace App\Http\Resources\Api\Listing;
+
+use App\Models\Listing;
+use App\Models\User;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
+
+class PublicListingResource extends JsonResource
+{
+    public function toArray(Request $request): array
+    {
+        $image = $this->resource instanceof Listing
+            && $this->resource->relationLoaded('image')
+            ? $this->resource->image
+            : null;
+        $owner = $this->resource instanceof Listing
+            && $this->resource->relationLoaded('owner')
+            ? $this->resource->owner
+            : null;
+        $ownerProfile = $owner instanceof User
+            && $owner->relationLoaded('profile')
+            ? $owner->profile
+            : null;
+
+        return [
+            'id' => $this->id,
+            'title' => $this->title,
+            'property_type' => $this->property_type,
+            'neighborhood' => $this->neighborhood,
+            'monthly_rent' => (float) $this->monthly_rent,
+            'currency' => $this->currency,
+            'bedrooms' => $this->bedrooms,
+            'description' => $this->description,
+            'status' => $this->status,
+            'availability_status' => $this->availability_status,
+            'photo' => $image ? [
+                'id' => $image->id,
+                'url' => $image->url,
+                'mime_type' => $image->mime_type,
+            ] : null,
+            'photos' => $this->whenLoaded('images', fn () => $this->images
+                ->map(fn ($photo) => [
+                    'id' => $photo->id,
+                    'url' => $photo->url,
+                    'mime_type' => $photo->mime_type,
+                ])
+                ->values()),
+            'favorites_count' => (int) ($this->favorites_count ?? 0),
+            'proprietaire' => $owner ? [
+                'nom' => $ownerProfile?->full_name ?: $owner->name,
+                'telephone' => $ownerProfile?->contact_phone_visible
+                    ? $ownerProfile->public_phone
+                    : null,
+            ] : null,
+            'created_at' => $this->created_at?->toISOString(),
+            'updated_at' => $this->updated_at?->toISOString(),
+        ];
+    }
+}

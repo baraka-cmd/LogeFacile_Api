@@ -5,6 +5,7 @@ namespace App\Models\Support;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Str;
 
 class Faq extends Model
@@ -68,6 +69,11 @@ class Faq extends Model
     public function faqCategory(): BelongsTo
     {
         return $this->belongsTo(FaqCategory::class, 'faq_category_id');
+    }
+
+    public function helpfulVotes(): HasMany
+    {
+        return $this->hasMany(FaqHelpfulVote::class);
     }
 
     /**

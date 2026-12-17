@@ -11,9 +11,14 @@ class AdminNotificationCampaignService
 {
     public function audienceQuery(string $audience): Builder
     {
-        $roleNames = $audience === 'all'
-            ? ['client', 'seller', 'delivery_driver']
-            : [$audience];
+        $roleNames = match ($audience) {
+            'all' => ['tenant', 'owner', 'client', 'seller', 'delivery_driver'],
+            'client' => ['tenant', 'client'],
+            'tenant' => ['tenant', 'client'],
+            'seller' => ['owner', 'seller'],
+            'owner' => ['owner', 'seller'],
+            default => [$audience],
+        };
 
         return User::query()
             ->where('is_active', true)

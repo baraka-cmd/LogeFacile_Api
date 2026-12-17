@@ -19,7 +19,7 @@ class SupportTicketResource extends JsonResource
             'id' => $this->id,
             'ticket_number' => $this->ticket_number,
             'user_id' => $this->user_id,
-            'order_id' => $this->order_id,
+            'annonce_id' => $this->annonce_id,
             'subject' => $this->subject,
             'category' => $this->category,
             'category_label' => $this->category_label,
@@ -46,12 +46,12 @@ class SupportTicketResource extends JsonResource
                 $this->messages_count
             ),
 
-            'order' => $this->whenLoaded('order', function () {
+            'listing' => $this->whenLoaded('listing', function () {
                 return [
-                    'id' => $this->order?->id,
-                    'order_number' => $this->order?->order_number,
-                    'total' => $this->order?->total,
-                    'status' => $this->order?->status,
+                    'id' => $this->listing?->id,
+                    'title' => $this->listing?->title,
+                    'neighborhood' => $this->listing?->neighborhood,
+                    'status' => $this->listing?->status,
                 ];
             }),
 
@@ -82,13 +82,12 @@ class SupportTicketResource extends JsonResource
     protected function getCategoryLabelAttribute(): string
     {
         return match ($this->category) {
-            'general' => 'Question générale',
-            'order' => 'Commande',
-            'payment' => 'Paiement',
-            'delivery' => 'Livraison',
-            'return' => 'Retour / Remboursement',
-            'account' => 'Compte',
-            'technical' => 'Technique',
+            'listing_problem' => 'Problème avec une annonce',
+            'fraud_suspicion' => 'Suspicion d’arnaque',
+            'owner_problem' => 'Problème avec un propriétaire',
+            'account_problem' => 'Problème de compte',
+            'favorite_problem' => 'Problème avec les favoris',
+            'technical_problem' => 'Problème technique',
             'other' => 'Autre',
             default => 'Question générale',
         };
@@ -132,11 +131,7 @@ class SupportTicketResource extends JsonResource
             return null;
         }
 
-        if (str_starts_with($this->attachment, 'http')) {
-            return $this->attachment;
-        }
-
-        return asset('storage/' . $this->attachment);
+        return url("/api/v1/support/tickets/{$this->id}/attachment");
     }
 
     /**

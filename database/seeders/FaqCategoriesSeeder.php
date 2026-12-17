@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Models\Support\Faq;
 use App\Models\Support\FaqCategory;
 use Illuminate\Database\Seeder;
 
@@ -14,34 +15,34 @@ class FaqCategoriesSeeder extends Seeder
     {
         $categories = [
             [
-                'name' => 'Commandes',
-                'slug' => 'commandes',
-                'icon' => 'shopping-bag',
-                'description' => 'Questions sur les commandes, le suivi et la livraison',
+                'name' => 'Recherche de logements',
+                'slug' => 'recherche-logements',
+                'icon' => 'search',
+                'description' => 'Recherche, filtres et consultation des annonces',
                 'sort_order' => 1,
                 'is_active' => true,
             ],
             [
-                'name' => 'Paiements',
-                'slug' => 'paiements',
-                'icon' => 'credit-card',
-                'description' => 'Questions sur les moyens de paiement et remboursements',
+                'name' => 'Contact et visites',
+                'slug' => 'contact-visites',
+                'icon' => 'phone',
+                'description' => 'Contacter un propriétaire et organiser une visite',
                 'sort_order' => 2,
                 'is_active' => true,
             ],
             [
-                'name' => 'Livraison',
-                'slug' => 'livraison',
-                'icon' => 'truck',
-                'description' => 'Questions sur les délais, frais et zones de livraison',
+                'name' => 'Espace propriétaire',
+                'slug' => 'espace-proprietaire',
+                'icon' => 'home',
+                'description' => 'Créer, modifier et gérer une annonce immobilière',
                 'sort_order' => 3,
                 'is_active' => true,
             ],
             [
-                'name' => 'Retours & Remboursements',
-                'slug' => 'retours-remboursements',
-                'icon' => 'refresh',
-                'description' => 'Questions sur les retours, remboursements et garanties',
+                'name' => 'Favoris et disponibilité',
+                'slug' => 'favoris-disponibilite',
+                'icon' => 'favorite',
+                'description' => 'Enregistrer un logement et suivre sa disponibilité',
                 'sort_order' => 4,
                 'is_active' => true,
             ],
@@ -49,11 +50,26 @@ class FaqCategoriesSeeder extends Seeder
                 'name' => 'Compte & Sécurité',
                 'slug' => 'compte-securite',
                 'icon' => 'user',
-                'description' => 'Questions sur le compte, mot de passe et données personnelles',
+                'description' => 'Compte, confidentialité et signalement d’annonces',
                 'sort_order' => 5,
                 'is_active' => true,
             ],
         ];
+
+        $legacyCategories = FaqCategory::query()
+            ->whereIn('slug', [
+                'commandes',
+                'paiements',
+                'livraison',
+                'retours-remboursements',
+            ])
+            ->get();
+        Faq::query()
+            ->whereIn('faq_category_id', $legacyCategories->modelKeys())
+            ->update(['is_active' => false]);
+        FaqCategory::query()
+            ->whereIn('id', $legacyCategories->modelKeys())
+            ->update(['is_active' => false]);
 
         foreach ($categories as $category) {
             FaqCategory::updateOrCreate(

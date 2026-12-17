@@ -230,6 +230,19 @@ class CheckAdminPanelAccess
         if (preg_match('#^dashboard/.*$#', $path)) {
             return 'admin.reports.view';
         }
+        if ($path === 'dashboard') {
+            return 'admin.reports.view';
+        }
+        if (preg_match('#^annonces(?:/[^/]+(?:/moderation)?)?$#', $path)) {
+            return in_array($method, ['GET', 'HEAD'], true)
+                ? 'admin.listings.view'
+                : 'admin.listings.manage';
+        }
+        if (preg_match('#^banners(?:/[^/]+)?$#', $path)) {
+            return in_array($method, ['GET', 'HEAD'], true)
+                ? 'admin.banners.view'
+                : 'admin.banners.manage';
+        }
 
         return null;
     }

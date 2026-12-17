@@ -1,0 +1,99 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Listing;
+use App\Models\User;
+use App\Models\User\Role;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Laravel\Sanctum\Sanctum;
+use Tests\TestCase;
+
+class AdminLogeFacileTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_admin_dashboard_and_moderation_use_logefacile_rules(): void
+    {
+        $adminRole = Role::create([
+            'name' => 'admin',
+            'display_name' => 'Administrateur',
+            'is_active' => true,
+        ]);
+        $ownerRole = Role::create([
+            'name' => 'owner',
+            'display_name' => 'Proprietaire',
+            'is_active' => true,
+        ]);
+        $tenantRole = Role::create([
+            'name' => 'tenant',
+            'display_name' => 'Locataire',
+            'is_active' => true,
+        ]);
+
+        $admin = User::factory()->create();
+        $admin->roles()->attach($adminRole);
+        $owner = User::factory()->create();
+        $owner->roles()->attach($ownerRole);
+        $tenant = User::factory()->create();
+        $tenant->roles()->attach($tenantRole);
+
+        $visible = $this->createListing($owner, 'published', 'available', 'normal');
+        $this->createListing($owner, 'published', 'rented', 'normal');
+        $this->createListing($owner, 'published', 'available', 'removed');
+
+        Sanctum::actingAs($admin);
+
+        $this->getJson('/api/v1/admin/dashboard')
+            ->assertOk()
+            ->assertJsonPath('data.statistics.total_utilisateurs', 3)
+            ->assertJsonPath('data.statistics.total_proprietaires', 1)
+            ->assertJsonPath('data.statistics.total_locataires', 1)
+            ->assertJsonPath('data.statistics.total_annonces', 3)
+            ->assertJsonPath('data.statistics.annonces_publiees', 2)
+            ->assertJsonPath('data.statistics.logements_disponibles', 1)
+            ->assertJsonPath('data.statistics.logements_loues', 1)
+            ->assertJsonPath('data.statistics.annonces_retirees', 1);
+
+        $this->patchJson("/api/v1/admin/annonces/{$visible->id}/moderation", [
+            'moderation_status' => 'removed',
+            'reason' => 'Annonce non conforme aux règles de publication.',
+        ])
+            ->assertOk()
+            ->assertJsonPath('data.moderation_status', 'removed')
+            ->assertJsonPath('data.moderation_reason', 'Annonce non conforme aux règles de publication.');
+
+        $this->assertDatabaseHas('annonces', [
+            'id' => $visible->id,
+            'moderation_status' => 'removed',
+            'moderated_by' => $admin->id,
+        ]);
+
+        $this->getJson('/api/v1/annonces')
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+
+        $this->getJson("/api/v1/annonces/{$visible->id}")
+            ->assertNotFound();
+    }
+
+    private function createListing(
+        User $owner,
+        string $status,
+        string $availability,
+        string $moderation,
+    ): Listing {
+        return Listing::create([
+            'owner_id' => $owner->id,
+            'title' => 'Annonce de test',
+            'neighborhood' => 'Himbi',
+            'monthly_rent' => 150,
+            'currency' => 'USD',
+            'bedrooms' => 2,
+            'description' => 'Annonce immobilière de test.',
+            'status' => $status,
+            'availability_status' => $availability,
+            'moderation_status' => $moderation,
+        ]);
+    }
+}

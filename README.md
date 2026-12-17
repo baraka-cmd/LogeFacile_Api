@@ -21,6 +21,24 @@ Laravel is a web application framework with expressive, elegant syntax. We belie
 
 Laravel is accessible, powerful, and provides tools required for large, robust applications.
 
+## Démonstration LogeFacile (local uniquement)
+
+Après configuration de la base locale, les commandes suivantes créent les comptes et annonces de démonstration :
+
+```bash
+php artisan migrate
+php artisan storage:link
+php artisan db:seed
+```
+
+Le seeder racine est volontairement limité à `APP_ENV=local`. Il crée quatre propriétaires, deux locataires, douze annonces avec quatre photos chacune, des favoris et trois bannières immobilières. Les annonces et coordonnées sont fictives et servent uniquement aux tests.
+
+Comptes locataires : `locataire1@logefacile.test` et `locataire2@logefacile.test`.
+
+Comptes propriétaires : `proprietaire1@logefacile.test` à `proprietaire4@logefacile.test`.
+
+Mot de passe de démonstration pour ces six comptes : `LogeFacileDemo2026!`.
+
 ## Learning Laravel
 
 Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.

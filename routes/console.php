@@ -58,6 +58,11 @@ Schedule::command('sanctum:prune-expired --hours=24')
     ->withoutOverlapping()
     ->onOneServer();
 
+Schedule::command('visits:send-reminders')
+    ->everyMinute()
+    ->withoutOverlapping()
+    ->onOneServer();
+
 // --------------------------------------------------
 // NETTOYAGE DES NOTIFICATIONS ANCIENNES
 // --------------------------------------------------

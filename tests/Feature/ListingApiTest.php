@@ -1,0 +1,583 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Listing;
+use App\Models\User;
+use App\Models\User\Role;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Laravel\Sanctum\Sanctum;
+use Tests\TestCase;
+
+class ListingApiTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $ownerA;
+    private User $ownerB;
+    private User $tenant;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $ownerRole = Role::firstOrCreate(['name' => 'owner'], ['display_name' => 'Propriétaire']);
+        $tenantRole = Role::firstOrCreate(['name' => 'tenant'], ['display_name' => 'Locataire']);
+
+        $this->ownerA = User::factory()->create(['is_active' => true]);
+        $this->ownerA->roles()->attach($ownerRole);
+
+        $this->ownerB = User::factory()->create(['is_active' => true]);
+        $this->ownerB->roles()->attach($ownerRole);
+
+        $this->tenant = User::factory()->create(['is_active' => true]);
+        $this->tenant->roles()->attach($tenantRole);
+
+        Storage::fake('public');
+    }
+
+    public function test_owner_can_create_and_list_only_its_listings(): void
+    {
+        Sanctum::actingAs($this->ownerA);
+
+        $response = $this->postJson('/api/v1/owner/listings', [
+            'title' => 'Maison moderne à louer',
+            'property_type' => 'villa',
+            'neighborhood' => 'Himbi',
+            'monthly_rent' => 150,
+            'bedrooms' => 3,
+            'description' => 'Maison avec trois chambres, salon et cuisine.',
+            'owner_id' => $this->ownerB->id,
+            'status' => 'rented',
+        ]);
+
+        $response->assertCreated()
+            ->assertJsonPath('data.owner_id', $this->ownerA->id)
+            ->assertJsonPath('data.status', 'draft')
+            ->assertJsonPath('data.property_type', 'villa')
+            ->assertJsonPath('data.currency', 'USD');
+
+        $this->getJson('/api/v1/owner/listings')
+            ->assertOk()
+            ->assertJsonCount(1, 'data');
+    }
+
+    public function test_owner_can_partially_update_and_cannot_change_status_via_general_update(): void
+    {
+        $listing = Listing::create([
+            'owner_id' => $this->ownerA->id,
+            'title' => 'Maison à modifier',
+            'neighborhood' => 'Himbi',
+            'monthly_rent' => 150,
+            'currency' => 'USD',
+            'bedrooms' => 3,
+            'description' => 'Maison avec trois chambres.',
+            'status' => 'draft',
+        ]);
+
+        Sanctum::actingAs($this->ownerA);
+
+        $this->putJson('/api/v1/owner/listings/' . $listing->id, [
+            'monthly_rent' => 175,
+        ])
+            ->assertOk()
+            ->assertJsonPath('data.monthly_rent', 175)
+            ->assertJsonPath('data.status', 'draft');
+
+        $this->putJson('/api/v1/owner/listings/' . $listing->id, [
+            'status' => 'published',
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['status']);
+
+        $this->assertDatabaseHas('annonces', [
+            'id' => $listing->id,
+            'monthly_rent' => 175,
+            'status' => 'draft',
+        ]);
+    }
+
+    public function test_owner_can_filter_its_listings_by_availability(): void
+    {
+        Listing::create([
+            'owner_id' => $this->ownerA->id,
+            'title' => 'Maison disponible',
+            'neighborhood' => 'Himbi',
+            'monthly_rent' => 150,
+            'currency' => 'USD',
+            'bedrooms' => 3,
+            'description' => 'Maison actuellement disponible.',
+            'status' => 'published',
+            'availability_status' => 'available',
+        ]);
+        Listing::create([
+            'owner_id' => $this->ownerA->id,
+            'title' => 'Maison louée',
+            'neighborhood' => 'Katindo',
+            'monthly_rent' => 200,
+            'currency' => 'USD',
+            'bedrooms' => 2,
+            'description' => 'Maison déjà louée.',
+            'status' => 'published',
+            'availability_status' => 'rented',
+        ]);
+
+        Sanctum::actingAs($this->ownerA);
+
+        $this->getJson('/api/v1/owner/listings?availability_status=rented')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.title', 'Maison louée');
+    }
+
+    public function test_owner_cannot_modify_another_owner_listing(): void
+    {
+        $listing = Listing::create([
+            'owner_id' => $this->ownerB->id,
+            'title' => 'Appartement de test',
+            'neighborhood' => 'Katindo',
+            'monthly_rent' => 200,
+            'currency' => 'USD',
+            'bedrooms' => 2,
+            'description' => 'Appartement correctement décrit.',
+            'status' => 'draft',
+        ]);
+
+        Sanctum::actingAs($this->ownerA);
+
+        $this->putJson('/api/v1/owner/listings/' . $listing->id, [
+            'monthly_rent' => 250,
+        ])->assertForbidden();
+    }
+
+    public function test_owner_cannot_delete_or_upload_photo_for_another_owner_listing(): void
+    {
+        $listing = Listing::create([
+        'owner_id' => $this->ownerB->id,
+        'title' => 'Appartement protégé',
+        'neighborhood' => 'Katindo',
+        'monthly_rent' => 200,
+        'currency' => 'USD',
+        'bedrooms' => 2,
+        'description' => 'Appartement appartenant à un autre propriétaire.',
+        'status' => 'draft',
+        ]);
+
+        Sanctum::actingAs($this->ownerA);
+
+        $this->deleteJson('/api/v1/owner/listings/' . $listing->id)
+        ->assertForbidden();
+
+        $this->post('/api/v1/owner/listings/' . $listing->id . '/photo', [
+        'photo' => UploadedFile::fake()->image('house.jpg', 800, 600),
+        ])
+        ->assertForbidden();
+
+        $this->assertDatabaseHas('annonces', [
+        'id' => $listing->id,
+        'owner_id' => $this->ownerB->id,
+        ]);
+    }
+
+    public function test_validation_rejects_invalid_listing(): void
+    {
+        Sanctum::actingAs($this->ownerA);
+
+        $this->postJson('/api/v1/owner/listings', [
+            'title' => '',
+            'neighborhood' => '',
+            'monthly_rent' => 0,
+            'bedrooms' => -1,
+            'description' => '',
+        ])->assertUnprocessable();
+    }
+
+    public function test_owner_cannot_create_listing_with_unknown_property_type(): void
+    {
+        Sanctum::actingAs($this->ownerA);
+
+        $this->postJson('/api/v1/owner/listings', [
+            'title' => 'Maison moderne à louer',
+            'property_type' => 'castle',
+            'neighborhood' => 'Himbi',
+            'monthly_rent' => 150,
+            'bedrooms' => 3,
+            'description' => 'Maison avec trois chambres, salon et cuisine.',
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors(['property_type']);
+    }
+
+    public function test_tenant_cannot_create_listing(): void
+    {
+        Sanctum::actingAs($this->tenant);
+
+        $this->postJson('/api/v1/owner/listings', [
+            'title' => 'Maison moderne à louer',
+            'neighborhood' => 'Himbi',
+            'monthly_rent' => 150,
+            'bedrooms' => 3,
+            'description' => 'Maison avec trois chambres, salon et cuisine.',
+        ])->assertForbidden();
+    }
+
+    public function test_owner_can_upload_replace_and_delete_photo(): void
+    {
+        Sanctum::actingAs($this->ownerA);
+
+        $listing = Listing::create([
+            'owner_id' => $this->ownerA->id,
+            'title' => 'Maison moderne à louer',
+            'neighborhood' => 'Himbi',
+            'monthly_rent' => 150,
+            'currency' => 'USD',
+            'bedrooms' => 3,
+            'description' => 'Maison avec trois chambres, salon et cuisine.',
+            'status' => 'draft',
+        ]);
+
+        $this->post('/api/v1/owner/listings/' . $listing->id . '/photo', [
+            'photo' => UploadedFile::fake()->image('house.jpg', 800, 600),
+        ])->assertCreated();
+
+        $listing->refresh();
+        $this->assertNotNull($listing->image);
+
+        $oldPath = $listing->image->image_path;
+        Storage::disk('public')->assertExists($oldPath);
+
+        $this->post('/api/v1/owner/listings/' . $listing->id . '/photo', [
+            'photo' => UploadedFile::fake()->image('house.png', 800, 600),
+        ])->assertCreated();
+
+        $listing->refresh();
+        $this->assertNotSame($oldPath, $listing->image->image_path);
+        Storage::disk('public')->assertMissing($oldPath);
+
+        $this->deleteJson('/api/v1/owner/listings/' . $listing->id . '/photo')
+            ->assertOk();
+
+        $this->assertDatabaseMissing('annonce_images', ['annonce_id' => $listing->id]);
+    }
+
+    public function test_owner_must_add_photo_before_publishing(): void
+    {
+        Sanctum::actingAs($this->ownerA);
+
+        $listing = Listing::create([
+            'owner_id' => $this->ownerA->id,
+            'title' => 'Maison à publier',
+            'neighborhood' => 'Himbi',
+            'monthly_rent' => 150,
+            'currency' => 'USD',
+            'bedrooms' => 3,
+            'description' => 'Maison prête à être publiée.',
+            'status' => 'draft',
+        ]);
+
+        $this->postJson('/api/v1/owner/listings/' . $listing->id . '/publish')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['photos']);
+
+        $this->post('/api/v1/owner/listings/' . $listing->id . '/photo', [
+            'photo' => UploadedFile::fake()->image('house.jpg', 800, 600),
+        ])
+            ->assertCreated();
+
+        $this->postJson('/api/v1/owner/listings/' . $listing->id . '/publish')
+            ->assertOk()
+            ->assertJsonPath('data.status', 'published');
+
+        $this->postJson('/api/v1/owner/listings/' . $listing->id . '/unpublish')
+            ->assertOk()
+            ->assertJsonPath('data.status', 'draft');
+    }
+
+    public function test_seller_role_cannot_manage_owner_listings(): void
+    {
+        $sellerRole = Role::firstOrCreate(
+            ['name' => 'seller'],
+            ['display_name' => 'Vendeur'],
+        );
+        $seller = User::factory()->create(['is_active' => true]);
+        $seller->roles()->attach($sellerRole);
+
+        Sanctum::actingAs($seller);
+
+        $this->postJson('/api/v1/owner/listings', [
+            'title' => 'Maison moderne à louer',
+            'neighborhood' => 'Himbi',
+            'monthly_rent' => 150,
+            'bedrooms' => 3,
+            'description' => 'Maison avec trois chambres, salon et cuisine.',
+        ])
+            ->assertForbidden();
+    }
+
+    public function test_owner_must_upload_photo_before_publish_and_can_unpublish(): void
+    {
+        Sanctum::actingAs($this->ownerA);
+
+        $listing = Listing::create([
+            'owner_id' => $this->ownerA->id,
+            'title' => 'Maison à publier',
+            'neighborhood' => 'Himbi',
+            'monthly_rent' => 150,
+            'currency' => 'USD',
+            'bedrooms' => 3,
+            'description' => 'Maison avec trois chambres.',
+            'status' => 'draft',
+        ]);
+
+        $this->postJson('/api/v1/owner/listings/' . $listing->id . '/publish')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['photos']);
+
+        $this->post('/api/v1/owner/listings/' . $listing->id . '/photo', [
+            'photo' => UploadedFile::fake()->image('house.jpg', 800, 600),
+        ])
+            ->assertCreated();
+
+        $this->postJson('/api/v1/owner/listings/' . $listing->id . '/publish')
+            ->assertOk()
+            ->assertJsonPath('data.status', 'published');
+
+        $this->postJson('/api/v1/owner/listings/' . $listing->id . '/unpublish')
+            ->assertOk()
+            ->assertJsonPath('data.status', 'draft');
+    }
+
+    public function test_owner_can_soft_delete_own_listing(): void
+    {
+        Sanctum::actingAs($this->ownerA);
+
+        $listing = Listing::create([
+            'owner_id' => $this->ownerA->id,
+            'title' => 'Maison à supprimer',
+            'neighborhood' => 'Himbi',
+            'monthly_rent' => 150,
+            'currency' => 'USD',
+            'bedrooms' => 3,
+            'description' => 'Maison avec trois chambres.',
+            'status' => 'draft',
+        ]);
+
+        $this->deleteJson('/api/v1/owner/listings/' . $listing->id)
+            ->assertOk();
+
+        $this->assertSoftDeleted('annonces', ['id' => $listing->id]);
+    }
+
+    public function test_owner_cannot_upload_non_image_file(): void
+    {
+        Sanctum::actingAs($this->ownerA);
+
+        $listing = Listing::create([
+            'owner_id' => $this->ownerA->id,
+            'title' => 'Maison avec fichier invalide',
+            'neighborhood' => 'Himbi',
+            'monthly_rent' => 150,
+            'currency' => 'USD',
+            'bedrooms' => 3,
+            'description' => 'Maison avec trois chambres.',
+            'status' => 'draft',
+        ]);
+
+        $this->post('/api/v1/owner/listings/' . $listing->id . '/photo', [
+            'photo' => UploadedFile::fake()->create(
+                'document.pdf',
+                10,
+                'application/pdf',
+            ),
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['photo']);
+    }
+
+    public function test_owner_cannot_upload_photo_larger_than_five_megabytes(): void
+    {
+        Sanctum::actingAs($this->ownerA);
+
+        $listing = Listing::create([
+            'owner_id' => $this->ownerA->id,
+            'title' => 'Maison avec photo volumineuse',
+            'neighborhood' => 'Himbi',
+            'monthly_rent' => 150,
+            'currency' => 'USD',
+            'bedrooms' => 3,
+            'description' => 'Maison avec trois chambres.',
+            'status' => 'draft',
+        ]);
+
+        $this->post('/api/v1/owner/listings/' . $listing->id . '/photo', [
+            'photo' => UploadedFile::fake()
+                ->image('house.jpg', 800, 600)
+                ->size(6000),
+        ])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['photo']);
+    }
+
+    public function test_owner_can_upload_reorder_and_delete_multiple_listing_photos(): void
+    {
+        Sanctum::actingAs($this->ownerA);
+        $listing = Listing::create([
+            'owner_id' => $this->ownerA->id,
+            'title' => 'Maison avec plusieurs photos',
+            'neighborhood' => 'Himbi',
+            'monthly_rent' => 150,
+            'currency' => 'USD',
+            'bedrooms' => 3,
+            'description' => 'Maison avec plusieurs photos de ses pièces.',
+            'status' => 'draft',
+        ]);
+
+        $firstPhoto = $this->post('/api/v1/owner/listings/' . $listing->id . '/photos', [
+            'photo' => UploadedFile::fake()->image('cover.jpg', 800, 600),
+        ])->assertCreated()->json('data.photos.0.id');
+        $secondPhoto = $this->post('/api/v1/owner/listings/' . $listing->id . '/photos', [
+            'photo' => UploadedFile::fake()->image('living-room.jpg', 800, 600),
+        ])->assertCreated()->json('data.photos.1.id');
+
+        $this->getJson('/api/v1/owner/listings/' . $listing->id)
+            ->assertOk()
+            ->assertJsonCount(2, 'data.photos')
+            ->assertJsonPath('data.photos.0.id', $firstPhoto);
+
+        $this->putJson('/api/v1/owner/listings/' . $listing->id . '/photos/order', [
+            'photo_ids' => [$secondPhoto, $firstPhoto],
+        ])
+            ->assertOk()
+            ->assertJsonPath('data.photos.0.id', $secondPhoto);
+
+        $this->deleteJson(
+            '/api/v1/owner/listings/' . $listing->id . '/photos/' . $secondPhoto,
+        )->assertOk();
+
+        $this->assertDatabaseCount('annonce_images', 1);
+        $this->assertDatabaseHas('annonce_images', [
+            'id' => $firstPhoto,
+            'annonce_id' => $listing->id,
+            'position' => 0,
+        ]);
+    }
+
+    public function test_owner_listing_filters_and_archived_restore_are_scoped(): void
+    {
+        $available = Listing::create([
+            'owner_id' => $this->ownerA->id,
+            'title' => 'Maison disponible à Himbi',
+            'neighborhood' => 'Himbi',
+            'monthly_rent' => 150,
+            'currency' => 'USD',
+            'bedrooms' => 3,
+            'description' => 'Maison disponible à louer.',
+            'status' => 'published',
+            'availability_status' => 'available',
+        ]);
+        Listing::create([
+            'owner_id' => $this->ownerA->id,
+            'title' => 'Maison louée à Katindo',
+            'neighborhood' => 'Katindo',
+            'monthly_rent' => 200,
+            'currency' => 'USD',
+            'bedrooms' => 2,
+            'description' => 'Maison déjà louée.',
+            'status' => 'published',
+            'availability_status' => 'rented',
+        ]);
+        Listing::create([
+            'owner_id' => $this->ownerB->id,
+            'title' => 'Maison disponible d’un autre propriétaire',
+            'neighborhood' => 'Himbi',
+            'monthly_rent' => 120,
+            'currency' => 'USD',
+            'bedrooms' => 2,
+            'description' => 'Annonce hors du compte du propriétaire.',
+            'status' => 'published',
+            'availability_status' => 'available',
+        ]);
+
+        Sanctum::actingAs($this->ownerA);
+
+        $this->getJson('/api/v1/owner/listings?filter=available&search=Himbi&sort=rent_desc')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $available->id);
+
+        $this->deleteJson('/api/v1/owner/listings/' . $available->id)->assertOk();
+        $this->getJson('/api/v1/owner/listings?filter=archived')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.archived_at', fn ($value) => $value !== null);
+
+        $this->postJson('/api/v1/owner/listings/' . $available->id . '/restore')
+            ->assertOk()
+            ->assertJsonPath('data.archived_at', null);
+    }
+
+    public function test_owner_can_choose_supported_listing_currency(): void
+    {
+        Sanctum::actingAs($this->ownerA);
+
+        $this->postJson('/api/v1/owner/listings', [
+            'title' => 'Maison au loyer en francs',
+            'property_type' => 'house',
+            'neighborhood' => 'Himbi',
+            'monthly_rent' => 150000,
+            'currency' => 'CDF',
+            'bedrooms' => 3,
+            'description' => 'Maison avec trois chambres et séjour.',
+        ])
+            ->assertCreated()
+            ->assertJsonPath('data.currency', 'CDF');
+    }
+
+    public function test_owner_cannot_restore_another_owners_archived_listing(): void
+    {
+        $listing = Listing::create([
+            'owner_id' => $this->ownerA->id,
+            'title' => 'Annonce archivée',
+            'neighborhood' => 'Himbi',
+            'monthly_rent' => 150,
+            'currency' => 'USD',
+            'bedrooms' => 3,
+            'description' => 'Annonce archivée du propriétaire A.',
+            'status' => 'draft',
+        ]);
+        $listing->delete();
+
+        Sanctum::actingAs($this->ownerB);
+        $this->postJson('/api/v1/owner/listings/' . $listing->id . '/restore')
+            ->assertForbidden();
+
+        $this->assertSoftDeleted('annonces', ['id' => $listing->id]);
+    }
+
+    public function test_flagged_listing_cannot_be_published_by_its_owner(): void
+    {
+        Sanctum::actingAs($this->ownerA);
+        $listing = Listing::create([
+            'owner_id' => $this->ownerA->id,
+            'title' => 'Annonce signalée',
+            'neighborhood' => 'Himbi',
+            'monthly_rent' => 150,
+            'currency' => 'USD',
+            'bedrooms' => 3,
+            'description' => 'Annonce nécessitant une vérification.',
+            'status' => 'draft',
+            'moderation_status' => 'flagged',
+        ]);
+
+        $this->postJson('/api/v1/owner/listings/' . $listing->id . '/publish')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['moderation_status']);
+
+        $this->assertDatabaseHas('annonces', [
+            'id' => $listing->id,
+            'status' => 'draft',
+            'moderation_status' => 'flagged',
+        ]);
+    }
+}

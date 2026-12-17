@@ -28,11 +28,17 @@ use App\Http\Controllers\Api\Admin\AdminFaqCategoryController;
 use App\Http\Controllers\Api\Admin\AdminCatalogController;
 use App\Http\Controllers\Api\Admin\AdminProductController;
 use App\Http\Controllers\Api\Admin\AdminReportController;
+use App\Http\Controllers\Api\Listing\PublicListingController;
+use App\Http\Controllers\Api\Listing\ListingReviewController;
+use App\Http\Controllers\Api\Listing\PublicOwnerController;
+use App\Http\Controllers\Api\Admin\AdminDashboardController;
+use App\Http\Controllers\Api\Admin\AdminListingController;
 use App\Http\Controllers\Api\Support\FaqController;
 use App\Http\Controllers\Api\Support\FaqCategoryController;
 use App\Http\Controllers\Api\Support\SupportTicketController;
 use App\Http\Controllers\Api\Support\TicketMessageController;
 use App\Http\Controllers\Api\Support\ContactController;
+use App\Http\Controllers\Api\User\UserPreferencesController;
 use App\Http\Controllers\Api\Legal\LegalDocumentController;
 use App\Http\Controllers\Api\Review\ReviewController;
 use App\Http\Controllers\Api\Order\OrderController;
@@ -41,6 +47,8 @@ use App\Http\Controllers\Api\Notification\CustomerNotificationController;
 use App\Http\Controllers\Api\Address\AddressController;
 use App\Http\Controllers\Api\Store\StoreController;
 use App\Http\Controllers\Api\Driver\DriverShipmentLocationController;
+use App\Http\Controllers\Api\Owner\OwnerDashboardController;
+use App\Http\Controllers\Api\Visit\VisitController;
 
 
 
@@ -55,6 +63,23 @@ use App\Http\Controllers\Api\Driver\DriverShipmentLocationController;
 // 🔓 ROUTES PUBLIQUES (SANS AUTHENTIFICATION)
 // ============================================
 Route::prefix('v1')->group(function () {
+    // ============ PROPRIÉTAIRES PUBLICS ============
+    Route::get('/proprietaires', [PublicOwnerController::class, 'index'])
+        ->middleware('throttle:60,1');
+    Route::get('/proprietaires/{owner}', [PublicOwnerController::class, 'show'])
+        ->whereNumber('owner')
+        ->middleware('throttle:60,1');
+
+    // ============ ANNONCES IMMOBILIÈRES (PUBLIC) ============
+    Route::prefix('annonces')->group(function () {
+        Route::get('/', [PublicListingController::class, 'index'])
+            ->middleware('throttle:60,1');
+        Route::get('/{listing}/reviews', [ListingReviewController::class, 'index'])
+            ->whereNumber('listing')
+            ->middleware('throttle:60,1');
+        Route::get('/{listing}', [PublicListingController::class, 'show'])
+            ->middleware('throttle:60,1');
+    });
     
     // ============ AUTHENTIFICATION ============
     Route::prefix('auth')->group(function () {
@@ -123,6 +148,97 @@ Route::prefix('v1')->group(function () {
 // 🔒 ROUTES PROTÉGÉES (AUTHENTIFICATION REQUISE)
 // ============================================
 Route::prefix('v1')->middleware(['auth:sanctum', 'user.active'])->group(function () {
+    Route::get('/me/preferences', [UserPreferencesController::class, 'show']);
+    Route::put('/me/preferences', [UserPreferencesController::class, 'update']);
+    Route::post('/proprietaire/onboarding/dismiss', [OwnerDashboardController::class, 'dismissOnboarding'])
+        ->middleware('role:owner');
+    Route::post('/proprietaire/onboarding/reopen', [OwnerDashboardController::class, 'reopenOnboarding'])
+        ->middleware('role:owner,seller');
+    Route::post('/proprietaire/onboarding/reopen', [OwnerDashboardController::class, 'reopenOnboarding'])
+        ->middleware('role:owner,seller');
+    Route::get('/proprietaire/dashboard', [OwnerDashboardController::class, 'index'])
+        ->middleware('role:owner,seller');
+
+    // ============ FAVORIS IMMOBILIERS (LOCATAIRE) ============
+    Route::prefix('me/favoris')
+        ->middleware('role:tenant,client')
+        ->group(function () {
+            Route::get('/', [\App\Http\Controllers\Api\Listing\ListingFavoriteController::class, 'index']);
+            Route::put('/{listing}', [\App\Http\Controllers\Api\Listing\ListingFavoriteController::class, 'store']);
+            Route::delete('/{listing}', [\App\Http\Controllers\Api\Listing\ListingFavoriteController::class, 'destroy']);
+        });
+
+    // ============ VISITES (LOCATAIRE) ============
+    Route::prefix('me/visits')
+        ->middleware('role:tenant,client')
+        ->group(function () {
+            Route::get('/', [VisitController::class, 'tenantIndex']);
+            Route::post('/', [VisitController::class, 'store']);
+            Route::get('/{visit}', [VisitController::class, 'show'])->whereNumber('visit');
+            Route::post('/{visit}/confirm', [VisitController::class, 'confirm'])->whereNumber('visit');
+            Route::post('/{visit}/propose-time', [VisitController::class, 'proposeTime'])->whereNumber('visit');
+            Route::post('/{visit}/cancel', [VisitController::class, 'cancel'])->whereNumber('visit');
+        });
+
+    // ============ AVIS LOCATAIRE SUR LES LOGEMENTS ============
+    Route::prefix('me/annonces/{listing}/reviews')
+        ->middleware('role:tenant,client')
+        ->group(function () {
+            Route::get('/eligibility', [ListingReviewController::class, 'eligibility']);
+            Route::post('/', [ListingReviewController::class, 'store'])
+                ->middleware('throttle:10,1');
+        });
+
+    // ============ AVIS DES LOGEMENTS DU PROPRIÉTAIRE ============
+    Route::prefix('owner/reviews')
+        ->middleware('role:owner,seller')
+        ->group(function () {
+            Route::get('/summary', [ListingReviewController::class, 'ownerSummary']);
+            Route::get('/listings', [ListingReviewController::class, 'ownerListings']);
+            Route::get('/', [ListingReviewController::class, 'ownerIndex']);
+            Route::post('/{review}/response', [ListingReviewController::class, 'respond'])
+                ->whereNumber('review');
+            Route::put('/{review}/response', [ListingReviewController::class, 'respond'])
+                ->whereNumber('review');
+        });
+
+    // ============ VISITES REÇUES (PROPRIÉTAIRE) ============
+    Route::prefix('owner/visits')
+        ->middleware('role:owner,seller')
+        ->group(function () {
+            Route::get('/', [VisitController::class, 'ownerIndex']);
+            Route::get('/{visit}', [VisitController::class, 'show'])->whereNumber('visit');
+            Route::post('/{visit}/accept', [VisitController::class, 'accept'])->whereNumber('visit');
+            Route::post('/{visit}/reject', [VisitController::class, 'reject'])->whereNumber('visit');
+            Route::post('/{visit}/confirm', [VisitController::class, 'confirm'])->whereNumber('visit');
+            Route::post('/{visit}/propose-time', [VisitController::class, 'proposeTime'])->whereNumber('visit');
+            Route::post('/{visit}/cancel', [VisitController::class, 'cancel'])->whereNumber('visit');
+            Route::post('/{visit}/complete', [VisitController::class, 'complete'])->whereNumber('visit');
+            Route::post('/{visit}/no-show', [VisitController::class, 'noShow'])->whereNumber('visit');
+        });
+
+    // ============ ANNONCES IMMOBILIÈRES (PROPRIÉTAIRE) ============
+    Route::prefix('owner/listings')
+        ->middleware('role:owner,seller')
+        ->group(function () {
+            Route::get('/', [\App\Http\Controllers\Api\Owner\ListingController::class, 'index']);
+            Route::post('/', [\App\Http\Controllers\Api\Owner\ListingController::class, 'store']);
+            Route::get('/{listing}', [\App\Http\Controllers\Api\Owner\ListingController::class, 'show']);
+            Route::put('/{listing}', [\App\Http\Controllers\Api\Owner\ListingController::class, 'update']);
+            Route::patch('/{listing}/availability', [\App\Http\Controllers\Api\Owner\ListingController::class, 'updateAvailability']);
+            Route::post('/{listing}/publish', [\App\Http\Controllers\Api\Owner\ListingController::class, 'publish']);
+            Route::post('/{listing}/unpublish', [\App\Http\Controllers\Api\Owner\ListingController::class, 'unpublish']);
+            Route::delete('/{listing}', [\App\Http\Controllers\Api\Owner\ListingController::class, 'destroy']);
+            Route::post('/{listing}/restore', [\App\Http\Controllers\Api\Owner\ListingController::class, 'restore'])
+                ->withTrashed();
+            Route::post('/{listing}/photos', [\App\Http\Controllers\Api\Owner\ListingController::class, 'addPhoto']);
+            Route::delete('/{listing}/photos/{image}', [\App\Http\Controllers\Api\Owner\ListingController::class, 'deleteListingPhoto'])
+                ->whereNumber(['listing', 'image']);
+            Route::put('/{listing}/photos/order', [\App\Http\Controllers\Api\Owner\ListingController::class, 'reorderPhotos'])
+                ->whereNumber('listing');
+            Route::post('/{listing}/photo', [\App\Http\Controllers\Api\Owner\ListingController::class, 'uploadPhoto']);
+            Route::delete('/{listing}/photo', [\App\Http\Controllers\Api\Owner\ListingController::class, 'deletePhoto']);
+        });
     
     // ============ AUTHENTIFICATION ============
     Route::prefix('auth')->group(function () {
@@ -208,6 +324,16 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'user.active'])->group(function
         Route::delete('/{id}', [CustomerNotificationController::class, 'destroy']);
     });
 
+    Route::prefix('me/notifications')->group(function () {
+        Route::get('/', [CustomerNotificationController::class, 'index']);
+        Route::get('/unread-count', [CustomerNotificationController::class, 'unreadCount']);
+        Route::delete('/', [CustomerNotificationController::class, 'clearAll']);
+        Route::patch('/read-all', [CustomerNotificationController::class, 'markAllAsRead']);
+        Route::patch('/{id}/read', [CustomerNotificationController::class, 'markAsRead']);
+        Route::patch('/{id}/unread', [CustomerNotificationController::class, 'markAsUnread']);
+        Route::delete('/{id}', [CustomerNotificationController::class, 'destroy']);
+    });
+
     // ============ APPLICATION LIVREUR ============
     Route::prefix('driver')
         ->middleware('role:delivery_driver')
@@ -236,6 +362,14 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'user.active'])->group(function
 // 👑 ROUTES ADMIN (RÔLE ADMIN REQUIS)
 // ============================================
 Route::prefix('v1/admin')->middleware(['auth:sanctum', 'user.active', 'admin.panel'])->group(function () {
+
+    Route::get('/dashboard', [AdminDashboardController::class, 'index']);
+
+    Route::prefix('annonces')->group(function () {
+        Route::get('/', [AdminListingController::class, 'index']);
+        Route::get('/{listing}', [AdminListingController::class, 'show']);
+        Route::patch('/{listing}/moderation', [AdminListingController::class, 'moderate']);
+    });
 
     Route::put('/shipments/{shipmentId}/driver', [
         AdminShipmentDriverController::class,
@@ -387,6 +521,8 @@ Route::prefix('users')->group(function () {
 
     // ============ GESTION DES BANNIÈRES ============
     Route::prefix('banners')->group(function () {
+        Route::get('/', [BannerController::class, 'adminIndex']);
+        Route::get('/{banner}', [BannerController::class, 'adminShow']);
         Route::post('/', [BannerController::class, 'store']);
         Route::put('/{id}', [BannerController::class, 'update']);
         Route::delete('/{id}', [BannerController::class, 'destroy']);
@@ -663,7 +799,7 @@ Route::prefix('faqs')->group(function () {
     Route::get('/{id}', [FaqController::class, 'show'])->whereNumber('id')->middleware('throttle:60,1');
     Route::post('/{id}/helpful', [FaqController::class, 'markHelpful'])
         ->whereNumber('id')
-        ->middleware('throttle:20,1');
+        ->middleware(['auth:sanctum', 'user.active', 'throttle:20,1']);
 });
 
 // ============================================
@@ -678,7 +814,7 @@ Route::prefix('faq-categories')->group(function () {
 // CONTACT (PUBLIQUE AVEC RATE LIMITING)
 // ============================================
 Route::post('/contact', [ContactController::class, 'store'])
-    ->middleware('throttle:10,1');
+    ->middleware(['auth:sanctum', 'user.active', 'throttle:10,1']);
 
 // ============================================
 // DOCUMENTS LÉGAUX (PUBLIQUES)
@@ -709,12 +845,15 @@ Route::middleware(['auth:sanctum', 'user.active'])->group(function () {
         Route::post('/', [SupportTicketController::class, 'store']);
         Route::get('/{id}', [SupportTicketController::class, 'show']);
         Route::post('/{id}/close', [SupportTicketController::class, 'close']);
+        Route::get('/{id}/attachment', [SupportTicketController::class, 'attachment']);
     });
 
     // Messages des tickets
     Route::prefix('support/tickets/{ticketId}/messages')->group(function () {
         Route::get('/', [TicketMessageController::class, 'index']);
         Route::post('/', [TicketMessageController::class, 'store']);
+        Route::get('/{messageId}/attachment', [TicketMessageController::class, 'attachment'])
+            ->whereNumber(['ticketId', 'messageId']);
     });
 });
 
@@ -725,7 +864,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/{id}', [FaqController::class, 'show'])->whereNumber('id')->middleware('throttle:60,1');
         Route::post('/{id}/helpful', [FaqController::class, 'markHelpful'])
             ->whereNumber('id')
-            ->middleware('throttle:20,1');
+            ->middleware(['auth:sanctum', 'user.active', 'throttle:20,1']);
     });
 
     Route::prefix('faq-categories')->group(function () {
@@ -733,7 +872,8 @@ Route::prefix('v1')->group(function () {
         Route::get('/{id}', [FaqCategoryController::class, 'show'])->whereNumber('id');
     });
 
-    Route::post('/contact', [ContactController::class, 'store'])->middleware('throttle:10,1');
+    Route::post('/contact', [ContactController::class, 'store'])
+        ->middleware(['auth:sanctum', 'user.active', 'throttle:10,1']);
 
     Route::prefix('legal/documents')->group(function () {
         Route::get('/', [LegalDocumentController::class, 'index']);
@@ -757,11 +897,14 @@ Route::prefix('v1')->group(function () {
             Route::post('/', [SupportTicketController::class, 'store']);
             Route::get('/{id}', [SupportTicketController::class, 'show'])->whereNumber('id');
             Route::post('/{id}/close', [SupportTicketController::class, 'close'])->whereNumber('id');
+            Route::get('/{id}/attachment', [SupportTicketController::class, 'attachment'])->whereNumber('id');
         });
 
         Route::prefix('support/tickets/{ticketId}/messages')->group(function () {
             Route::get('/', [TicketMessageController::class, 'index'])->whereNumber('ticketId');
             Route::post('/', [TicketMessageController::class, 'store'])->whereNumber('ticketId');
+            Route::get('/{messageId}/attachment', [TicketMessageController::class, 'attachment'])
+                ->whereNumber(['ticketId', 'messageId']);
         });
     });
 });

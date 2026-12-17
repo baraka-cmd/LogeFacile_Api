@@ -8,6 +8,7 @@ use App\Models\Legal\LegalDocument;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 class LegalDocumentController extends Controller
 {
@@ -79,10 +80,10 @@ class LegalDocumentController extends Controller
             ], 200);
 
         } catch (\Exception $e) {
+            Log::error('LegalDocumentController::show', ['error' => $e]);
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de la récupération du document',
-                'error' => $e->getMessage(),
             ], 500);
         }
     }
@@ -123,10 +124,10 @@ class LegalDocumentController extends Controller
             ], 200);
 
         } catch (\Exception $e) {
+            Log::error('LegalDocumentController::showByType', ['error' => $e]);
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de la récupération du document',
-                'error' => $e->getMessage(),
             ], 500);
         }
     }
@@ -155,10 +156,10 @@ class LegalDocumentController extends Controller
             ], 200);
 
         } catch (\Exception $e) {
+            Log::error('LegalDocumentController::index', ['error' => $e]);
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de la récupération des documents',
-                'error' => $e->getMessage(),
             ], 500);
         }
 

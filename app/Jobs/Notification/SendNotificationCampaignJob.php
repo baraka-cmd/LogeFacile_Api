@@ -19,14 +19,12 @@ class SendNotificationCampaignJob implements ShouldQueue
 
     public int $tries = 3;
 
-    public function __construct(public readonly int $campaignId)
-    {
-    }
+    public function __construct(public readonly int $campaignId) {}
 
     public function handle(AdminNotificationCampaignService $campaignService): void
     {
         $campaign = NotificationCampaign::query()->find($this->campaignId);
-        if (!$campaign || !in_array($campaign->status, ['scheduled', 'processing'], true)) {
+        if (! $campaign || ! in_array($campaign->status, ['scheduled', 'processing'], true)) {
             return;
         }
         if ($campaign->scheduled_at?->isFuture()) {
@@ -39,6 +37,10 @@ class SendNotificationCampaignJob implements ShouldQueue
             'last_error' => null,
         ]);
         $recipients = $campaignService->audienceQuery($campaign->audience);
+        $recipients->whereNotIn('users.id', DB::table('user_notification_preferences')
+            ->select('user_id')
+            ->where('event_key', 'platform_announcements')
+            ->where('in_app_enabled', false));
         $campaign->update(['total_recipients' => (clone $recipients)->count()]);
 
         $recipients->select('users.id as id')->chunkById(200, function ($users) use ($campaign) {
@@ -86,13 +88,13 @@ class SendNotificationCampaignJob implements ShouldQueue
                 } catch (Throwable $exception) {
                     report($exception);
                     DB::table('notification_campaign_deliveries')->insertOrIgnore([
-                            'campaign_id' => $campaign->id,
-                            'user_id' => $user->id,
-                            'status' => 'pending',
-                            'attempts' => 0,
-                            'created_at' => now(),
-                            'updated_at' => now(),
-                        ]);
+                        'campaign_id' => $campaign->id,
+                        'user_id' => $user->id,
+                        'status' => 'pending',
+                        'attempts' => 0,
+                        'created_at' => now(),
+                        'updated_at' => now(),
+                    ]);
                     DB::table('notification_campaign_deliveries')
                         ->where('campaign_id', $campaign->id)
                         ->where('user_id', $user->id)

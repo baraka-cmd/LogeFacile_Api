@@ -17,7 +17,7 @@ class TicketMessageResource extends JsonResource
     {
         return [
             'id' => $this->id,
-            'support_ticket_id' => $this->support_ticket_id,
+            'ticket_id' => $this->ticket_id,
             'user_id' => $this->user_id,
             'message' => $this->message,
             'attachment' => $this->attachment_url,
@@ -44,7 +44,7 @@ class TicketMessageResource extends JsonResource
     {
         return match ($this->sender_type) {
             'user' => 'Vous',
-            'admin' => 'Support ShopPro',
+            'admin' => 'Support LogeFacile',
             'system' => 'Système',
             default => 'Utilisateur',
         };
@@ -59,11 +59,9 @@ class TicketMessageResource extends JsonResource
             return null;
         }
 
-        if (str_starts_with($this->attachment, 'http')) {
-            return $this->attachment;
-        }
-
-        return asset('storage/' . $this->attachment);
+        $ticketId = $this->ticket_id;
+        $messageId = $this->id;
+        return url("/api/v1/support/tickets/{$ticketId}/messages/{$messageId}/attachment");
     }
 
     /**

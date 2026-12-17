@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\Notification;
 
 use App\Http\Controllers\Controller;
+use App\Http\Resources\Api\NotificationResource;
 use App\Models\Support\Notification;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -21,7 +22,7 @@ class CustomerNotificationController extends Controller
 
         return response()->json([
             'success' => true,
-            'data' => $notifications->map(fn (Notification $notification) => $this->resource($notification)),
+            'data' => NotificationResource::collection($notifications),
         ]);
     }
 
@@ -50,7 +51,7 @@ class CustomerNotificationController extends Controller
 
         return response()->json([
             'success' => true,
-            'data' => $this->resource($notification->fresh()),
+            'data' => new NotificationResource($notification->fresh()),
         ]);
     }
 
@@ -65,7 +66,7 @@ class CustomerNotificationController extends Controller
 
         return response()->json([
             'success' => true,
-            'data' => $this->resource($notification->fresh()),
+            'data' => new NotificationResource($notification->fresh()),
         ]);
     }
 

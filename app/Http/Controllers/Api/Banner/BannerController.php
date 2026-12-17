@@ -4,260 +4,272 @@ namespace App\Http\Controllers\Api\Banner;
 
 use App\Http\Controllers\Controller;
 use App\Models\Marketing\Banner;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
-use Illuminate\Support\Str;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class BannerController extends Controller
 {
-    /**
-     * Liste des bannières actives
-     * 
-     * @param Request $request
-     * @return \Illuminate\Http\JsonResponse
-     */
-    public function index(Request $request)
+    private const INTERNAL_ROUTES = [
+        'owner_registration',
+        'owner_dashboard',
+        'listings',
+        'safety_guidelines',
+    ];
+
+    public function index(Request $request): JsonResponse
     {
-        try {
-            $query = Banner::where('is_active', true);
+        $filters = $request->validate([
+            'position' => ['nullable', 'string', Rule::in([
+                'home', 'home_top', 'home_middle', 'home_bottom',
+            ])],
+            'target_type' => ['nullable', 'string', Rule::in([
+                'none', 'internal_route', 'external_url',
+            ])],
+        ]);
 
-            // Filtre par position
-            if ($request->has('position')) {
-                $query->where('position', $request->position);
+        $query = Banner::query()->visible()->ordered();
+        if (! empty($filters['position'])) {
+            $position = $filters['position'] === 'home'
+                ? ['home_top', 'home_middle', 'home_bottom']
+                : [$filters['position']];
+            $query->whereIn('position', $position);
+        }
+        if (! empty($filters['target_type'])) {
+            $query->where('target_type', $filters['target_type']);
+        }
+
+        $banners = $query->get();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Bannières récupérées avec succès',
+            'data' => $banners->map(fn (Banner $banner) => $this->publicResource($banner)),
+            'total' => $banners->count(),
+        ]);
+    }
+
+    public function show(int $id): JsonResponse
+    {
+        $banner = Banner::query()->visible()->findOrFail($id);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Bannière récupérée',
+            'data' => $this->publicResource($banner),
+        ]);
+    }
+
+    public function adminIndex(Request $request): JsonResponse
+    {
+        $filters = $request->validate([
+            'position' => ['nullable', 'string', 'max:50'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:50'],
+            'sort_by' => ['nullable', 'string', Rule::in(['sort_order', 'created_at', 'title'])],
+            'sort_direction' => ['nullable', 'string', Rule::in(['asc', 'desc'])],
+        ]);
+
+        $query = Banner::query();
+        if (! empty($filters['position'])) {
+            $query->where('position', $filters['position']);
+        }
+
+        $banners = $query
+            ->orderBy(
+                $filters['sort_by'] ?? 'sort_order',
+                $filters['sort_direction'] ?? 'asc',
+            )
+            ->paginate($filters['per_page'] ?? 15);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Bannières administratives récupérées.',
+            'data' => $banners->getCollection()->map(fn (Banner $banner) => $this->adminResource($banner)),
+            'pagination' => [
+                'total' => $banners->total(),
+                'count' => $banners->count(),
+                'per_page' => $banners->perPage(),
+                'current_page' => $banners->currentPage(),
+                'last_page' => $banners->lastPage(),
+                'has_more' => $banners->hasMorePages(),
+            ],
+        ]);
+    }
+
+    public function adminShow(Banner $banner): JsonResponse
+    {
+        return response()->json([
+            'success' => true,
+            'message' => 'Bannière récupérée.',
+            'data' => $this->adminResource($banner),
+        ]);
+    }
+
+    public function store(Request $request): JsonResponse
+    {
+        $validated = $this->validateBanner($request);
+        $this->validateDestination($validated);
+
+        $image = $this->storeImage($request, 'image');
+        $imageMobile = $this->storeImage($request, 'image_mobile');
+        $thumbnail = $this->storeImage($request, 'thumbnail');
+
+        $banner = Banner::create([
+            ...$validated,
+            'image' => $image,
+            'image_mobile' => $imageMobile,
+            'thumbnail' => $thumbnail,
+            'created_by' => $request->user()->id,
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Bannière créée avec succès',
+            'data' => $this->adminResource($banner),
+        ], 201);
+    }
+
+    public function update(Request $request, int $id): JsonResponse
+    {
+        $banner = Banner::withTrashed()->findOrFail($id);
+        $validated = $this->validateBanner($request, true);
+        $this->validateDestination($validated);
+
+        if ($request->hasFile('image')) {
+            $old = $banner->image;
+            $validated['image'] = $this->storeImage($request, 'image');
+            if ($old) Storage::disk('public')->delete($old);
+        }
+        if ($request->hasFile('image_mobile')) {
+            $old = $banner->image_mobile;
+            $validated['image_mobile'] = $this->storeImage($request, 'image_mobile');
+            if ($old) Storage::disk('public')->delete($old);
+        }
+        if ($request->hasFile('thumbnail')) {
+            $old = $banner->thumbnail;
+            $validated['thumbnail'] = $this->storeImage($request, 'thumbnail');
+            if ($old) Storage::disk('public')->delete($old);
+        }
+
+        $banner->update($validated);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Bannière mise à jour',
+            'data' => $this->adminResource($banner->fresh()),
+        ]);
+    }
+
+    public function destroy(int $id): JsonResponse
+    {
+        $banner = Banner::findOrFail($id);
+        $banner->delete();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Bannière supprimée',
+        ]);
+    }
+
+    private function validateBanner(Request $request, bool $updating = false): array
+    {
+        $required = $updating ? 'sometimes' : 'required';
+
+        return $request->validate([
+            'title' => [$required, 'string', 'max:150'],
+            'subtitle' => ['nullable', 'string', 'max:255'],
+            'description' => ['nullable', 'string', 'max:5000'],
+            'image' => [$updating ? 'nullable' : 'required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:3072'],
+            'image_mobile' => ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:3072'],
+            'thumbnail' => ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:1024'],
+            'target_type' => [$required, 'string', Rule::in(['none', 'internal_route', 'external_url'])],
+            'target_key' => ['nullable', 'string', 'max:100', Rule::in(self::INTERNAL_ROUTES)],
+            'target_id' => ['prohibited'],
+            'external_url' => ['nullable', 'string', 'max:2048'],
+            'position' => [$required, 'string', Rule::in([
+                'home', 'home_top', 'home_middle', 'home_bottom',
+            ])],
+            'sort_order' => ['sometimes', 'integer', 'min:0', 'max:9999'],
+            'start_date' => ['nullable', 'date'],
+            'end_date' => ['nullable', 'date', 'after_or_equal:start_date'],
+            'is_active' => ['sometimes', 'boolean'],
+            'is_animated' => ['sometimes', 'boolean'],
+        ]);
+    }
+
+    private function validateDestination(array $validated): void
+    {
+        $type = $validated['target_type'] ?? null;
+        if ($type === 'internal_route') {
+            $key = $validated['target_key'] ?? null;
+            if (! in_array($key, self::INTERNAL_ROUTES, true)) {
+                throw ValidationException::withMessages([
+                    'target_key' => 'Cette destination interne n’est pas autorisée.',
+                ]);
             }
-
-            // Filtre par type de cible
-            if ($request->has('target_type')) {
-                $query->where('target_type', $request->target_type);
+        }
+        if ($type === 'external_url') {
+            $url = trim((string) ($validated['external_url'] ?? ''));
+            $parts = parse_url($url);
+            if (
+                filter_var($url, FILTER_VALIDATE_URL) === false
+                || ! is_array($parts)
+                || strtolower((string) ($parts['scheme'] ?? '')) !== 'https'
+                || empty($parts['host'])
+                || isset($parts['user'])
+                || isset($parts['pass'])
+            ) {
+                throw ValidationException::withMessages([
+                    'external_url' => 'La bannière doit utiliser une URL HTTPS valide.',
+                ]);
             }
-
-            // Tri
-            $sortBy = $request->sort_by ?? 'sort_order';
-            $sortDirection = $request->sort_direction ?? 'asc';
-
-            $banners = $query->orderBy($sortBy, $sortDirection)->get();
-
-            // Formater les URLs d'images
-            $banners = $banners->map(function ($banner) {
-                return [
-                    'id' => $banner->id,
-                    'title' => $banner->title,
-                    'subtitle' => $banner->subtitle,
-                    'description' => $banner->description,
-                    'image' => $banner->image 
-                        ? asset('storage/' . $banner->image) 
-                        : null,
-                    'image_mobile' => $banner->image_mobile 
-                        ? asset('storage/' . $banner->image_mobile) 
-                        : null,
-                    'thumbnail' => $banner->thumbnail 
-                        ? asset('storage/' . $banner->thumbnail) 
-                        : null,
-                    'target_type' => $banner->target_type,
-                    'target_id' => $banner->target_id,
-                    'external_url' => $banner->external_url,
-                    'position' => $banner->position,
-                    'sort_order' => $banner->sort_order,
-                    'is_active' => $banner->is_active,
-                    'is_animated' => $banner->is_animated,
-                    'start_date' => $banner->start_date?->format('Y-m-d'),
-                    'end_date' => $banner->end_date?->format('Y-m-d'),
-                ];
-            });
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Bannières récupérées avec succès',
-                'data' => $banners,
-                'total' => $banners->count(),
-            ], 200);
-
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors de la récupération des bannières',
-                'error' => $e->getMessage(),
-            ], 500);
         }
     }
 
-    /**
-     * Détails d'une bannière
-     * 
-     * @param int $id
-     * @return \Illuminate\Http\JsonResponse
-     */
-    public function show(int $id)
+    private function storeImage(Request $request, string $field): ?string
     {
-        try {
-            $banner = Banner::findOrFail($id);
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Bannière récupérée',
-                'data' => [
-                    'id' => $banner->id,
-                    'title' => $banner->title,
-                    'subtitle' => $banner->subtitle,
-                    'description' => $banner->description,
-                    'image' => $banner->image 
-                        ? asset('storage/' . $banner->image) 
-                        : null,
-                    'target_type' => $banner->target_type,
-                    'target_id' => $banner->target_id,
-                    'external_url' => $banner->external_url,
-                ],
-            ], 200);
-
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Bannière introuvable',
-                'error' => $e->getMessage(),
-            ], 404);
+        if (! $request->hasFile($field)) {
+            return null;
         }
+
+        return $request->file($field)->store('banners/'.$field, 'public');
     }
 
-    /**
-     * Créer une bannière (admin)
-     * 
-     * @param Request $request
-     * @return \Illuminate\Http\JsonResponse
-     */
-    public function store(Request $request)
+    private function publicResource(Banner $banner): array
     {
-        try {
-            $validator = Validator::make($request->all(), [
-                'title' => 'required|string|max:150',
-                'subtitle' => 'nullable|string|max:255',
-                'description' => 'nullable|string',
-                'image' => 'nullable|string',
-                'target_type' => 'required|in:product,category,promotion,external_url,none',
-                'target_id' => 'nullable|string',
-                'external_url' => 'nullable|string|max:255',
-                'position' => 'required|in:home_top,home_middle,home_bottom,category_page,product_page,sidebar',
-                'sort_order' => 'sometimes|integer',
-                'start_date' => 'nullable|date',
-                'end_date' => 'nullable|date',
-                'is_active' => 'sometimes|boolean',
-                'is_animated' => 'sometimes|boolean',
-            ]);
-
-            if ($validator->fails()) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Validation error',
-                    'errors' => $validator->errors(),
-                ], 422);
-            }
-
-            $banner = Banner::create([
-                'title' => $request->title,
-                'subtitle' => $request->subtitle,
-                'description' => $request->description,
-                'image' => $request->image,
-                'target_type' => $request->target_type,
-                'target_id' => $request->target_id,
-                'external_url' => $request->external_url,
-                'position' => $request->position,
-                'sort_order' => $request->sort_order ?? 0,
-                'start_date' => $request->start_date,
-                'end_date' => $request->end_date,
-                'is_active' => $request->is_active ?? true,
-                'is_animated' => $request->is_animated ?? false,
-            ]);
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Bannière créée avec succès',
-                'data' => $banner,
-            ], 201);
-
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors de la création',
-                'error' => $e->getMessage(),
-            ], 500);
-        }
+        return [
+            'id' => $banner->id,
+            'title' => $banner->title,
+            'subtitle' => $banner->subtitle,
+            'description' => $banner->description,
+            'image_url' => $banner->image ? asset('storage/'.$banner->image) : null,
+            'image_mobile_url' => $banner->image_mobile ? asset('storage/'.$banner->image_mobile) : null,
+            'thumbnail_url' => $banner->thumbnail ? asset('storage/'.$banner->thumbnail) : null,
+            'target' => [
+                'type' => $banner->target_type,
+                'key' => $banner->target_key,
+                'external_url' => $banner->target_type === 'external_url'
+                    ? $banner->external_url
+                    : null,
+            ],
+            'position' => $banner->position,
+            'sort_order' => $banner->sort_order,
+        ];
     }
 
-    /**
-     * Mettre à jour une bannière (admin)
-     * 
-     * @param Request $request
-     * @param int $id
-     * @return \Illuminate\Http\JsonResponse
-     */
-    public function update(Request $request, int $id)
+    private function adminResource(Banner $banner): array
     {
-        try {
-            $banner = Banner::findOrFail($id);
-
-            $validator = Validator::make($request->all(), [
-                'title' => 'sometimes|string|max:150',
-                'subtitle' => 'nullable|string|max:255',
-                'description' => 'nullable|string',
-                'image' => 'nullable|string',
-                'target_type' => 'sometimes|in:product,category,promotion,external_url,none',
-                'target_id' => 'nullable|string',
-                'external_url' => 'nullable|string|max:255',
-                'position' => 'sometimes|in:home_top,home_middle,home_bottom,category_page,product_page,sidebar',
-                'sort_order' => 'sometimes|integer',
-                'start_date' => 'nullable|date',
-                'end_date' => 'nullable|date',
-                'is_active' => 'sometimes|boolean',
-                'is_animated' => 'sometimes|boolean',
-            ]);
-
-            if ($validator->fails()) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Validation error',
-                    'errors' => $validator->errors(),
-                ], 422);
-            }
-
-            $banner->update($validator->validated());
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Bannière mise à jour',
-                'data' => $banner->fresh(),
-            ], 200);
-
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors de la mise à jour',
-                'error' => $e->getMessage(),
-            ], 500);
-        }
-    }
-
-    /**
-     * Supprimer une bannière (admin)
-     * 
-     * @param int $id
-     * @return \Illuminate\Http\JsonResponse
-     */
-    public function destroy(int $id)
-    {
-        try {
-            $banner = Banner::findOrFail($id);
-            $banner->delete();
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Bannière supprimée',
-            ], 200);
-
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors de la suppression',
-                'error' => $e->getMessage(),
-            ], 500);
-        }
+        return [
+            ...$this->publicResource($banner),
+            'is_active' => $banner->is_active,
+            'is_animated' => $banner->is_animated,
+            'start_date' => $banner->start_date?->toDateString(),
+            'end_date' => $banner->end_date?->toDateString(),
+            'created_by' => $banner->created_by,
+            'created_at' => $banner->created_at?->toISOString(),
+            'updated_at' => $banner->updated_at?->toISOString(),
+        ];
     }
 }

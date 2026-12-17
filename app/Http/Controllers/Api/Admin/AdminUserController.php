@@ -31,7 +31,7 @@ class AdminUserController extends Controller
                 'per_page' => ['nullable', 'integer', 'min:1', 'max:50'],
                 'page' => ['nullable', 'integer', 'min:1'],
                 'search' => ['nullable', 'string', 'max:120'],
-                'role' => ['nullable', 'string', 'in:admin,admin_staff,seller,client,delivery_driver'],
+                'role' => ['nullable', 'string', 'in:admin,admin_staff,seller,owner,client,tenant,delivery_driver'],
                 'status' => ['nullable', 'string', 'in:active,inactive,deactivated,suspended,banned'],
                 'sort_by' => ['nullable', 'string', 'in:created_at,name,email,last_login_at'],
                 'sort_direction' => ['nullable', 'string', 'in:asc,desc'],
@@ -276,7 +276,7 @@ class AdminUserController extends Controller
                 'name' => 'required|string|max:255',
                 'email' => 'required|email|unique:users,email',
                 'password' => 'required|string|min:6|confirmed',
-                'role' => 'nullable|string|in:admin,admin_staff,seller,client,delivery_driver',
+                'role' => 'nullable|string|in:admin,admin_staff,seller,owner,client,tenant,delivery_driver',
                 'phone' => 'nullable|string|max:20',
                 'country' => 'nullable|string|max:100',
                 'city' => 'nullable|string|max:100',
@@ -420,7 +420,7 @@ class AdminUserController extends Controller
                 'city' => 'nullable|string|max:100',
                 'address' => 'nullable|string|max:255',
                 'is_active' => 'sometimes|boolean',
-                'role' => 'nullable|string|in:admin,admin_staff,seller,client,delivery_driver',
+                'role' => 'nullable|string|in:admin,admin_staff,seller,owner,client,tenant,delivery_driver',
                 'avatar' => 'nullable|image|mimes:jpeg,jpg,png,webp|max:5120',
             ]);
 
@@ -679,7 +679,7 @@ class AdminUserController extends Controller
 
             $this->assertCanManageAdminTarget($request->user(), $user);
             $validated = $request->validate([
-                'role' => 'required|string|in:admin,admin_staff,seller,client,delivery_driver',
+                'role' => 'required|string|in:admin,admin_staff,seller,owner,client,tenant,delivery_driver',
             ]);
 
             if (in_array($validated['role'], ['admin', 'admin_staff'], true)) {

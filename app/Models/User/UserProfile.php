@@ -2,9 +2,11 @@
 
 namespace App\Models\User;
 
-use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\SoftDeletes;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class UserProfile extends Model
 {
@@ -12,14 +14,14 @@ class UserProfile extends Model
 
     /**
      * Table associée au modèle
-     * 
+     *
      * @var string
      */
     protected $table = 'user_profiles';
 
     /**
      * Attributs assignables en masse
-     * 
+     *
      * @var array<int, string>
      */
     protected $fillable = [
@@ -27,6 +29,8 @@ class UserProfile extends Model
         'first_name',
         'last_name',
         'phone',
+        'public_phone',
+        'contact_phone_visible',
         'avatar',
         'birth_date',
         'gender',
@@ -40,18 +44,19 @@ class UserProfile extends Model
         'push_notifications',
         'total_orders',
         'total_spent',
+        'owner_onboarding_dismissed_at',
     ];
 
     /**
      * Attributs cachés dans les réponses JSON
-     * 
+     *
      * @var array<int, string>
      */
     protected $hidden = [];
 
     /**
      * Attributs à caster
-     * 
+     *
      * @var array<string, string>
      */
     protected $casts = [
@@ -59,13 +64,15 @@ class UserProfile extends Model
         'newsletter_subscribed' => 'boolean',
         'sms_notifications' => 'boolean',
         'push_notifications' => 'boolean',
+        'contact_phone_visible' => 'boolean',
         'total_orders' => 'integer',
         'total_spent' => 'float',
+        'owner_onboarding_dismissed_at' => 'datetime',
     ];
 
     /**
      * Dates à traiter comme des dates Carbon
-     * 
+     *
      * @var array<string>
      */
     protected $dates = [
@@ -77,8 +84,8 @@ class UserProfile extends Model
 
     /**
      * Relation : Le profil appartient à un utilisateur
-     * 
-     * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
+     *
+     * @return BelongsTo
      */
     public function user()
     {
@@ -87,32 +94,29 @@ class UserProfile extends Model
 
     /**
      * Accesseur : Nom complet
-     * 
-     * @return string
      */
     public function getFullNameAttribute(): string
     {
-        return trim($this->first_name . ' ' . $this->last_name);
+        return trim($this->first_name.' '.$this->last_name);
     }
 
     /**
      * Accesseur : URL de l'avatar
-     * 
-     * @return string
      */
     public function getAvatarUrlAttribute(): string
     {
         if ($this->avatar) {
-            return asset('storage/' . $this->avatar);
+            return asset('storage/'.$this->avatar);
         }
+
         return asset('images/default-avatar.png');
     }
 
     /**
      * Scope : Profils avec newsletter activée
-     * 
-     * @param \Illuminate\Database\Eloquent\Builder $query
-     * @return \Illuminate\Database\Eloquent\Builder
+     *
+     * @param  Builder  $query
+     * @return Builder
      */
     public function scopeNewsletterSubscribed($query)
     {
@@ -121,10 +125,9 @@ class UserProfile extends Model
 
     /**
      * Scope : Profils par ville
-     * 
-     * @param \Illuminate\Database\Eloquent\Builder $query
-     * @param string $city
-     * @return \Illuminate\Database\Eloquent\Builder
+     *
+     * @param  Builder  $query
+     * @return Builder
      */
     public function scopeByCity($query, string $city)
     {

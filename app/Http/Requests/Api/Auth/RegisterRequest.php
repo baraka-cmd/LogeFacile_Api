@@ -28,9 +28,15 @@ class RegisterRequest extends FormRequest
         return [
             'name' => 'required|string|max:255',
             'email' => 'required|string|email|max:255|unique:users,email',
+            'account_type' => 'required|string|in:tenant,owner',
             'password' => 'required|string|min:8|confirmed',
             'password_confirmation' => 'required|string|min:8',
-            'phone' => 'nullable|string|max:20',
+            'phone' => [
+                'nullable',
+                'string',
+                'max:20',
+                'regex:/^\+?[0-9][0-9\s\-().]{7,19}$/',
+            ],
             'first_name' => 'nullable|string|max:100',
             'last_name' => 'nullable|string|max:100',
         ];
@@ -52,6 +58,8 @@ class RegisterRequest extends FormRequest
             'email.email' => 'L\'adresse email est invalide',
             'email.unique' => 'Cette adresse email est déjà utilisée',
             'email.max' => 'L\'adresse email ne peut pas dépasser 255 caractères',
+            'account_type.required' => 'Le type de compte est obligatoire',
+            'account_type.in' => 'Le type de compte doit être locataire ou propriétaire',
             
             'password.required' => 'Le mot de passe est obligatoire',
             'password.min' => 'Le mot de passe doit contenir au moins 8 caractères',

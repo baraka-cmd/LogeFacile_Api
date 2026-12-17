@@ -26,6 +26,8 @@ class Notification extends Model
         'user_id',
         'title',
         'body',
+        'data',
+        'deduplication_key',
         'image',
         'icon',
         'type',
@@ -39,6 +41,7 @@ class Notification extends Model
         'sent_at',
         'received_at',
         'is_active',
+        'type',
     ];
 
     /**
@@ -52,6 +55,7 @@ class Notification extends Model
         'sent_email' => 'boolean',
         'sent_sms' => 'boolean',
         'is_active' => 'boolean',
+        'data' => 'array',
         'read_at' => 'datetime',
         'sent_at' => 'datetime',
         'received_at' => 'datetime',

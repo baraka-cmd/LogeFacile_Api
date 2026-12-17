@@ -4,6 +4,7 @@ namespace App\Models\Support;
 
 use App\Models\User;
 use App\Models\Order\Order;
+use App\Models\Listing;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -23,6 +24,7 @@ class SupportTicket extends Model
         'ticket_number',
         'user_id',
         'order_id',
+        'annonce_id',
         'subject',
         'description',
         'attachment',
@@ -94,6 +96,11 @@ class SupportTicket extends Model
     public function order(): BelongsTo
     {
         return $this->belongsTo(Order::class);
+    }
+
+    public function listing(): BelongsTo
+    {
+        return $this->belongsTo(Listing::class, 'annonce_id');
     }
 
     /**

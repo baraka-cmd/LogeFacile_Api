@@ -1,0 +1,152 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Listing;
+use App\Models\ListingFavorite;
+use App\Models\Support\Notification;
+use App\Models\User\UserNotificationPreference;
+use Illuminate\Support\Facades\DB;
+
+class NotificationService
+{
+    public function notifyListingPublished(Listing $listing): void
+    {
+        if (
+            ! $listing->owner_id
+            || ! $this->notificationsEnabled($listing->owner_id, 'listing_updates')
+        ) {
+            return;
+        }
+
+        $this->createOnce(
+            $listing->owner_id,
+            'listing_published',
+            'Annonce publiée',
+            'Votre logement a été publié et est visible dans le catalogue.',
+            [
+                'annonce_id' => $listing->id,
+                'listing_id' => $listing->id,
+            ],
+            'listing:'.$listing->id.':published',
+            'listing',
+            (string) $listing->id,
+        );
+    }
+
+    public function notifyAvailabilityChanged(Listing $listing, string $availabilityStatus): void
+    {
+        $tenantIds = ListingFavorite::query()
+            ->where('listing_id', $listing->id)
+            ->pluck('user_id')
+            ->unique();
+
+        if ($availabilityStatus === 'rented') {
+            foreach ($tenantIds as $tenantId) {
+                if (! $this->notificationsEnabled((int) $tenantId, 'favorite_availability')) {
+                    continue;
+                }
+                $this->createOnce(
+                    (int) $tenantId,
+                    'favorite_listing_rented',
+                    'Logement devenu indisponible',
+                    'Un logement enregistré dans vos favoris est maintenant loué.',
+                    ['annonce_id' => $listing->id, 'listing_id' => $listing->id],
+                    'favorite:'.$listing->id.':rented',
+                    'listing',
+                    (string) $listing->id,
+                );
+            }
+
+            return;
+        }
+
+        foreach ($tenantIds as $tenantId) {
+            if (! $this->notificationsEnabled((int) $tenantId, 'favorite_availability')) {
+                continue;
+            }
+            $this->createOnce(
+                (int) $tenantId,
+                'favorite_listing_available',
+                'Logement de nouveau disponible',
+                'Un logement enregistré dans vos favoris est de nouveau disponible.',
+                ['annonce_id' => $listing->id, 'listing_id' => $listing->id],
+                'favorite:'.$listing->id.':available',
+                'listing',
+                (string) $listing->id,
+            );
+        }
+    }
+
+    public function notifyOwnerListingModerated(Listing $listing, string $status): void
+    {
+        $published = $status === 'published';
+        $this->createOnce(
+            $listing->owner_id,
+            $published ? 'listing_restored' : 'listing_hidden',
+            $published ? 'Annonce remise en ligne' : 'Annonce masquée',
+            $published
+                ? 'Votre annonce est de nouveau visible dans le catalogue.'
+                : 'Votre annonce a été masquée après modération.',
+            ['annonce_id' => $listing->id, 'listing_id' => $listing->id],
+            'listing:'.$listing->id.':moderation:'.$status,
+            'listing',
+            (string) $listing->id,
+        );
+    }
+
+    private function createOnce(
+        int $userId,
+        string $type,
+        string $title,
+        string $body,
+        array $data,
+        string $deduplicationKey,
+        string $targetType,
+        string $targetId,
+    ): Notification {
+        return DB::transaction(function () use (
+            $userId,
+            $type,
+            $title,
+            $body,
+            $data,
+            $deduplicationKey,
+            $targetType,
+            $targetId,
+        ) {
+            $existing = Notification::query()
+                ->where('user_id', $userId)
+                ->where('deduplication_key', $deduplicationKey)
+                ->first();
+
+            if ($existing) {
+                return $existing;
+            }
+
+            return Notification::create([
+                'user_id' => $userId,
+                'title' => $title,
+                'body' => $body,
+                'data' => $data,
+                'deduplication_key' => $deduplicationKey,
+                'type' => $type,
+                'target_type' => $targetType,
+                'target_id' => $targetId,
+                'is_read' => false,
+                'is_active' => true,
+                'received_at' => now(),
+            ]);
+        });
+    }
+
+    private function notificationsEnabled(int $userId, string $eventKey): bool
+    {
+        $enabled = UserNotificationPreference::query()
+            ->where('user_id', $userId)
+            ->where('event_key', $eventKey)
+            ->value('in_app_enabled');
+
+        return $enabled === null || (bool) $enabled;
+    }
+}

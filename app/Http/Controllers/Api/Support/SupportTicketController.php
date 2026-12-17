@@ -9,9 +9,30 @@ use App\Models\Support\SupportTicket;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class SupportTicketController extends Controller
 {
+    public function attachment(Request $request, int $id): BinaryFileResponse|JsonResponse
+    {
+        $ticket = SupportTicket::forUser($request->user()->id)->findOrFail($id);
+
+        if (!$ticket->attachment || !Storage::disk('local')->exists($ticket->attachment)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Pièce jointe introuvable.',
+            ], Response::HTTP_NOT_FOUND);
+        }
+
+        return response()->file(
+            Storage::disk('local')->path($ticket->attachment),
+            ['X-Content-Type-Options' => 'nosniff'],
+        );
+    }
     /**
      * Afficher les tickets de l'utilisateur connecté.
      *
@@ -21,7 +42,7 @@ class SupportTicketController extends Controller
     public function index(Request $request): JsonResponse
     {
         try {
-            $query = SupportTicket::with(['messages', 'order'])
+            $query = SupportTicket::with(['messages', 'listing.image'])
                 ->forUser(Auth::id())
                 ->latest();
 
@@ -50,11 +71,11 @@ class SupportTicketController extends Controller
             ], 200);
 
         } catch (\Exception $e) {
+            Log::error('SupportTicketController::index', ['error' => $e]);
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de la récupération des tickets',
-                'error' => $e->getMessage(),
-            ], 500);
+            ], Response::HTTP_INTERNAL_SERVER_ERROR);
         }
     }
 
@@ -67,19 +88,30 @@ class SupportTicketController extends Controller
     public function store(StoreTicketRequest $request): JsonResponse
     {
         try {
+            $attachmentPath = null;
+            if ($request->hasFile('attachment')) {
+                $attachment = $request->file('attachment');
+                $attachmentPath = $attachment->storeAs(
+                    'support/tickets',
+                    Str::uuid().'.'.$attachment->extension(),
+                    'local',
+                );
+            }
+
             $ticket = SupportTicket::create([
                 'ticket_number' => SupportTicket::generateTicketNumber(),
                 'user_id' => Auth::id(),
-                'order_id' => $request->order_id,
+                'annonce_id' => $request->annonce_id,
                 'subject' => $request->subject,
                 'description' => $request->description,
+                'attachment' => $attachmentPath,
                 'category' => $request->category,
                 'status' => 'open',
-                'priority' => $request->priority ?? 'medium',
+                'priority' => $request->category === 'fraud_suspicion' ? 'urgent' : ($request->priority ?? 'medium'),
             ]);
 
             // Charger les relations disponibles
-            $ticket->load(['messages', 'order']);
+            $ticket->load(['messages', 'listing.image']);
 
             return response()->json([
                 'success' => true,
@@ -88,11 +120,14 @@ class SupportTicketController extends Controller
             ], 201);
 
         } catch (\Exception $e) {
+            Log::error('SupportTicketController::store', ['error' => $e]);
+            if (isset($attachmentPath) && $attachmentPath) {
+                Storage::disk('local')->delete($attachmentPath);
+            }
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de la création du ticket',
-                'error' => $e->getMessage(),
-            ], 500);
+            ], Response::HTTP_INTERNAL_SERVER_ERROR);
         }
     }
 
@@ -125,10 +160,10 @@ class SupportTicketController extends Controller
             ], 200);
 
         } catch (\Exception $e) {
+            Log::error('SupportTicketController::show', ['error' => $e]);
             return response()->json([
                 'success' => false,
                 'message' => 'Ticket introuvable',
-                'error' => $e->getMessage(),
             ], 404);
         }
     }
@@ -161,10 +196,10 @@ class SupportTicketController extends Controller
             ], 200);
 
         } catch (\Exception $e) {
+            Log::error('SupportTicketController::close', ['error' => $e]);
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de la fermeture du ticket',
-                'error' => $e->getMessage(),
             ], 500);
         }
     }
