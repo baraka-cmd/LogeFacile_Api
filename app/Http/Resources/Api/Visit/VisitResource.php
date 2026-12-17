@@ -1,10 +1,10 @@
 <?php
 
-namespace App\\Http\\Resources\\Api\\Visit;
+namespace App\Http\Resources\Api\Visit;
 
-use Illuminate\\Http\\Request;
-use Illuminate\\Http\\Resources\\Json\\JsonResource;
-use Illuminate\\Support\\Facades\\Gate;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Support\Facades\Gate;
 
 class VisitResource extends JsonResource
 {
