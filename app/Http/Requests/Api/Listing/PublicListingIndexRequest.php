@@ -31,6 +31,15 @@ class PublicListingIndexRequest extends FormRequest
                 $this->merge([$canonical => $this->input($legacy)]);
             }
         }
+
+        // Les anciens clients ne transmettaient pas la devise : préserver leur
+        // comportement historique en interprétant leurs plafonds comme USD.
+        if (
+            ! $this->exists('currency')
+            && ($this->filled('loyer_min') || $this->filled('loyer_max'))
+        ) {
+            $this->merge(['currency' => 'USD']);
+        }
     }
 
     public function withValidator($validator): void
@@ -63,7 +72,7 @@ class PublicListingIndexRequest extends FormRequest
             'commune' => ['sometimes', 'nullable', 'string', 'max:120'],
             'loyer_min' => ['sometimes', 'nullable', 'numeric', 'gt:0'],
             'loyer_max' => ['sometimes', 'nullable', 'numeric', 'gt:0'],
-            'currency' => ['required_with:loyer_min,loyer_max', 'string', Rule::in(['USD', 'CDF'])],
+            'currency' => ['sometimes', 'required', 'string', Rule::in(['USD', 'CDF'])],
             'chambres' => ['sometimes', 'nullable', 'integer', 'min:1'],
             'property_type' => [
                 'sometimes',
