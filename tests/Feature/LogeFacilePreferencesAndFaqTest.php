@@ -4,14 +4,19 @@ namespace Tests\Feature;
 
 use App\Models\Listing;
 use App\Models\ListingFavorite;
+use App\Models\Legal\LegalDocument;
 use App\Models\Support\Faq;
 use App\Models\Support\FaqCategory;
+use App\Models\Support\SupportTicket;
+use App\Models\Support\TicketMessage;
 use App\Models\User;
 use App\Models\User\Role;
 use App\Models\User\UserNotificationPreference;
 use App\Services\NotificationService;
 use Database\Seeders\FaqCategoriesSeeder;
 use Database\Seeders\FaqsSeeder;
+use Database\Seeders\LegalDocumentsSeeder;
+use Database\Seeders\SettingsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -22,7 +27,7 @@ class LogeFacilePreferencesAndFaqTest extends TestCase
 
     public function test_preferences_are_scoped_to_the_authenticated_account(): void
     {
-        $user = User::factory()->create(['is_active' => true]);
+        $user = $this->createUserWithRole('tenant');
         $otherUser = User::factory()->create(['is_active' => true]);
         Sanctum::actingAs($user);
 
@@ -194,15 +199,125 @@ class LogeFacilePreferencesAndFaqTest extends TestCase
             'audience' => 'all',
         ]);
         $this->assertSame(
-            10,
+            15,
             Faq::query()->where('is_active', true)->count(),
         );
 
         (new FaqsSeeder)->run();
         $this->assertSame(
-            10,
+            15,
             Faq::query()->where('is_active', true)->count(),
         );
+    }
+
+
+    public function test_notification_preferences_are_limited_to_the_authenticated_role(): void
+    {
+        $tenant = $this->createUserWithRole('tenant');
+        Sanctum::actingAs($tenant);
+
+        $this->getJson('/api/v1/me/preferences')
+            ->assertOk()
+            ->assertJsonPath('data.notifications.favorite_availability', true)
+            ->assertJsonPath('data.notifications.visit_updates', true)
+            ->assertJsonMissingPath('data.notifications.listing_updates')
+            ->assertJsonMissingPath('data.notifications.visit_requests');
+
+        $this->putJson('/api/v1/me/preferences', [
+            'notifications' => ['listing_updates' => false],
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors('notifications');
+
+        $owner = $this->createUserWithRole('owner');
+        Sanctum::actingAs($owner);
+
+        $this->getJson('/api/v1/me/preferences')
+            ->assertOk()
+            ->assertJsonPath('data.notifications.listing_updates', true)
+            ->assertJsonPath('data.notifications.visit_requests', true)
+            ->assertJsonPath('data.notifications.visit_updates', true)
+            ->assertJsonMissingPath('data.notifications.favorite_availability');
+
+        $this->putJson('/api/v1/me/preferences', [
+            'notifications' => ['favorite_availability' => false],
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors('notifications');
+    }
+
+    public function test_public_about_exposes_only_published_application_information(): void
+    {
+        (new SettingsSeeder())->run();
+
+        $this->getJson('/api/v1/app/about')
+            ->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.name', 'LogeFacile')
+            ->assertJsonPath('data.description', 'Plateforme de mise en relation immobilière entre propriétaires et locataires')
+            ->assertJsonMissingPath('data.default_currency')
+            ->assertJsonMissingPath('data.cash_on_delivery');
+    }
+
+    public function test_legal_documents_seeder_replaces_legacy_commerce_content(): void
+    {
+        (new LegalDocumentsSeeder())->run();
+
+        $terms = LegalDocument::query()
+            ->where('slug', 'conditions-utilisation')
+            ->firstOrFail();
+        $this->assertSame('2.0.0', $terms->version);
+        $this->assertStringContainsString('visite', mb_strtolower($terms->content));
+        $this->assertStringNotContainsString('ShopPro', $terms->content);
+        $this->assertStringNotContainsString('livraison', mb_strtolower($terms->content));
+
+        $this->assertDatabaseHas('legal_documents', [
+            'slug' => 'politique-remboursement',
+            'is_active' => false,
+        ]);
+    }
+
+
+    public function test_support_ticket_list_is_private_and_returns_only_a_message_preview(): void
+    {
+        $user = User::factory()->create(['is_active' => true]);
+        $otherUser = User::factory()->create(['is_active' => true]);
+
+        $ticket = SupportTicket::create([
+            'user_id' => $user->id,
+            'subject' => 'Problème de visite',
+            'description' => 'Je souhaite obtenir de l’aide concernant une visite.',
+            'category' => 'visit_problem',
+            'status' => 'open',
+            'priority' => 'medium',
+        ]);
+        TicketMessage::create([
+            'ticket_id' => $ticket->id,
+            'user_id' => $otherUser->id,
+            'message' => 'Réponse confidentielle de support',
+            'sender_type' => 'admin',
+            'is_read' => false,
+        ]);
+
+        SupportTicket::create([
+            'user_id' => $otherUser->id,
+            'subject' => 'Autre demande',
+            'description' => 'Cette demande appartient à un autre compte.',
+            'category' => 'other',
+            'status' => 'open',
+            'priority' => 'medium',
+        ]);
+
+        Sanctum::actingAs($user);
+        $this->getJson('/api/v1/support/tickets')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $ticket->id)
+            ->assertJsonPath('data.0.last_message.message', 'Réponse confidentielle de support')
+            ->assertJsonPath('data.0.unread_messages_count', 1)
+            ->assertJsonMissingPath('data.0.messages');
+
+        $this->getJson('/api/v1/support/tickets?per_page=500')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('per_page');
     }
 
     private function createFaq(
