@@ -3,7 +3,6 @@
 namespace App\Http\Resources\Api\Owner;
 
 use App\Http\Resources\Api\Listing\ListingResource;
-use App\Http\Resources\Api\Visit\VisitResource;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
@@ -37,16 +36,16 @@ class OwnerDashboardResource extends JsonResource
             'dernieres_annonces' => ListingResource::collection(
                 $this->resource['recent_listings'],
             )->resolve($request),
-            'demandes_en_attente' => OwnerDashboardVisitResource::collection(
+            'demandes_en_attente' => OwnerDashboardOwnerDashboardVisitResource::collection(
                 $this->resource['pending_visits'],
             )->resolve($request),
-            'visites_aujourdhui' => VisitResource::collection(
+            'visites_aujourdhui' => OwnerDashboardVisitResource::collection(
                 $this->resource['today_visits'],
             )->resolve($request),
-            'visites_recentes' => VisitResource::collection(
+            'visites_recentes' => OwnerDashboardVisitResource::collection(
                 $this->resource['recent_visits'],
             )->resolve($request),
-            'prochaines_visites' => VisitResource::collection(
+            'prochaines_visites' => OwnerDashboardVisitResource::collection(
                 $this->resource['upcoming_visits'],
             )->resolve($request),
             'avis_recents' => $this->resource['recent_reviews']->map(fn ($review) => [
