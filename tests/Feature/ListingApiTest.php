@@ -499,7 +499,7 @@ class ListingApiTest extends TestCase
 
         Sanctum::actingAs($this->ownerA);
 
-        $this->getJson('/api/v1/owner/listings?filter=available&search=Himbi&sort=rent_desc')
+        $this->getJson('/api/v1/owner/listings?filter=available&search=Himbi&sort=rent_desc&currency=USD')
             ->assertOk()
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.id', $available->id);
