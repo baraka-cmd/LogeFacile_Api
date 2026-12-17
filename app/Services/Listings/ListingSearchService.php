@@ -21,12 +21,17 @@ class ListingSearchService
                 $pattern = '%' . $term . '%';
                 $builder->where('title', 'like', $pattern)
                     ->orWhere('neighborhood', 'like', $pattern)
-                    ->orWhere('property_type', 'like', $pattern);
+                    ->orWhere('property_type', 'like', $pattern)
+                    ->orWhere('description', 'like', $pattern);
             });
         }
 
         if (! empty($filters['quartier'])) {
             $query->where('neighborhood', 'like', '%' . trim($filters['quartier']) . '%');
+        }
+
+        if (! empty($filters['currency'])) {
+            $query->where('currency', $filters['currency']);
         }
 
         if (isset($filters['loyer_min'])) {
