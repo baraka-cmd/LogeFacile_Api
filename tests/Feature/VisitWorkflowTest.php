@@ -294,14 +294,15 @@ class VisitWorkflowTest extends TestCase
 
     public function test_tenant_cannot_create_duplicate_active_requests_for_the_same_listing(): void
     {
-        $this->requestVisit(now()->addDays(2));
+        $requestedFor = now()->addDays(2);
+        $this->requestVisit($requestedFor);
 
         Sanctum::actingAs($this->tenant);
         $this->postJson('/api/v1/me/visits', [
             'listing_id' => $this->listing->id,
-            'requested_for' => now()->addDays(3)->toISOString(),
-        ])->assertUnprocessable()
-            ->assertJsonValidationErrors('listing_id');
+            'requested_for' => $requestedFor->toISOString(),
+        ))->assertUnprocessable()
+            ->assertJsonValidationErrors('requested_for');
 
         $this->assertDatabaseCount('visits', 1);
     }
