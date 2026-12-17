@@ -20,7 +20,9 @@ class PublicListingIndexRequest extends FormRequest
             'search' => 'q',
             'neighborhood' => 'quartier',
             'rent_min' => 'loyer_min',
+            'monthly_rent_min' => 'loyer_min',
             'rent_max' => 'loyer_max',
+            'monthly_rent_max' => 'loyer_max',
             'bedrooms' => 'chambres',
             'type' => 'property_type',
         ];
