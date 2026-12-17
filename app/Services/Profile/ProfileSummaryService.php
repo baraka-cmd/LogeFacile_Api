@@ -4,7 +4,6 @@ namespace App\Services\Profile;
 
 use App\Models\ListingReview;
 use App\Models\User;
-use Illuminate\Support\Arr;
 
 class ProfileSummaryService
 {
