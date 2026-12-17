@@ -57,7 +57,7 @@ class OwnerDashboardResource extends JsonResource
                 'title' => $review->title,
                 'content' => $review->content,
                 'created_at' => $review->created_at?->toIso8601String(),
-                'tenant_name' => $review->tenant?->name,
+                'tenant_name' => $review->tenant?->profile?->full_name ?: $review->tenant?->name,
             ])->values()->all(),
             'alerts' => $this->resource['alerts'],
             'onboarding' => $this->resource['onboarding'],
