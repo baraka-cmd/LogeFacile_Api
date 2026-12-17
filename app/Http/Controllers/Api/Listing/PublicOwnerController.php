@@ -61,7 +61,7 @@ class PublicOwnerController extends Controller
 
     public function show(Request $request, int $owner): JsonResponse
     {
-        $owner = $this->publicOwnersQuery()->findOrFail($owner);
+        $owner = $this->publicOwnersQuery(requireVisibleListing: false)->findOrFail($owner);
         $filters = $request->validate([
             'page' => ['sometimes', 'integer', 'min:1'],
             'per_page' => ['sometimes', 'integer', 'min:1', 'max:50'],
@@ -97,18 +97,23 @@ class PublicOwnerController extends Controller
         ]);
     }
 
-    private function publicOwnersQuery(): Builder
+    private function publicOwnersQuery(bool $requireVisibleListing = true): Builder
     {
-        return User::query()
+        $query = User::query()
             ->where('is_active', true)
             ->where(fn (Builder $query) => $query
                 ->where('account_status', 'active')
                 ->orWhereNull('account_status'))
             ->whereHas('roles', fn (Builder $roles) => $roles
                 ->where('roles.name', 'owner')
-                ->where('roles.is_active', true))
-            ->whereHas('listings', fn (Builder $listings) => $listings
-                ->visibleInCatalog())
+                ->where('roles.is_active', true));
+
+        if ($requireVisibleListing) {
+            $query->whereHas('listings', fn (Builder $listings) => $listings
+                ->visibleInCatalog());
+        }
+
+        return $query
             ->with('profile')
             ->withCount(['listings as listings_count' => fn (Builder $listings) => $listings
                 ->visibleInCatalog()]);
