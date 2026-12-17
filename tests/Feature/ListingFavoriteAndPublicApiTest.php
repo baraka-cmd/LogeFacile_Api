@@ -79,8 +79,7 @@ class ListingFavoriteAndPublicApiTest extends TestCase
             ->assertOk()
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.title', 'Appartement publié')
-            ->assertJsonPath('data.0.proprietaire.nom', 'Jean Kambale')
-            ->assertJsonPath('data.0.proprietaire.telephone', '+243810000000')
+            ->assertJsonMissingPath('data.0.proprietaire')
             ->assertJsonMissingPath('data.0.owner_id')
             ->assertJsonPath('pagination.current_page', 1)
             ->assertJsonPath('pagination.has_more', false);
