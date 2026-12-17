@@ -419,48 +419,45 @@ class ListingApiTest extends TestCase
             ->assertJsonValidationErrors(['photo']);
     }
 
-    public function test_owner_can_upload_reorder_and_delete_multiple_listing_photos(): void
+    public function test_owner_can_manage_one_primary_listing_photo(): void
     {
         Sanctum::actingAs($this->ownerA);
         $listing = Listing::create([
             'owner_id' => $this->ownerA->id,
-            'title' => 'Maison avec plusieurs photos',
+            'title' => 'Maison avec photo principale',
             'neighborhood' => 'Himbi',
             'monthly_rent' => 150,
             'currency' => 'USD',
             'bedrooms' => 3,
-            'description' => 'Maison avec plusieurs photos de ses pièces.',
+            'description' => 'Maison avec une photo principale.',
             'status' => 'draft',
         ]);
 
         $firstPhoto = $this->post('/api/v1/owner/listings/' . $listing->id . '/photos', [
             'photo' => UploadedFile::fake()->image('cover.jpg', 800, 600),
         ])->assertCreated()->json('data.photos.0.id');
-        $secondPhoto = $this->post('/api/v1/owner/listings/' . $listing->id . '/photos', [
+
+        $this->post('/api/v1/owner/listings/' . $listing->id . '/photos', [
             'photo' => UploadedFile::fake()->image('living-room.jpg', 800, 600),
-        ])->assertCreated()->json('data.photos.1.id');
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors(['photo']);
 
         $this->getJson('/api/v1/owner/listings/' . $listing->id)
             ->assertOk()
-            ->assertJsonCount(2, 'data.photos')
+            ->assertJsonCount(1, 'data.photos')
             ->assertJsonPath('data.photos.0.id', $firstPhoto);
 
         $this->putJson('/api/v1/owner/listings/' . $listing->id . '/photos/order', [
-            'photo_ids' => [$secondPhoto, $firstPhoto],
+            'photo_ids' => [$firstPhoto],
         ])
             ->assertOk()
-            ->assertJsonPath('data.photos.0.id', $secondPhoto);
+            ->assertJsonPath('data.photos.0.id', $firstPhoto);
 
         $this->deleteJson(
-            '/api/v1/owner/listings/' . $listing->id . '/photos/' . $secondPhoto,
+            '/api/v1/owner/listings/' . $listing->id . '/photos/' . $firstPhoto,
         )->assertOk();
 
-        $this->assertDatabaseCount('annonce_images', 1);
-        $this->assertDatabaseHas('annonce_images', [
-            'id' => $firstPhoto,
-            'annonce_id' => $listing->id,
-            'position' => 0,
-        ]);
+        $this->assertDatabaseCount('annonce_images', 0);
     }
 
     public function test_owner_listing_filters_and_archived_restore_are_scoped(): void
