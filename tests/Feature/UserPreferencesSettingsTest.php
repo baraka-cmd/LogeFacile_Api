@@ -25,7 +25,8 @@ class UserPreferencesSettingsTest extends TestCase
             ->assertJsonPath('data.theme_mode', 'system')
             ->assertJsonPath('data.locale', 'fr')
             ->assertJsonPath('data.notifications.visit_requests', true)
-            ->assertJsonPath('data.notifications.listing_updates', true);
+            ->assertJsonPath('data.notifications.listing_updates', true)
+            ->assertJsonPath('data.notifications.platform_announcements', true);
 
         $this->assertDatabaseMissing('user_preferences', ['user_id' => $owner->id]);
         $this->assertDatabaseMissing('user_notification_preferences', ['user_id' => $owner->id]);
@@ -40,6 +41,7 @@ class UserPreferencesSettingsTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.notifications.favorite_availability', true)
             ->assertJsonPath('data.notifications.visit_updates', true)
+            ->assertJsonPath('data.notifications.platform_announcements', true)
             ->assertJsonMissingPath('data.notifications.visit_requests')
             ->assertJsonMissingPath('data.notifications.listing_updates');
 
