@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\Visit;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Visit\CancelVisitRequest;
+use App\Http\Requests\Api\Visit\DeclineVisitProposalRequest;
 use App\Http\Requests\Api\Visit\ProposeVisitTimeRequest;
 use App\Http\Requests\Api\Visit\RejectVisitRequest;
 use App\Http\Requests\Api\Visit\StoreVisitRequest;
@@ -88,6 +89,16 @@ class VisitController extends Controller
                 $data['reason'] ?? null,
             ),
             'Votre proposition a été envoyée à l’autre participant.',
+        );
+    }
+
+    public function declineProposal(DeclineVisitProposalRequest $request, Visit $visit): JsonResponse
+    {
+        Gate::authorize('declineProposal', $visit);
+
+        return $this->success(
+            $this->visits->declineProposal($visit, $request->user(), $request->validated('reason')),
+            'La proposition de créneau a été refusée.',
         );
     }
 
