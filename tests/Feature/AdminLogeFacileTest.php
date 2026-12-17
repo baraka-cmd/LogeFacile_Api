@@ -55,6 +55,14 @@ class AdminLogeFacileTest extends TestCase
             ->assertJsonPath('data.statistics.logements_loues', 1)
             ->assertJsonPath('data.statistics.annonces_retirees', 1);
 
+        $this->getJson('/api/v1/admin/annonces?search=jardin')
+            ->assertOk()
+            ->assertJsonCount(3, 'data');
+
+        $this->getJson('/api/v1/admin/annonces?search=Villa')
+            ->assertOk()
+            ->assertJsonCount(3, 'data');
+
         $this->patchJson("/api/v1/admin/annonces/{$visible->id}/moderation", [
             'moderation_status' => 'removed',
             'reason' => 'Annonce non conforme aux règles de publication.',
@@ -86,11 +94,12 @@ class AdminLogeFacileTest extends TestCase
         return Listing::create([
             'owner_id' => $owner->id,
             'title' => 'Annonce de test',
+            'property_type' => 'villa',
             'neighborhood' => 'Himbi',
             'monthly_rent' => 150,
             'currency' => 'USD',
             'bedrooms' => 2,
-            'description' => 'Annonce immobilière de test.',
+            'description' => 'Annonce immobilière de test avec jardin.',
             'status' => $status,
             'availability_status' => $availability,
             'moderation_status' => $moderation,
