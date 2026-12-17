@@ -28,6 +28,10 @@ class ProfileSummaryService
                         ->whereHas('listing', fn ($query) => $query->where('owner_id', $user->id))
                         ->where('status', 'published')
                         ->count(),
+                    'notifications_unread' => $user->notifications()
+                        ->where('is_read', false)
+                        ->where('is_active', true)
+                        ->count(),
                 ],
             ];
         }
@@ -48,6 +52,10 @@ class ProfileSummaryService
                         ->whereHas('listing', fn ($query) => $query
                             ->where('status', 'published')
                             ->where('moderation_status', '!=', 'removed'))
+                        ->count(),
+                    'notifications_unread' => $user->notifications()
+                        ->where('is_read', false)
+                        ->where('is_active', true)
                         ->count(),
                 ],
             ];
