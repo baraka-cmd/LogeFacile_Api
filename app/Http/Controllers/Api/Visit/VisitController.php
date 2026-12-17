@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\Visit;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Visit\CancelVisitRequest;
+use App\Http\Requests\Api\Visit\MarkVisitNoShowRequest;
 use App\Http\Requests\Api\Visit\ProposeVisitTimeRequest;
 use App\Http\Requests\Api\Visit\RejectVisitRequest;
 use App\Http\Requests\Api\Visit\StoreVisitRequest;
