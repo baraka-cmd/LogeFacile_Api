@@ -17,13 +17,13 @@ class StoreListingRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'title' => ['required', 'string', 'min:5', 'max:255'],
-            'property_type' => ['sometimes', 'required', Rule::in(Listing::PROPERTY_TYPES)],
-            'neighborhood' => ['required', 'string', 'min:2', 'max:150'],
-            'monthly_rent' => ['required', 'numeric', 'gt:0', 'max:9999999999'],
+            'title' => ['nullable', 'string', 'min:5', 'max:255'],
+            'property_type' => ['nullable', Rule::in(Listing::PROPERTY_TYPES)],
+            'neighborhood' => ['nullable', 'string', 'min:2', 'max:150'],
+            'monthly_rent' => ['nullable', 'numeric', 'gt:0', 'max:9999999999'],
             'currency' => ['sometimes', 'required', 'string', Rule::in(['USD', 'CDF'])],
-            'bedrooms' => ['required', 'integer', 'min:0', 'max:100'],
-            'description' => ['required', 'string', 'min:10', 'max:10000'],
+            'bedrooms' => ['nullable', 'integer', 'min:0', 'max:100'],
+            'description' => ['nullable', 'string', 'min:10', 'max:10000'],
         ];
     }
 }

@@ -61,7 +61,7 @@ class PublicOwnerController extends Controller
 
     public function show(Request $request, int $owner): JsonResponse
     {
-        $owner = $this->publicOwnersQuery()->findOrFail($owner);
+        $owner = $this->publicOwnersQuery(requireVisibleListing: false)->findOrFail($owner);
         $filters = $request->validate([
             'page' => ['sometimes', 'integer', 'min:1'],
             'per_page' => ['sometimes', 'integer', 'min:1', 'max:50'],
@@ -97,18 +97,23 @@ class PublicOwnerController extends Controller
         ]);
     }
 
-    private function publicOwnersQuery(): Builder
+    private function publicOwnersQuery(bool $requireVisibleListing = true): Builder
     {
-        return User::query()
+        $query = User::query()
             ->where('is_active', true)
             ->where(fn (Builder $query) => $query
                 ->where('account_status', 'active')
                 ->orWhereNull('account_status'))
             ->whereHas('roles', fn (Builder $roles) => $roles
                 ->where('roles.name', 'owner')
-                ->where('roles.is_active', true))
-            ->whereHas('listings', fn (Builder $listings) => $listings
-                ->visibleInCatalog())
+                ->where('roles.is_active', true));
+
+        if ($requireVisibleListing) {
+            $query->whereHas('listings', fn (Builder $listings) => $listings
+                ->visibleInCatalog());
+        }
+
+        return $query
             ->with('profile')
             ->withCount(['listings as listings_count' => fn (Builder $listings) => $listings
                 ->visibleInCatalog()]);
@@ -125,6 +130,11 @@ class PublicOwnerController extends Controller
             'country' => $owner->profile?->country,
             'avatar_url' => $owner->profile?->avatar
                 ? Storage::disk('public')->url($owner->profile->avatar)
+                : null,
+            // Never expose a private contact number. Public visibility is
+            // evaluated server-side for every public owner response.
+            'public_phone' => $owner->profile?->contact_phone_visible === true
+                ? $owner->profile?->public_phone
                 : null,
             'listings_count' => (int) $owner->listings_count,
         ];

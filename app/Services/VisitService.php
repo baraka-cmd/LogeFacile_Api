@@ -4,7 +4,6 @@ namespace App\Services;
 
 use App\Models\Listing;
 use App\Models\Support\Notification;
-use App\Models\User\UserNotificationPreference;
 use App\Models\User;
 use App\Models\Visit;
 use App\Models\VisitStatusHistory;
@@ -32,6 +31,24 @@ class VisitService
             }
 
             $requestedFor = Carbon::parse($data['requested_for']);
+            $hasActiveRequest = Visit::query()
+                ->where('listing_id', $listing->id)
+                ->where('tenant_id', $tenant->id)
+                ->where('requested_for', $requestedFor)
+                ->whereIn('status', [
+                    'pending',
+                    'awaiting_tenant_confirmation',
+                    'reschedule_pending',
+                    'confirmed',
+                ])
+                ->exists();
+
+            if ($hasActiveRequest) {
+                throw ValidationException::withMessages([
+                    'requested_for' => 'Cette même demande de visite a déjà été envoyée.',
+                ]);
+            }
+
             $visit = Visit::create([
                 'reference' => 'VST-'.now()->format('Ymd').'-'.Str::upper(Str::random(6)),
                 'listing_id' => $listing->id,
@@ -173,14 +190,13 @@ class VisitService
     ): Visit {
         return DB::transaction(function () use ($visit, $actor, $proposedFor, $reason) {
             $visit = $this->lockVisit($visit, $actor);
-            $this->ensure(
-                in_array($actor->id, [$visit->tenant_id, $visit->owner_id], true)
-                && in_array($visit->status, [
-                    'pending',
-                    'awaiting_tenant_confirmation',
-                    'confirmed',
-                ], true),
-            );
+            $canPropose = match ($visit->status) {
+                'pending' => $actor->id === $visit->owner_id,
+                'awaiting_tenant_confirmation' => $actor->id === $visit->tenant_id,
+                'confirmed' => in_array($actor->id, [$visit->tenant_id, $visit->owner_id], true),
+                default => false,
+            };
+            $this->ensure($canPropose);
 
             $oldStatus = $visit->status;
             $visit->forceFill([
@@ -195,7 +211,11 @@ class VisitService
                 $visit->status,
                 $actor,
                 $reason,
-                ['proposed_for' => $proposedFor->toISOString()],
+                [
+                    'previous_scheduled_at' => $visit->getOriginal('scheduled_at'),
+                    'previous_proposed_for' => $visit->getOriginal('proposed_for'),
+                    'proposed_for' => $proposedFor->toISOString(),
+                ],
             );
 
             $recipient = $actor->id === $visit->tenant_id
@@ -210,6 +230,129 @@ class VisitService
             );
 
             return $this->loadDetails($visit);
+        });
+    }
+
+    public function declineProposal(Visit $visit, User $actor, ?string $reason): Visit
+    {
+        return DB::transaction(function () use ($visit, $actor, $reason) {
+            $visit = $this->lockVisit($visit, $actor);
+            $this->ensure(
+                in_array($visit->status, ['awaiting_tenant_confirmation', 'reschedule_pending'], true)
+                && $visit->proposed_by !== $actor->id
+                && in_array($actor->id, [$visit->tenant_id, $visit->owner_id], true),
+            );
+
+            $oldStatus = $visit->status;
+            $declinedFor = $visit->proposed_for;
+            $restoredStatus = $visit->scheduled_at ? 'confirmed' : 'pending';
+            $proposerId = $visit->proposed_by;
+
+            $visit->forceFill([
+                'status' => $restoredStatus,
+                'proposed_for' => null,
+                'proposed_by' => null,
+            ])->save();
+
+            $this->record(
+                $visit,
+                'proposal_declined',
+                $oldStatus,
+                $restoredStatus,
+                $actor,
+                $reason,
+                [
+                    'declined_proposed_for' => $declinedFor?->toISOString(),
+                    'restored_scheduled_at' => $visit->scheduled_at?->toISOString(),
+                ],
+            );
+            $this->notify(
+                $visit,
+                [$proposerId],
+                'Proposition de visite refusée',
+                $reason ?: 'L’autre participant ne peut pas accepter ce créneau.',
+                'proposal_declined',
+            );
+
+            return $this->loadDetails($visit);
+        });
+    }
+
+    public function expireIfStale(Visit $visit): bool
+    {
+        return DB::transaction(function () use ($visit) {
+            $locked = Visit::query()
+                ->whereKey($visit->id)
+                ->lockForUpdate()
+                ->first();
+
+            if (! $locked) {
+                return false;
+            }
+
+            $timeoutHours = match ($locked->status) {
+                'pending' => (int) config('visits.expiration.owner_response_hours', 48),
+                'awaiting_tenant_confirmation', 'reschedule_pending' =>
+                    (int) config('visits.expiration.proposal_response_hours', 24),
+                default => null,
+            };
+
+            if ($timeoutHours === null) {
+                return false;
+            }
+
+            $referenceTime = $locked->status === 'pending'
+                ? $locked->created_at
+                : $locked->updated_at;
+
+            if (! $referenceTime || $referenceTime->gt(now()->subHours($timeoutHours))) {
+                return false;
+            }
+
+            $oldStatus = $locked->status;
+            $expiredProposal = $locked->proposed_for;
+            $proposerId = $locked->proposed_by;
+            $restoreConfirmedAppointment = $oldStatus === 'reschedule_pending'
+                && $locked->scheduled_at !== null;
+            $newStatus = $restoreConfirmedAppointment ? 'confirmed' : 'expired';
+
+            $locked->forceFill([
+                'status' => $newStatus,
+                'proposed_for' => $restoreConfirmedAppointment ? null : $locked->proposed_for,
+                'proposed_by' => $restoreConfirmedAppointment ? null : $locked->proposed_by,
+            ])->save();
+
+            $action = $restoreConfirmedAppointment ? 'proposal_expired' : 'expired';
+            $reason = $restoreConfirmedAppointment
+                ? 'La proposition de report a expiré. Le rendez-vous précédent est conservé.'
+                : 'Le délai de réponse à cette demande ou proposition est dépassé.';
+
+            $this->record(
+                $locked,
+                $action,
+                $oldStatus,
+                $newStatus,
+                null,
+                $reason,
+                [
+                    'expired_proposed_for' => $expiredProposal?->toISOString(),
+                    'proposal_author_id' => $proposerId,
+                    'timeout_hours' => $timeoutHours,
+                    'restored_scheduled_at' => $restoreConfirmedAppointment
+                        ? $locked->scheduled_at?->toISOString()
+                        : null,
+                ],
+            );
+
+            $this->notify(
+                $locked,
+                [$locked->tenant_id, $locked->owner_id],
+                $restoreConfirmedAppointment ? 'Proposition de report expirée' : 'Demande de visite expirée',
+                $reason,
+                $action,
+            );
+
+            return true;
         });
     }
 
@@ -289,6 +432,7 @@ class VisitService
             'tenant.profile',
             'owner.profile',
             'histories.actor.profile',
+            'proposer.profile',
         ]);
     }
 
@@ -308,19 +452,16 @@ class VisitService
     private function hasScheduleConflict(Visit $visit, Carbon $start): bool
     {
         $end = $start->copy()->addMinutes(self::SLOT_MINUTES);
+        $earliestStart = $start->copy()->subMinutes(self::SLOT_MINUTES);
 
         return Visit::query()
             ->where('owner_id', $visit->owner_id)
             ->where('status', 'confirmed')
             ->whereNotNull('scheduled_at')
             ->where('id', '!=', $visit->id)
-            ->get(['scheduled_at'])
-            ->contains(function (Visit $scheduledVisit) use ($start, $end) {
-                $existingStart = $scheduledVisit->scheduled_at;
-                $existingEnd = $existingStart->copy()->addMinutes(self::SLOT_MINUTES);
-
-                return $existingStart->lt($end) && $existingEnd->gt($start);
-            });
+            ->where('scheduled_at', '<', $end)
+            ->where('scheduled_at', '>', $earliestStart)
+            ->exists();
     }
 
     private function record(
@@ -328,7 +469,7 @@ class VisitService
         string $action,
         ?string $oldStatus,
         string $newStatus,
-        User $actor,
+        ?User $actor,
         ?string $reason = null,
         ?array $metadata = null,
     ): void {
@@ -337,7 +478,7 @@ class VisitService
             'action' => $action,
             'old_status' => $oldStatus,
             'new_status' => $newStatus,
-            'changed_by' => $actor->id,
+            'changed_by' => $actor?->id,
             'reason' => $reason,
             'metadata' => $metadata,
         ]);
@@ -352,15 +493,6 @@ class VisitService
     ): void {
         $historyId = $visit->histories()->latest('id')->value('id');
         foreach (array_unique($recipientIds) as $recipientId) {
-            $preferenceKey = $event === 'requested'
-                && (int) $recipientId === (int) $visit->owner_id
-                ? 'visit_requests'
-                : 'visit_updates';
-
-            if (! $this->notificationsEnabled((int) $recipientId, $preferenceKey)) {
-                continue;
-            }
-
             Notification::create([
                 'user_id' => $recipientId,
                 'title' => $title,
@@ -384,15 +516,5 @@ class VisitService
                 'visit' => 'Cette action n’est pas autorisée pour le statut actuel de la visite.',
             ]);
         }
-    }
-
-    private function notificationsEnabled(int $userId, string $eventKey): bool
-    {
-        $enabled = UserNotificationPreference::query()
-            ->where('user_id', $userId)
-            ->where('event_key', $eventKey)
-            ->value('in_app_enabled');
-
-        return $enabled === null || (bool) $enabled;
     }
 }

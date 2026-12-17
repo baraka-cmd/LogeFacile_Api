@@ -3,7 +3,6 @@
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Api\AuthController;
-use App\Http\Controllers\Api\About\AboutController;
 use App\Http\Controllers\Api\Product\ProductController;
 use App\Http\Controllers\Api\CategoryController;
 use App\Http\Controllers\Api\BrandController;
@@ -34,7 +33,6 @@ use App\Http\Controllers\Api\Listing\ListingReviewController;
 use App\Http\Controllers\Api\Listing\PublicOwnerController;
 use App\Http\Controllers\Api\Admin\AdminDashboardController;
 use App\Http\Controllers\Api\Admin\AdminListingController;
-use App\Http\Controllers\Api\Admin\AdminListingReviewController;
 use App\Http\Controllers\Api\Support\FaqController;
 use App\Http\Controllers\Api\Support\FaqCategoryController;
 use App\Http\Controllers\Api\Support\SupportTicketController;
@@ -65,8 +63,6 @@ use App\Http\Controllers\Api\Visit\VisitController;
 // 🔓 ROUTES PUBLIQUES (SANS AUTHENTIFICATION)
 // ============================================
 Route::prefix('v1')->group(function () {
-    Route::get('/app/about', [AboutController::class, 'show'])->middleware('throttle:60,1');
-
     // ============ PROPRIÉTAIRES PUBLICS ============
     Route::get('/proprietaires', [PublicOwnerController::class, 'index'])
         ->middleware('throttle:60,1');
@@ -159,17 +155,26 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'user.active'])->group(function
     Route::post('/proprietaire/onboarding/dismiss', [OwnerDashboardController::class, 'dismissOnboarding'])
         ->middleware('role:owner');
     Route::post('/proprietaire/onboarding/reopen', [OwnerDashboardController::class, 'reopenOnboarding'])
-        ->middleware('role:owner');
+        ->middleware('role:owner,seller');
+    Route::post('/proprietaire/onboarding/reopen', [OwnerDashboardController::class, 'reopenOnboarding'])
+        ->middleware('role:owner,seller');
     Route::get('/proprietaire/dashboard', [OwnerDashboardController::class, 'index'])
-        ->middleware('role:owner');
+        ->middleware('role:owner,seller');
 
     // ============ FAVORIS IMMOBILIERS (LOCATAIRE) ============
     Route::prefix('me/favoris')
         ->middleware('role:tenant,client')
         ->group(function () {
-            Route::get('/', [\App\Http\Controllers\Api\Listing\ListingFavoriteController::class, 'index']);
-            Route::put('/{listing}', [\App\Http\Controllers\Api\Listing\ListingFavoriteController::class, 'store']);
-            Route::delete('/{listing}', [\App\Http\Controllers\Api\Listing\ListingFavoriteController::class, 'destroy']);
+            Route::get('/', [\App\Http\Controllers\Api\Listing\ListingFavoriteController::class, 'index'])
+                ->middleware('throttle:60,1');
+            Route::delete('/', [\App\Http\Controllers\Api\Listing\ListingFavoriteController::class, 'clear'])
+                ->middleware('throttle:10,1');
+            Route::put('/{listing}', [\App\Http\Controllers\Api\Listing\ListingFavoriteController::class, 'store'])
+                ->whereNumber('listing')
+                ->middleware('throttle:30,1');
+            Route::delete('/{listing}', [\App\Http\Controllers\Api\Listing\ListingFavoriteController::class, 'destroy'])
+                ->whereNumber('listing')
+                ->middleware('throttle:30,1');
         });
 
     // ============ VISITES (LOCATAIRE) ============
@@ -181,6 +186,7 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'user.active'])->group(function
             Route::get('/{visit}', [VisitController::class, 'show'])->whereNumber('visit');
             Route::post('/{visit}/confirm', [VisitController::class, 'confirm'])->whereNumber('visit');
             Route::post('/{visit}/propose-time', [VisitController::class, 'proposeTime'])->whereNumber('visit');
+            Route::post('/{visit}/decline-proposal', [VisitController::class, 'declineProposal'])->whereNumber('visit');
             Route::post('/{visit}/cancel', [VisitController::class, 'cancel'])->whereNumber('visit');
         });
 
@@ -195,15 +201,11 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'user.active'])->group(function
 
     // ============ AVIS DES LOGEMENTS DU PROPRIÉTAIRE ============
     Route::prefix('owner/reviews')
-        ->middleware('role:owner')
+        ->middleware('role:owner,seller')
         ->group(function () {
             Route::get('/summary', [ListingReviewController::class, 'ownerSummary']);
             Route::get('/listings', [ListingReviewController::class, 'ownerListings']);
             Route::get('/', [ListingReviewController::class, 'ownerIndex']);
-            Route::get('/{review}', [ListingReviewController::class, 'ownerShow'])->whereNumber('review');
-            Route::post('/{review}/reports', [ListingReviewController::class, 'report'])
-                ->whereNumber('review')
-                ->middleware('throttle:5,1');
             Route::post('/{review}/response', [ListingReviewController::class, 'respond'])
                 ->whereNumber('review');
             Route::put('/{review}/response', [ListingReviewController::class, 'respond'])
@@ -220,6 +222,7 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'user.active'])->group(function
             Route::post('/{visit}/reject', [VisitController::class, 'reject'])->whereNumber('visit');
             Route::post('/{visit}/confirm', [VisitController::class, 'confirm'])->whereNumber('visit');
             Route::post('/{visit}/propose-time', [VisitController::class, 'proposeTime'])->whereNumber('visit');
+            Route::post('/{visit}/decline-proposal', [VisitController::class, 'declineProposal'])->whereNumber('visit');
             Route::post('/{visit}/cancel', [VisitController::class, 'cancel'])->whereNumber('visit');
             Route::post('/{visit}/complete', [VisitController::class, 'complete'])->whereNumber('visit');
             Route::post('/{visit}/no-show', [VisitController::class, 'noShow'])->whereNumber('visit');
@@ -370,12 +373,6 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'user.active'])->group(function
 // 👑 ROUTES ADMIN (RÔLE ADMIN REQUIS)
 // ============================================
 Route::prefix('v1/admin')->middleware(['auth:sanctum', 'user.active', 'admin.panel'])->group(function () {
-
-    Route::prefix('listing-review-reports')->group(function () {
-        Route::get('/', [AdminListingReviewController::class, 'reports']);
-        Route::post('/{report}/resolve', [AdminListingReviewController::class, 'resolve'])
-            ->whereNumber('report');
-    });
 
     Route::get('/dashboard', [AdminDashboardController::class, 'index']);
 

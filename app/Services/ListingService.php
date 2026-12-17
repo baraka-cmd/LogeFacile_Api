@@ -24,7 +24,9 @@ class ListingService
         return Listing::create([
             ...$data,
             'owner_id' => $ownerId,
+            'property_type' => $data['property_type'] ?? null,
             'currency' => $data['currency'] ?? 'USD',
+            'bedrooms' => $data['bedrooms'] ?? null,
             'status' => 'draft',
         ]);
     }
@@ -93,17 +95,29 @@ class ListingService
         }
 
         $missing = [];
-        if (blank($listing->title)) {
+        if (blank($listing->title) || mb_strlen(trim((string) $listing->title)) < 5) {
             $missing['title'] = ['Le titre de l’annonce est obligatoire.'];
+        }
+        if (blank($listing->property_type) || ! in_array($listing->property_type, Listing::PROPERTY_TYPES, true)) {
+            $missing['property_type'] = ['Le type de logement est obligatoire.'];
         }
         if (blank($listing->neighborhood)) {
             $missing['neighborhood'] = ['Le quartier est obligatoire.'];
         }
-        if (! $listing->monthly_rent || $listing->monthly_rent <= 0) {
+        if (! is_numeric($listing->monthly_rent) || (float) $listing->monthly_rent <= 0) {
             $missing['monthly_rent'] = ['Le loyer doit être supérieur à zéro.'];
         }
-        if (blank($listing->description)) {
+        if (! in_array($listing->currency, ['USD', 'CDF'], true)) {
+            $missing['currency'] = ['La devise doit être USD ou CDF.'];
+        }
+        if ($listing->bedrooms === null || (int) $listing->bedrooms < 0) {
+            $missing['bedrooms'] = ['Le nombre de chambres est invalide.'];
+        }
+        if (blank($listing->description) || mb_strlen(trim((string) $listing->description)) < 10) {
             $missing['description'] = ['La description est obligatoire.'];
+        }
+        if ($listing->availability_status !== 'available') {
+            $missing['availability_status'] = ['Un logement loué ne peut pas être publié dans le catalogue.'];
         }
         if ($missing !== []) {
             throw ValidationException::withMessages($missing);
@@ -176,9 +190,9 @@ class ListingService
     public function addPhoto(Listing $listing, UploadedFile $photo): AnnonceImage
     {
         $images = $listing->images();
-        if ($images->count() >= 8) {
+        if ($images->exists()) {
             throw ValidationException::withMessages([
-                'photo' => ['Une annonce peut contenir au maximum 8 photos.'],
+                'photo' => ['La première version de LogeFacile accepte une seule photo principale. Utilisez le remplacement pour modifier cette photo.'],
             ]);
         }
 

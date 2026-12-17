@@ -34,6 +34,7 @@ class Banner extends Model
         'external_url',
         'created_by',
         'position',
+        'audience',
         'sort_order',
         'start_date',
         'end_date',
@@ -139,11 +140,11 @@ class Banner extends Model
             return false;
         }
         
-        if ($this->start_date && now()->lt($this->start_date)) {
+        if ($this->start_date && today()->lt($this->start_date)) {
             return false;
         }
         
-        if ($this->end_date && now()->gt($this->end_date)) {
+        if ($this->end_date && today()->gt($this->end_date)) {
             return false;
         }
         
@@ -188,11 +189,11 @@ class Banner extends Model
         return $query->where('is_active', true)
                      ->where(function ($q) {
                          $q->whereNull('start_date')
-                           ->orWhere('start_date', '<=', now());
+                           ->orWhereDate('start_date', '<=', today());
                      })
                      ->where(function ($q) {
                          $q->whereNull('end_date')
-                           ->orWhere('end_date', '>=', now());
+                           ->orWhereDate('end_date', '>=', today());
                      });
     }
 
@@ -216,6 +217,6 @@ class Banner extends Model
      */
     public function scopeOrdered($query)
     {
-        return $query->orderBy('sort_order', 'asc');
+        return $query->orderBy('sort_order', 'asc')->orderBy('id', 'asc');
     }
 }

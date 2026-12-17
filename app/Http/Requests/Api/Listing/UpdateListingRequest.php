@@ -19,19 +19,24 @@ class UpdateListingRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'title' => ['sometimes', 'required', 'string', 'min:5', 'max:255'],
+            'title' => ['sometimes', $this->listingIsPublished() ? 'required' : 'nullable', 'string', 'min:5', 'max:255'],
             'property_type' => [
                 'sometimes',
-                'required',
+                $this->listingIsPublished() ? 'required' : 'nullable',
                 Rule::in(Listing::PROPERTY_TYPES),
             ],
-            'neighborhood' => ['sometimes', 'required', 'string', 'min:2', 'max:150'],
-            'monthly_rent' => ['sometimes', 'required', 'numeric', 'gt:0', 'max:9999999999'],
+            'neighborhood' => ['sometimes', $this->listingIsPublished() ? 'required' : 'nullable', 'string', 'min:2', 'max:150'],
+            'monthly_rent' => ['sometimes', $this->listingIsPublished() ? 'required' : 'nullable', 'numeric', 'gt:0', 'max:9999999999'],
             'currency' => ['sometimes', 'required', 'string', Rule::in(['USD', 'CDF'])],
-            'bedrooms' => ['sometimes', 'required', 'integer', 'min:0', 'max:100'],
-            'description' => ['sometimes', 'required', 'string', 'min:10', 'max:10000'],
+            'bedrooms' => ['sometimes', $this->listingIsPublished() ? 'required' : 'nullable', 'integer', 'min:0', 'max:100'],
+            'description' => ['sometimes', $this->listingIsPublished() ? 'required' : 'nullable', 'string', 'min:10', 'max:10000'],
             'status' => ['prohibited'],
         ];
+    }
+
+    private function listingIsPublished(): bool
+    {
+        return $this->route('listing')?->status === 'published';
     }
 
     protected function prepareForValidation(): void
