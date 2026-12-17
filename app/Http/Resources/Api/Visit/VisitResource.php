@@ -20,6 +20,8 @@ class VisitResource extends JsonResource
         $activeDate = match ($this->status) {
             'awaiting_tenant_confirmation', 'reschedule_pending' => $this->proposed_for,
             'confirmed', 'completed', 'no_show' => $this->scheduled_at,
+            'cancelled' => $this->scheduled_at ?: ($this->proposed_for ?: $this->requested_for),
+            'expired' => $this->proposed_for ?: ($this->scheduled_at ?: $this->requested_for),
             default => $this->requested_for,
         };
 
