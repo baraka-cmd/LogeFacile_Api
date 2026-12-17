@@ -39,6 +39,10 @@ class Visit extends Model
     ];
 
     protected $casts = [
+        'listing_id' => 'integer',
+        'tenant_id' => 'integer',
+        'owner_id' => 'integer',
+        'proposed_by' => 'integer',
         'requested_for' => 'datetime',
         'proposed_for' => 'datetime',
         'scheduled_at' => 'datetime',

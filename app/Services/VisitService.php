@@ -31,6 +31,24 @@ class VisitService
             }
 
             $requestedFor = Carbon::parse($data['requested_for']);
+            $hasActiveRequest = Visit::query()
+                ->where('listing_id', $listing->id)
+                ->where('tenant_id', $tenant->id)
+                ->where('requested_for', $requestedFor)
+                ->whereIn('status', [
+                    'pending',
+                    'awaiting_tenant_confirmation',
+                    'reschedule_pending',
+                    'confirmed',
+                ])
+                ->exists();
+
+            if ($hasActiveRequest) {
+                throw ValidationException::withMessages([
+                    'requested_for' => 'Cette même demande de visite a déjà été envoyée.',
+                ]);
+            }
+
             $visit = Visit::create([
                 'reference' => 'VST-'.now()->format('Ymd').'-'.Str::upper(Str::random(6)),
                 'listing_id' => $listing->id,
@@ -172,14 +190,13 @@ class VisitService
     ): Visit {
         return DB::transaction(function () use ($visit, $actor, $proposedFor, $reason) {
             $visit = $this->lockVisit($visit, $actor);
-            $this->ensure(
-                in_array($actor->id, [$visit->tenant_id, $visit->owner_id], true)
-                && in_array($visit->status, [
-                    'pending',
-                    'awaiting_tenant_confirmation',
-                    'confirmed',
-                ], true),
-            );
+            $canPropose = match ($visit->status) {
+                'pending' => $actor->id === $visit->owner_id,
+                'awaiting_tenant_confirmation' => $actor->id === $visit->tenant_id,
+                'confirmed' => in_array($actor->id, [$visit->tenant_id, $visit->owner_id], true),
+                default => false,
+            };
+            $this->ensure($canPropose);
 
             $oldStatus = $visit->status;
             $visit->forceFill([
@@ -194,7 +211,11 @@ class VisitService
                 $visit->status,
                 $actor,
                 $reason,
-                ['proposed_for' => $proposedFor->toISOString()],
+                [
+                    'previous_scheduled_at' => $visit->getOriginal('scheduled_at'),
+                    'previous_proposed_for' => $visit->getOriginal('proposed_for'),
+                    'proposed_for' => $proposedFor->toISOString(),
+                ],
             );
 
             $recipient = $actor->id === $visit->tenant_id
@@ -206,6 +227,51 @@ class VisitService
                 'Nouveau créneau proposé',
                 'Une nouvelle date de visite vous est proposée. Consultez la demande pour répondre.',
                 'time_proposed',
+            );
+
+            return $this->loadDetails($visit);
+        });
+    }
+
+    public function declineProposal(Visit $visit, User $actor, ?string $reason): Visit
+    {
+        return DB::transaction(function () use ($visit, $actor, $reason) {
+            $visit = $this->lockVisit($visit, $actor);
+            $this->ensure(
+                in_array($visit->status, ['awaiting_tenant_confirmation', 'reschedule_pending'], true)
+                && $visit->proposed_by !== $actor->id
+                && in_array($actor->id, [$visit->tenant_id, $visit->owner_id], true),
+            );
+
+            $oldStatus = $visit->status;
+            $declinedFor = $visit->proposed_for;
+            $restoredStatus = $visit->scheduled_at ? 'confirmed' : 'pending';
+            $proposerId = $visit->proposed_by;
+
+            $visit->forceFill([
+                'status' => $restoredStatus,
+                'proposed_for' => null,
+                'proposed_by' => null,
+            ])->save();
+
+            $this->record(
+                $visit,
+                'proposal_declined',
+                $oldStatus,
+                $restoredStatus,
+                $actor,
+                $reason,
+                [
+                    'declined_proposed_for' => $declinedFor?->toISOString(),
+                    'restored_scheduled_at' => $visit->scheduled_at?->toISOString(),
+                ],
+            );
+            $this->notify(
+                $visit,
+                [$proposerId],
+                'Proposition de visite refusée',
+                $reason ?: 'L’autre participant ne peut pas accepter ce créneau.',
+                'proposal_declined',
             );
 
             return $this->loadDetails($visit);
@@ -288,6 +354,7 @@ class VisitService
             'tenant.profile',
             'owner.profile',
             'histories.actor.profile',
+            'proposer.profile',
         ]);
     }
 
@@ -307,19 +374,16 @@ class VisitService
     private function hasScheduleConflict(Visit $visit, Carbon $start): bool
     {
         $end = $start->copy()->addMinutes(self::SLOT_MINUTES);
+        $earliestStart = $start->copy()->subMinutes(self::SLOT_MINUTES);
 
         return Visit::query()
             ->where('owner_id', $visit->owner_id)
             ->where('status', 'confirmed')
             ->whereNotNull('scheduled_at')
             ->where('id', '!=', $visit->id)
-            ->get(['scheduled_at'])
-            ->contains(function (Visit $scheduledVisit) use ($start, $end) {
-                $existingStart = $scheduledVisit->scheduled_at;
-                $existingEnd = $existingStart->copy()->addMinutes(self::SLOT_MINUTES);
-
-                return $existingStart->lt($end) && $existingEnd->gt($start);
-            });
+            ->where('scheduled_at', '<', $end)
+            ->where('scheduled_at', '>', $earliestStart)
+            ->exists();
     }
 
     private function record(
