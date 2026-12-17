@@ -12,6 +12,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class ListingReviewService
@@ -139,6 +140,131 @@ class ListingReviewService
             Storage::disk('public')->delete($storedPaths);
             throw $exception;
         }
+    }
+
+    /**
+     * Public review pages are always scoped to the exact listing. Statistics
+     * intentionally use the unfiltered published set, not the current filter.
+     *
+     * @param array<string, mixed> $filters
+     * @return array{reviews: LengthAwarePaginator, stats: array<string, mixed>}
+     */
+    public function getListingReviews(Listing $listing, array $filters): array
+    {
+        $baseQuery = ListingReview::query()
+            ->where('listing_id', $listing->id)
+            ->where('status', 'published');
+
+        $query = (clone $baseQuery)->with(['tenant.profile', 'images', 'response']);
+        if (isset($filters['rating'])) {
+            $query->where('rating', $filters['rating']);
+        }
+        if (($filters['with_photos'] ?? false) === true) {
+            $query->whereHas('images');
+        }
+
+        match ($filters['sort_by'] ?? 'recent') {
+            'rating_desc' => $query->orderByDesc('rating')->orderByDesc('created_at')->orderByDesc('id'),
+            'rating_asc' => $query->orderBy('rating')->orderByDesc('created_at')->orderByDesc('id'),
+            default => $query->orderByDesc('created_at')->orderByDesc('id'),
+        };
+
+        $reviews = $query->paginate(
+            (int) ($filters['per_page'] ?? 10),
+            ['*'],
+            'page',
+            (int) ($filters['page'] ?? 1),
+        );
+        $distribution = (clone $baseQuery)
+            ->selectRaw('rating, COUNT(*) as count')
+            ->groupBy('rating')
+            ->pluck('count', 'rating');
+        $total = (clone $baseQuery)->count();
+
+        return [
+            'reviews' => $reviews,
+            'stats' => [
+                'average_rating' => round((float) ((clone $baseQuery)->avg('rating') ?? 0), 2),
+                'total_reviews' => $total,
+                'rating_distribution' => collect(range(5, 1))
+                    ->mapWithKeys(fn (int $rating) => [$rating => (int) ($distribution[$rating] ?? 0)])
+                    ->all(),
+                'reviews_with_photos' => (clone $baseQuery)->whereHas('images')->count(),
+            ],
+        ];
+    }
+
+    /** @return array<string, int|float> */
+    public function getOwnerSummary(User $owner): array
+    {
+        $reviews = ListingReview::query()
+            ->whereHas('listing', fn ($query) => $query->where('owner_id', $owner->id))
+            ->where('status', 'published');
+        $total = (clone $reviews)->count();
+
+        return [
+            'total_reviews' => $total,
+            'average_rating' => round((float) ((clone $reviews)->avg('rating') ?? 0), 2),
+            'published_reviews' => $total,
+            'unanswered_reviews' => (clone $reviews)->whereDoesntHave('response')->count(),
+        ];
+    }
+
+    public function getOwnerListings(User $owner)
+    {
+        return Listing::query()
+            ->where('owner_id', $owner->id)
+            ->with('image')
+            ->withCount([
+                'reviews as reviews_count' => fn ($query) => $query->where('status', 'published'),
+                'reviews as unanswered_reviews_count' => fn ($query) => $query
+                    ->where('status', 'published')
+                    ->whereDoesntHave('response'),
+            ])
+            ->withAvg([
+                'reviews as average_rating' => fn ($query) => $query->where('status', 'published'),
+            ], 'rating')
+            ->latest()
+            ->get();
+    }
+
+    /** @param array<string, mixed> $filters */
+    public function getOwnerReviews(User $owner, array $filters): LengthAwarePaginator
+    {
+        $query = ListingReview::query()
+            ->whereHas('listing', fn ($builder) => $builder->where('owner_id', $owner->id))
+            ->with(['listing.image', 'tenant.profile', 'images', 'response']);
+
+        if (isset($filters['listing_id'])) {
+            $query->where('listing_id', $filters['listing_id']);
+        }
+        if (isset($filters['rating'])) {
+            $query->where('rating', $filters['rating']);
+        }
+        if (($filters['with_photos'] ?? false) === true) {
+            $query->whereHas('images');
+        }
+        if (isset($filters['has_response'])) {
+            $filters['has_response']
+                ? $query->whereHas('response')
+                : $query->whereDoesntHave('response');
+        }
+        if (! empty($filters['search'])) {
+            $search = trim($filters['search']);
+            $query->where(fn ($builder) => $builder
+                ->where('title', 'like', "%{$search}%")
+                ->orWhere('content', 'like', "%{$search}%"));
+        }
+
+        return $query
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->paginate(
+                (int) ($filters['per_page'] ?? 15),
+                ['*'],
+                'page',
+                (int) ($filters['page'] ?? 1),
+            );
     }
 
     public function respondToReview(User $owner, ListingReview $review, string $content): ListingReviewResponse
