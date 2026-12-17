@@ -187,7 +187,6 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'user.active'])->group(function
             Route::post('/{visit}/confirm', [VisitController::class, 'confirm'])->whereNumber('visit');
             Route::post('/{visit}/propose-time', [VisitController::class, 'proposeTime'])->whereNumber('visit');
             Route::post('/{visit}/decline-proposal', [VisitController::class, 'declineProposal'])->whereNumber('visit');
-            Route::post('/{visit}/decline-proposal', [VisitController::class, 'declineProposal'])->whereNumber('visit');
             Route::post('/{visit}/cancel', [VisitController::class, 'cancel'])->whereNumber('visit');
         });
 
@@ -223,6 +222,7 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'user.active'])->group(function
             Route::post('/{visit}/reject', [VisitController::class, 'reject'])->whereNumber('visit');
             Route::post('/{visit}/confirm', [VisitController::class, 'confirm'])->whereNumber('visit');
             Route::post('/{visit}/propose-time', [VisitController::class, 'proposeTime'])->whereNumber('visit');
+            Route::post('/{visit}/decline-proposal', [VisitController::class, 'declineProposal'])->whereNumber('visit');
             Route::post('/{visit}/cancel', [VisitController::class, 'cancel'])->whereNumber('visit');
             Route::post('/{visit}/complete', [VisitController::class, 'complete'])->whereNumber('visit');
             Route::post('/{visit}/no-show', [VisitController::class, 'noShow'])->whereNumber('visit');
