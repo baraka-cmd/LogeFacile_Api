@@ -148,6 +148,8 @@ Route::prefix('v1')->group(function () {
 // 🔒 ROUTES PROTÉGÉES (AUTHENTIFICATION REQUISE)
 // ============================================
 Route::prefix('v1')->middleware(['auth:sanctum', 'user.active'])->group(function () {
+    Route::get('/me/profile-summary', ProfileSummaryController::class)
+        ->middleware('role:tenant,client,owner,seller');
     Route::get('/me/preferences', [UserPreferencesController::class, 'show']);
     Route::put('/me/preferences', [UserPreferencesController::class, 'update']);
     Route::post('/proprietaire/onboarding/dismiss', [OwnerDashboardController::class, 'dismissOnboarding'])
