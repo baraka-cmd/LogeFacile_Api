@@ -206,7 +206,7 @@ class ListingReviewService
     public function getOwnerSummary(User $owner): array
     {
         $reviews = ListingReview::query()
-            ->whereHas('listing', fn ($query) => $query->where('owner_id', $owner->id))
+            ->whereHas('listing', fn ($query) => $query->withTrashed()->where('owner_id', $owner->id))
             ->where('status', 'published');
         $total = (clone $reviews)->count();
 
@@ -220,7 +220,7 @@ class ListingReviewService
 
     public function getOwnerListings(User $owner)
     {
-        return Listing::query()
+        return Listing::withTrashed()
             ->where('owner_id', $owner->id)
             ->with('image')
             ->withCount([
@@ -240,8 +240,13 @@ class ListingReviewService
     public function getOwnerReviews(User $owner, array $filters): LengthAwarePaginator
     {
         $query = ListingReview::query()
-            ->whereHas('listing', fn ($builder) => $builder->where('owner_id', $owner->id))
-            ->with(['listing.image', 'tenant.profile', 'images', 'response']);
+            ->whereHas('listing', fn ($builder) => $builder->withTrashed()->where('owner_id', $owner->id))
+            ->with([
+                'listing' => fn ($builder) => $builder->withTrashed()->with('image'),
+                'tenant.profile',
+                'images',
+                'response',
+            ]);
 
         if (isset($filters['listing_id'])) {
             $query->where('listing_id', $filters['listing_id']);
