@@ -41,11 +41,11 @@ class UpdateUserPreferencesRequest extends FormRequest
         $keys = [];
 
         if ($user?->isTenant()) {
-            $keys = [...$keys, 'favorite_availability'];
+            $keys = [...$keys, 'favorite_availability', 'visit_updates'];
         }
 
         if ($user?->isOwner() || $user?->isSeller()) {
-            $keys = [...$keys, 'listing_updates'];
+            $keys = [...$keys, 'listing_updates', 'visit_requests', 'visit_updates'];
         }
 
         return array_values(array_unique($keys));
