@@ -101,6 +101,44 @@ class LogeFacilePreferencesAndFaqTest extends TestCase
             ->assertJsonValidationErrors('notifications');
     }
 
+    public function test_global_notification_preference_suppresses_non_essential_events(): void
+    {
+        $owner = User::factory()->create(['is_active' => true]);
+        $tenant = User::factory()->create(['is_active' => true]);
+        $listing = Listing::create([
+            'owner_id' => $owner->id,
+            'title' => 'Maison sans alertes',
+            'neighborhood' => 'Himbi',
+            'monthly_rent' => 180,
+            'currency' => 'USD',
+            'bedrooms' => 1,
+            'description' => 'Logement pour tester la préférence globale.',
+            'status' => 'published',
+            'availability_status' => 'available',
+            'moderation_status' => 'normal',
+        ]);
+        UserNotificationPreference::create([
+            'user_id' => $owner->id,
+            'event_key' => 'all_notifications',
+            'in_app_enabled' => false,
+        ]);
+
+        app(NotificationService::class)->notifyListingPublished($listing);
+        app(VisitService::class)->request($tenant, [
+            'listing_id' => $listing->id,
+            'requested_for' => now()->addDay()->toDateTimeString(),
+        ]);
+
+        $this->assertDatabaseMissing('notifications', [
+            'user_id' => $owner->id,
+            'type' => 'listing_published',
+        ]);
+        $this->assertDatabaseMissing('notifications', [
+            'user_id' => $owner->id,
+            'target_type' => 'visit',
+        ]);
+    }
+
     public function test_visit_and_review_notifications_respect_their_preferences(): void
     {
         $owner = User::factory()->create(['is_active' => true]);
