@@ -10,8 +10,8 @@ return new class extends Migration
     {
         Schema::create('listing_review_reports', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('listing_review_id')->constrained('listing_reviews')->cascadeOnDelete();
-            $table->foreignId('owner_id')->constrained('users')->cascadeOnDelete();
+            $table->foreignId('listing_review_id')->constrained('listing_reviews')->restrictOnDelete();
+            $table->foreignId('owner_id')->nullable()->constrained('users')->nullOnDelete();
             $table->string('reason', 40);
             $table->string('details', 1500)->nullable();
             $table->string('status', 20)->default('open');
@@ -25,7 +25,7 @@ return new class extends Migration
         Schema::create('listing_review_response_revisions', function (Blueprint $table) {
             $table->id();
             $table->foreignId('listing_review_response_id')
-                ->constrained('listing_review_responses')->cascadeOnDelete();
+                ->nullable()->constrained('listing_review_responses')->nullOnDelete();
             $table->foreignId('owner_id')->constrained('users')->cascadeOnDelete();
             $table->text('content');
             $table->timestamp('created_at');
