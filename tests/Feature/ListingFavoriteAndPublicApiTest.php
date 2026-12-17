@@ -414,7 +414,10 @@ class ListingFavoriteAndPublicApiTest extends TestCase
         $this->getJson('/api/v1/me/favoris')
             ->assertOk()
             ->assertJsonCount(1, 'data')
-            ->assertJsonPath('data.0.id', $listing->id);
+            ->assertJsonPath('data.0.id', $listing->id)
+            ->assertJsonMissingPath('data.0.owner_id')
+            ->assertJsonPath('data.0.proprietaire', null)
+            ->assertJsonMissingPath('data.0.moderation_status');
 
         Sanctum::actingAs($this->owner);
         $this->patchJson('/api/v1/owner/listings/'.$listing->id.'/availability', [
