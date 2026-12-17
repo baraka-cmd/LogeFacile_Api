@@ -169,6 +169,12 @@ class ListingReviewService
         if (isset($filters['rating'])) {
             $query->where('rating', $filters['rating']);
         }
+        if (isset($filters['rating_min'])) {
+            $query->where('rating', '>=', $filters['rating_min']);
+        }
+        if (isset($filters['rating_max'])) {
+            $query->where('rating', '<=', $filters['rating_max']);
+        }
         if (($filters['with_photos'] ?? false) === true) {
             $query->whereHas('images');
         }
