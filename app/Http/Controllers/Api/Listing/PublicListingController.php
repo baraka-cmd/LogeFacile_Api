@@ -184,6 +184,8 @@ class PublicListingController extends Controller
                     'monthly_rent' => (float) $listing->monthly_rent,
                     'currency' => $listing->currency,
                     'bedrooms' => $listing->bedrooms,
+                    'status' => $listing->status,
+                    'availability_status' => $listing->availability_status,
                     'property_type' => $listing->property_type,
                     'photo' => $listing->image ? ['url' => $listing->image->url] : null,
                 ])->values(),
