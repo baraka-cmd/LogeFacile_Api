@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Listing;
 use App\Models\ListingFavorite;
+use App\Models\ListingReview;
 use App\Models\Support\Notification;
 use App\Models\User\UserNotificationPreference;
 use Illuminate\Support\Facades\DB;
@@ -80,6 +81,10 @@ class NotificationService
 
     public function notifyOwnerListingModerated(Listing $listing, string $status): void
     {
+        if (! $this->notificationsEnabled($listing->owner_id, 'listing_updates')) {
+            return;
+        }
+
         $published = $status === 'published';
         $this->createOnce(
             $listing->owner_id,
@@ -90,6 +95,55 @@ class NotificationService
                 : 'Votre annonce a été masquée après modération.',
             ['annonce_id' => $listing->id, 'listing_id' => $listing->id],
             'listing:'.$listing->id.':moderation:'.$status,
+            'listing',
+            (string) $listing->id,
+        );
+    }
+
+    public function notifyListingReviewPublished(ListingReview $review): void
+    {
+        $review->loadMissing('listing');
+        $listing = $review->listing;
+
+        if (! $listing?->owner_id || ! $this->notificationsEnabled($listing->owner_id, 'review_updates')) {
+            return;
+        }
+
+        $this->createOnce(
+            $listing->owner_id,
+            'listing_review_published',
+            'Nouvel avis reçu',
+            'Un locataire a publié un avis sur « '.$listing->title.' ». ',
+            [
+                'review_id' => $review->id,
+                'listing_id' => $listing->id,
+            ],
+            'review:'.$review->id.':published',
+            'listing',
+            (string) $listing->id,
+        );
+    }
+
+    public function notifyListingReviewResponded(ListingReview $review, int $responseId): void
+    {
+        $review->loadMissing('listing');
+        $listing = $review->listing;
+
+        if (! $listing || ! $this->notificationsEnabled($review->tenant_id, 'review_updates')) {
+            return;
+        }
+
+        $this->createOnce(
+            $review->tenant_id,
+            'listing_review_responded',
+            'Réponse à votre avis',
+            'Le propriétaire a répondu à votre avis sur « '.$listing->title.' ». ',
+            [
+                'review_id' => $review->id,
+                'response_id' => $responseId,
+                'listing_id' => $listing->id,
+            ],
+            'review:'.$review->id.':response',
             'listing',
             (string) $listing->id,
         );
