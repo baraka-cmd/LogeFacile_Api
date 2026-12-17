@@ -9,6 +9,7 @@ use App\Http\Requests\Api\Visit\ProposeVisitTimeRequest;
 use App\Http\Requests\Api\Visit\RejectVisitRequest;
 use App\Http\Requests\Api\Visit\StoreVisitRequest;
 use App\Http\Requests\Api\Visit\VisitIndexRequest;
+use App\Http\Requests\Api\Visit\MarkVisitNoShowRequest;
 use App\Http\Resources\Api\Visit\VisitResource;
 use App\Models\Visit;
 use App\Services\VisitService;
@@ -122,13 +123,13 @@ class VisitController extends Controller
         );
     }
 
-    public function noShow(Request $request, Visit $visit): JsonResponse
+    public function noShow(MarkVisitNoShowRequest $request, Visit $visit): JsonResponse
     {
         Gate::authorize('markNoShow', $visit);
 
         return $this->success(
-            $this->visits->complete($visit, $request->user(), true),
-            'La visite a été marquée comme non honorée.',
+            $this->visits->complete($visit, $request->user(), true, $request->validated()),
+            'La visite a été signalée comme non honorée. Le détail est conservé dans son historique.',
         );
     }
 
@@ -153,6 +154,10 @@ class VisitController extends Controller
 
         if (! empty($filters['listing_id'])) {
             $query->where('listing_id', $filters['listing_id']);
+        }
+
+        if (! empty($filters['search']) && empty($filters['q'])) {
+            $filters['q'] = $filters['search'];
         }
 
         if (! empty($filters['q'])) {
@@ -186,6 +191,19 @@ class VisitController extends Controller
         $dateExpression = ($filters['date_field'] ?? 'appointment') === 'requested'
             ? 'created_at'
             : $appointmentDate;
+
+        if (($filters['period'] ?? null) === 'today') {
+            $query->where('status', 'confirmed')->whereDate('scheduled_at', now()->toDateString());
+        } elseif (($filters['period'] ?? null) === 'upcoming') {
+            $query->where('status', 'confirmed')->where('scheduled_at', '>', now());
+        } elseif (($filters['period'] ?? null) === 'past') {
+            $query->where(function ($builder) {
+                $builder->whereIn('status', ['completed', 'no_show', 'cancelled', 'rejected', 'expired'])
+                    ->orWhere(function ($confirmed) {
+                        $confirmed->where('status', 'confirmed')->where('scheduled_at', '<', now());
+                    });
+            });
+        }
 
         if (! empty($filters['date_from'])) {
             $query->whereRaw("DATE({$dateExpression}) >= ?", [$filters['date_from']]);
@@ -223,8 +241,13 @@ class VisitController extends Controller
             $query->whereIn('status', ['rejected', 'cancelled', 'expired', 'completed', 'no_show']);
         }
 
-        $direction = ($filters['direction'] ?? 'desc') === 'asc' ? 'asc' : 'desc';
-        if (($filters['sort'] ?? 'newest') === 'appointment') {
+        $sort = $filters['sort'] ?? 'newest';
+        $direction = match ($sort) {
+            'oldest', 'appointment_asc' => 'asc',
+            'appointment_desc' => 'desc',
+            default => (($filters['direction'] ?? 'desc') === 'asc' ? 'asc' : 'desc'),
+        };
+        if (in_array($sort, ['appointment', 'appointment_asc', 'appointment_desc'], true)) {
             $query->orderByRaw("{$appointmentDate} {$direction}");
         } else {
             $query->orderBy('created_at', $direction);
