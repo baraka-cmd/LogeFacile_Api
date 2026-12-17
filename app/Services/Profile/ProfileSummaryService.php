@@ -15,7 +15,7 @@ class ProfileSummaryService
      *
      * @return array{role: string, activity: array<string, int>}
      */
-    public function for(User $user): array
+    public function summarize(User $user): array
     {
         if ($user->isOwner() || $user->isSeller()) {
             return [
