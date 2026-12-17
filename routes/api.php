@@ -201,7 +201,7 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'user.active'])->group(function
 
     // ============ AVIS DES LOGEMENTS DU PROPRIÉTAIRE ============
     Route::prefix('owner/reviews')
-        ->middleware('role:owner,seller')
+        ->middleware('role:owner')
         ->group(function () {
             Route::get('/summary', [ListingReviewController::class, 'ownerSummary']);
             Route::get('/listings', [ListingReviewController::class, 'ownerListings']);
