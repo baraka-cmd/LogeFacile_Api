@@ -74,7 +74,7 @@ class PublicListingController extends Controller
 
         $matches = Listing::query()
             ->visibleInCatalog()
-            ->where(function ($builder) use ($pattern) {
+            ->where(function ($builder) use ($pattern, $matchingTypes) {
                 $builder->where('title', 'like', $pattern)
                     ->orWhere('neighborhood', 'like', $pattern)
                     ->orWhere('description', 'like', $pattern);
