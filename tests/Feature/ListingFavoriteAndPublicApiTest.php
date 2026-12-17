@@ -214,6 +214,18 @@ class ListingFavoriteAndPublicApiTest extends TestCase
             'availability_status' => 'available',
         ]);
 
+        Listing::create([
+            'owner_id' => $this->owner->id,
+            'title' => 'Maison au-dessus du budget',
+            'neighborhood' => 'Himbi',
+            'monthly_rent' => 250,
+            'currency' => 'USD',
+            'bedrooms' => 3,
+            'description' => 'Maison dont le loyer dépasse le plafond.',
+            'status' => 'published',
+            'availability_status' => 'available',
+        ]);
+
         $this->getJson('/api/v1/annonces?neighborhood=Himbi&monthly_rent_max=200&currency=USD&bedrooms=3')
             ->assertOk()
             ->assertJsonCount(1, 'data')
