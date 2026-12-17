@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Listing;
 use App\Models\User;
+use App\Models\Visit;
 use App\Models\User\Role;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
@@ -57,6 +58,69 @@ class OwnerDashboardTest extends TestCase
     }
 
 
+
+    public function test_dashboard_separates_pending_today_upcoming_and_recent_visits(): void
+    {
+        $ownerRole = Role::create([
+            'name' => 'owner',
+            'display_name' => 'Proprietaire',
+            'is_active' => true,
+        ]);
+        $tenantRole = Role::create([
+            'name' => 'tenant',
+            'display_name' => 'Locataire',
+            'is_active' => true,
+        ]);
+
+        $owner = User::factory()->create();
+        $owner->roles()->attach($ownerRole);
+        $tenant = User::factory()->create();
+        $tenant->roles()->attach($tenantRole);
+        $listing = $this->createListing($owner, 'published', 'available');
+
+        $this->createVisit($listing, $tenant, $owner, 'pending');
+        $this->createVisit(
+            $listing,
+            $tenant,
+            $owner,
+            'reschedule_pending',
+            proposedBy: $tenant->id,
+        );
+        $this->createVisit(
+            $listing,
+            $tenant,
+            $owner,
+            'confirmed',
+            scheduledAt: now()->startOfDay()->addHours(10),
+        );
+        $this->createVisit(
+            $listing,
+            $tenant,
+            $owner,
+            'confirmed',
+            scheduledAt: now()->startOfDay()->addDay()->addHours(10),
+        );
+        $this->createVisit(
+            $listing,
+            $tenant,
+            $owner,
+            'completed',
+            scheduledAt: now()->subDay(),
+        );
+
+        Sanctum::actingAs($owner);
+
+        $this->getJson('/api/v1/proprietaire/dashboard')
+            ->assertOk()
+            ->assertJsonPath('data.statistics.visites_en_attente', 2)
+            ->assertJsonPath('data.statistics.visites_aujourdhui', 1)
+            ->assertJsonPath('data.statistics.visites_a_venir', 1)
+            ->assertJsonCount(2, 'data.demandes_en_attente')
+            ->assertJsonCount(1, 'data.visites_aujourdhui')
+            ->assertJsonCount(1, 'data.prochaines_visites')
+            ->assertJsonCount(1, 'data.visites_recentes');
+    }
+
     public function test_seller_only_account_cannot_use_owner_dashboard(): void
     {
         $sellerRole = Role::create([
@@ -79,6 +143,27 @@ class OwnerDashboardTest extends TestCase
                 && in_array('POST', $route->methods(), true));
 
         $this->assertCount(1, $matchingRoutes);
+    }
+
+
+    private function createVisit(
+        Listing $listing,
+        User $tenant,
+        User $owner,
+        string $status,
+        ?int $proposedBy = null,
+        $scheduledAt = null,
+    ): Visit {
+        return Visit::create([
+            'reference' => strtoupper(bin2hex(random_bytes(8))),
+            'listing_id' => $listing->id,
+            'tenant_id' => $tenant->id,
+            'owner_id' => $owner->id,
+            'requested_for' => now()->addDay(),
+            'proposed_by' => $proposedBy,
+            'scheduled_at' => $scheduledAt,
+            'status' => $status,
+        ]);
     }
 
     private function createListing(
