@@ -247,6 +247,33 @@ class OwnerDashboardTest extends TestCase
     }
 
 
+
+    public function test_quality_checklist_action_always_has_a_real_destination(): void
+    {
+        $ownerRole = Role::create([
+            'name' => 'owner',
+            'display_name' => 'Proprietaire',
+            'is_active' => true,
+        ]);
+        $ownerWithoutListings = User::factory()->create();
+        $ownerWithoutListings->roles()->attach($ownerRole);
+        $ownerWithDraft = User::factory()->create();
+        $ownerWithDraft->roles()->attach($ownerRole);
+        $draft = $this->createListing($ownerWithDraft, 'draft', 'available');
+
+        Sanctum::actingAs($ownerWithoutListings);
+        $this->getJson('/api/v1/proprietaire/dashboard')
+            ->assertOk()
+            ->assertJsonPath('data.onboarding.steps.3.action', 'create_listing')
+            ->assertJsonPath('data.onboarding.steps.3.listing_id', null);
+
+        Sanctum::actingAs($ownerWithDraft);
+        $this->getJson('/api/v1/proprietaire/dashboard')
+            ->assertOk()
+            ->assertJsonPath('data.onboarding.steps.3.action', 'listing_detail')
+            ->assertJsonPath('data.onboarding.steps.3.listing_id', $draft->id);
+    }
+
     public function test_dashboard_does_not_advertise_an_unimplemented_owner_verification_action(): void
     {
         $ownerRole = Role::create([
