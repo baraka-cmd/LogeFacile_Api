@@ -248,8 +248,10 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'user.active'])->group(function
         Route::post('/logout-all', [AuthController::class, 'logoutAll']);
         Route::get('/profile', [AuthController::class, 'profile']);
         Route::put('/profile', [AuthController::class, 'updateProfile']);
-        Route::post('/change-password', [AuthController::class, 'changePassword']);
-        Route::post('/upload-avatar', [AuthController::class, 'uploadAvatar']);
+        Route::post('/change-password', [AuthController::class, 'changePassword'])
+            ->middleware('throttle:5,1');
+        Route::post('/upload-avatar', [AuthController::class, 'uploadAvatar'])
+            ->middleware('throttle:10,1');
     });
     
     // ============ FAVORIS (CLIENT) ============
