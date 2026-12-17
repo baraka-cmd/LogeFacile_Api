@@ -56,6 +56,79 @@ class UserPreferencesSettingsTest extends TestCase
             ->assertJsonMissingPath('data.notifications.favorite_availability');
     }
 
+    public function test_visit_preferences_suppress_only_alerts_and_never_block_visit_workflow(): void
+    {
+        $owner = $this->userWithRole('owner');
+        $tenant = $this->userWithRole('tenant');
+        $listing = Listing::create([
+            'owner_id' => $owner->id,
+            'title' => 'Maison pour visite',
+            'neighborhood' => 'Himbi',
+            'monthly_rent' => 250,
+            'currency' => 'USD',
+            'bedrooms' => 3,
+            'description' => 'Maison disponible pour une visite.',
+            'status' => 'published',
+            'availability_status' => 'available',
+        ]);
+
+        foreach ([
+            [$owner->id, 'visit_requests'],
+            [$owner->id, 'visit_updates'],
+            [$tenant->id, 'visit_updates'],
+        ] as [$userId, $eventKey]) {
+            UserNotificationPreference::create([
+                'user_id' => $userId,
+                'event_key' => $eventKey,
+                'in_app_enabled' => false,
+            ]);
+        }
+
+        Sanctum::actingAs($tenant);
+        $response = $this->postJson('/api/v1/me/visits', [
+            'listing_id' => $listing->id,
+            'requested_for' => now()->addDays(2)->setTime(14, 0)->toISOString(),
+        ])->assertCreated();
+
+        $visitId = $response->json('data.id');
+        $this->assertDatabaseHas('visits', [
+            'id' => $visitId,
+            'tenant_id' => $tenant->id,
+            'owner_id' => $owner->id,
+            'status' => 'pending',
+        ]);
+        $this->assertDatabaseMissing('notifications', [
+            'user_id' => $owner->id,
+            'target_type' => 'visit',
+            'target_id' => (string) $visitId,
+        ]);
+
+        Sanctum::actingAs($owner);
+        $this->postJson('/api/v1/owner/visits/'.$visitId.'/accept')
+            ->assertOk()
+            ->assertJsonPath('data.status', 'awaiting_tenant_confirmation');
+
+        Sanctum::actingAs($tenant);
+        $this->postJson('/api/v1/me/visits/'.$visitId.'/confirm')
+            ->assertOk()
+            ->assertJsonPath('data.status', 'confirmed');
+
+        $this->assertDatabaseHas('visits', [
+            'id' => $visitId,
+            'status' => 'confirmed',
+        ]);
+        $this->assertDatabaseMissing('notifications', [
+            'user_id' => $tenant->id,
+            'target_type' => 'visit',
+            'target_id' => (string) $visitId,
+        ]);
+        $this->assertDatabaseMissing('notifications', [
+            'user_id' => $owner->id,
+            'target_type' => 'visit',
+            'target_id' => (string) $visitId,
+        ]);
+    }
+
     public function test_listing_moderation_notification_respects_owner_preference(): void
     {
         $owner = $this->userWithRole('owner');
