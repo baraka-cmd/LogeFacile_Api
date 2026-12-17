@@ -292,6 +292,20 @@ class VisitWorkflowTest extends TestCase
             ->assertJsonPath('data.0.listing.title', 'Maison de test');
     }
 
+    public function test_tenant_cannot_create_duplicate_active_requests_for_the_same_listing(): void
+    {
+        $this->requestVisit(now()->addDays(2));
+
+        Sanctum::actingAs($this->tenant);
+        $this->postJson('/api/v1/me/visits', [
+            'listing_id' => $this->listing->id,
+            'requested_for' => now()->addDays(3)->toISOString(),
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors('listing_id');
+
+        $this->assertDatabaseCount('visits', 1);
+    }
+
     public function test_owner_visit_index_returns_global_summary_and_pagination_metadata(): void
     {
         $this->requestVisit(now()->addDays(2));
