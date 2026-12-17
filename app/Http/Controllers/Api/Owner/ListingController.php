@@ -268,15 +268,19 @@ class ListingController extends Controller
     {
         $image = $this->service->replacePhoto($listing, $request->file('photo'));
 
+        $listing = $listing->fresh()
+            ->load(['image', 'images'])
+            ->loadCount([
+                'favorites',
+                'visits as visit_requests_count',
+                'visits as confirmed_visits_count' => fn ($visits) => $visits->where('status', 'confirmed'),
+                'visits as completed_visits_count' => fn ($visits) => $visits->where('status', 'completed'),
+            ]);
+
         return response()->json([
             'success' => true,
-            'message' => 'Photo enregistrée avec succès.',
-            'data' => [
-                'id' => $image->id,
-                'url' => $image->url,
-                'mime_type' => $image->mime_type,
-                'position' => $image->position,
-            ],
+            'message' => 'Photo principale enregistrée avec succès.',
+            'data' => new ListingResource($listing),
         ], Response::HTTP_CREATED);
     }
 
