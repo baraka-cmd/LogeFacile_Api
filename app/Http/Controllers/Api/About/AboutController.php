@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\About;
 use App\Http\Controllers\Controller;
 use App\Models\Admin\Setting;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\Storage;
 
 class AboutController extends Controller
 {
@@ -37,16 +38,55 @@ class AboutController extends Controller
 
         $value = static fn (string $key): mixed => $settings->get($key)?->typed_value;
 
+        $httpsUrl = static function (mixed $candidate): ?string {
+            if (! is_string($candidate) || trim($candidate) === '') {
+                return null;
+            }
+
+            $candidate = trim($candidate);
+            $scheme = parse_url($candidate, PHP_URL_SCHEME);
+
+            return $scheme === 'https' && filter_var($candidate, FILTER_VALIDATE_URL)
+                ? $candidate
+                : null;
+        };
+
+        $logo = $value('site_logo');
+        if (is_string($logo) && trim($logo) !== '') {
+            $logo = $httpsUrl($logo) ?? Storage::disk('public')->url($logo);
+        } else {
+            $logo = null;
+        }
+
+        $whatsapp = $value('whatsapp_number');
+        if (is_string($whatsapp) && trim($whatsapp) !== '') {
+            $whatsapp = $httpsUrl($whatsapp);
+            if ($whatsapp === null) {
+                $digits = preg_replace('/\D+/', '', (string) $value('whatsapp_number'));
+                $whatsapp = $digits !== '' ? 'https://wa.me/'.$digits : null;
+            }
+        } else {
+            $whatsapp = null;
+        }
+
         $socialLinks = array_filter([
-            'facebook' => $value('facebook_url'),
-            'instagram' => $value('instagram_url'),
-            'whatsapp' => $value('whatsapp_number'),
-        ], static fn ($item) => is_string($item) && trim($item) !== '');
+            'facebook' => $httpsUrl($value('facebook_url')),
+            'instagram' => $httpsUrl($value('instagram_url')),
+            'whatsapp' => $whatsapp,
+        ]);
 
         $features = $value('about_features');
         if (! is_array($features)) {
             $features = [];
         }
+
+        $email = $value('contact_email');
+        $email = is_string($email) && filter_var($email, FILTER_VALIDATE_EMAIL)
+            ? $email
+            : null;
+
+        $phone = $value('contact_phone');
+        $phone = is_string($phone) && trim($phone) !== '' ? trim($phone) : null;
 
         return response()->json([
             'success' => true,
@@ -54,10 +94,10 @@ class AboutController extends Controller
                 'name' => $value('site_name') ?: 'LogeFacile',
                 'description' => $value('site_description'),
                 'mission' => $value('about_mission'),
-                'logo_url' => $value('site_logo'),
-                'website' => $value('website_url'),
-                'contact_email' => $value('contact_email'),
-                'contact_phone' => $value('contact_phone'),
+                'logo_url' => $logo,
+                'website' => $httpsUrl($value('website_url')),
+                'contact_email' => $email,
+                'contact_phone' => $phone,
                 'social_links' => $socialLinks,
                 'features' => array_values($features),
             ],
