@@ -100,6 +100,10 @@ Route::prefix('v1')->group(function () {
             ->middleware('throttle:auth');
         Route::post('/refresh-token', [AuthController::class, 'refreshToken'])
             ->middleware('throttle:auth');
+        Route::get('/verify-email/{id}/{hash}', [AuthController::class, 'verifyEmail'])
+            ->whereNumber('id')
+            ->middleware(['signed', 'throttle:6,1'])
+            ->name('verification.verify');
     });
     
     // ============ PRODUITS (PUBLIC) ============
@@ -155,6 +159,8 @@ Route::prefix('v1')->group(function () {
 Route::prefix('v1')->middleware(['auth:sanctum', 'user.active'])->group(function () {
     Route::get('/me/preferences', [UserPreferencesController::class, 'show']);
     Route::put('/me/preferences', [UserPreferencesController::class, 'update']);
+    Route::post('/auth/email/verification-notification', [AuthController::class, 'resendVerification'])
+        ->middleware('throttle:6,1');
     Route::post('/proprietaire/onboarding/dismiss', [OwnerDashboardController::class, 'dismissOnboarding'])
         ->middleware('role:owner');
     Route::post('/proprietaire/onboarding/reopen', [OwnerDashboardController::class, 'reopenOnboarding'])
