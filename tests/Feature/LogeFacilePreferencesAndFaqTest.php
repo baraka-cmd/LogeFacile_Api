@@ -217,7 +217,9 @@ class LogeFacilePreferencesAndFaqTest extends TestCase
         $this->getJson('/api/v1/me/preferences')
             ->assertOk()
             ->assertJsonPath('data.notifications.favorite_availability', true)
-            ->assertJsonMissingPath('data.notifications.listing_updates');
+            ->assertJsonPath('data.notifications.visit_updates', true)
+            ->assertJsonMissingPath('data.notifications.listing_updates')
+            ->assertJsonMissingPath('data.notifications.visit_requests');
 
         $this->putJson('/api/v1/me/preferences', [
             'notifications' => ['listing_updates' => false],
@@ -230,6 +232,8 @@ class LogeFacilePreferencesAndFaqTest extends TestCase
         $this->getJson('/api/v1/me/preferences')
             ->assertOk()
             ->assertJsonPath('data.notifications.listing_updates', true)
+            ->assertJsonPath('data.notifications.visit_requests', true)
+            ->assertJsonPath('data.notifications.visit_updates', true)
             ->assertJsonMissingPath('data.notifications.favorite_availability');
 
         $this->putJson('/api/v1/me/preferences', [
