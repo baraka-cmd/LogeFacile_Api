@@ -12,12 +12,6 @@ use Illuminate\Support\Facades\DB;
 
 class UserPreferencesController extends Controller
 {
-    private const NOTIFICATION_KEYS = [
-        'listing_updates',
-        'favorite_availability',
-        'platform_announcements',
-    ];
-
     public function show(Request $request): JsonResponse
     {
         $user = $request->user();
@@ -25,9 +19,10 @@ class UserPreferencesController extends Controller
             ['user_id' => $user->id],
             ['theme_mode' => 'system', 'locale' => 'fr'],
         );
+        $allowedKeys = $this->allowedNotificationKeys($user);
         $notifications = UserNotificationPreference::query()
             ->where('user_id', $user->id)
-            ->whereIn('event_key', self::NOTIFICATION_KEYS)
+            ->whereIn('event_key', $allowedKeys)
             ->pluck('in_app_enabled', 'event_key');
 
         return response()->json([
@@ -35,7 +30,7 @@ class UserPreferencesController extends Controller
             'data' => [
                 'theme_mode' => $preferences->theme_mode,
                 'locale' => $preferences->locale,
-                'notifications' => collect(self::NOTIFICATION_KEYS)
+                'notifications' => collect($allowedKeys)
                     ->mapWithKeys(fn (string $key) => [$key => (bool) ($notifications[$key] ?? true)]),
             ],
         ]);
@@ -43,10 +38,12 @@ class UserPreferencesController extends Controller
 
     public function update(UpdateUserPreferencesRequest $request): JsonResponse
     {
-        $userId = $request->user()->id;
+        $user = $request->user();
+        $userId = $user->id;
         $data = $request->validated();
+        $allowedKeys = $this->allowedNotificationKeys($user);
 
-        DB::transaction(function () use ($data, $userId): void {
+        DB::transaction(function () use ($data, $userId, $allowedKeys): void {
             $preferences = UserPreference::query()->firstOrCreate(
                 ['user_id' => $userId],
                 ['theme_mode' => 'system', 'locale' => 'fr'],
@@ -57,6 +54,10 @@ class UserPreferencesController extends Controller
             }
 
             foreach ($data['notifications'] ?? [] as $eventKey => $enabled) {
+                if (! in_array($eventKey, $allowedKeys, true)) {
+                    continue;
+                }
+
                 UserNotificationPreference::query()->updateOrCreate(
                     ['user_id' => $userId, 'event_key' => $eventKey],
                     ['in_app_enabled' => $enabled],
@@ -65,5 +66,26 @@ class UserPreferencesController extends Controller
         });
 
         return $this->show($request);
+    }
+
+    /**
+     * Les préférences métier sont limitées aux événements du rôle effectif.
+     * Les alertes de sécurité et messages essentiels ne sont pas configurables ici.
+     *
+     * @return list<string>
+     */
+    private function allowedNotificationKeys($user): array
+    {
+        $keys = ['support_replies', 'platform_announcements'];
+
+        if ($user->isTenant()) {
+            $keys = [...$keys, 'visit_updates', 'favorite_availability'];
+        }
+
+        if ($user->isOwner() || $user->isSeller()) {
+            $keys = [...$keys, 'visit_requests', 'visit_updates', 'listing_updates', 'review_received'];
+        }
+
+        return array_values(array_unique($keys));
     }
 }
