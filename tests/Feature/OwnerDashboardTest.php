@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Listing;
+use App\Models\ListingReview;
 use App\Models\User;
 use App\Models\Visit;
 use App\Models\User\Role;
@@ -121,6 +122,91 @@ class OwnerDashboardTest extends TestCase
             ->assertJsonCount(1, 'data.visites_aujourdhui')
             ->assertJsonCount(1, 'data.prochaines_visites')
             ->assertJsonCount(1, 'data.visites_recentes');
+    }
+
+
+    public function test_review_statistics_include_only_published_reviews_for_owned_listings(): void
+    {
+        $ownerRole = Role::create([
+            'name' => 'owner',
+            'display_name' => 'Proprietaire',
+            'is_active' => true,
+        ]);
+        $tenantRole = Role::create([
+            'name' => 'tenant',
+            'display_name' => 'Locataire',
+            'is_active' => true,
+        ]);
+
+        $owner = User::factory()->create();
+        $owner->roles()->attach($ownerRole);
+        $otherOwner = User::factory()->create();
+        $otherOwner->roles()->attach($ownerRole);
+        $tenantA = User::factory()->create();
+        $tenantA->roles()->attach($tenantRole);
+        $tenantB = User::factory()->create();
+        $tenantB->roles()->attach($tenantRole);
+        $tenantC = User::factory()->create();
+        $tenantC->roles()->attach($tenantRole);
+
+        $ownedListing = $this->createListing($owner, 'published', 'available');
+        $otherListing = $this->createListing($otherOwner, 'published', 'available');
+
+        $publishedVisit = $this->createVisit($ownedListing, $tenantA, $owner, 'completed');
+        ListingReview::create([
+            'listing_id' => $ownedListing->id,
+            'tenant_id' => $tenantA->id,
+            'visit_id' => $publishedVisit->id,
+            'rating' => 4,
+            'content' => 'Avis publié.',
+            'status' => 'published',
+        ]);
+
+        $hiddenVisit = $this->createVisit($ownedListing, $tenantB, $owner, 'completed');
+        ListingReview::create([
+            'listing_id' => $ownedListing->id,
+            'tenant_id' => $tenantB->id,
+            'visit_id' => $hiddenVisit->id,
+            'rating' => 1,
+            'content' => 'Avis non publié.',
+            'status' => 'hidden',
+        ]);
+
+        $otherVisit = $this->createVisit($otherListing, $tenantC, $otherOwner, 'completed');
+        ListingReview::create([
+            'listing_id' => $otherListing->id,
+            'tenant_id' => $tenantC->id,
+            'visit_id' => $otherVisit->id,
+            'rating' => 5,
+            'content' => 'Avis autre propriétaire.',
+            'status' => 'published',
+        ]);
+
+        Sanctum::actingAs($owner);
+
+        $this->getJson('/api/v1/proprietaire/dashboard')
+            ->assertOk()
+            ->assertJsonPath('data.statistics.avis_total', 2)
+            ->assertJsonPath('data.statistics.avis_publies', 1)
+            ->assertJsonPath('data.statistics.note_moyenne', 4)
+            ->assertJsonPath('data.statistics.avis_sans_reponse', 1)
+            ->assertJsonCount(1, 'data.avis_recents');
+    }
+
+    public function test_inactive_owner_cannot_open_owner_dashboard(): void
+    {
+        $ownerRole = Role::create([
+            'name' => 'owner',
+            'display_name' => 'Proprietaire',
+            'is_active' => true,
+        ]);
+        $owner = User::factory()->create();
+        $owner->roles()->attach($ownerRole);
+        $owner->forceFill(['is_active' => false])->save();
+
+        Sanctum::actingAs($owner);
+
+        $this->getJson('/api/v1/proprietaire/dashboard')->assertForbidden();
     }
 
     public function test_seller_only_account_cannot_use_owner_dashboard(): void
