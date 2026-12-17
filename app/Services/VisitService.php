@@ -329,6 +329,36 @@ class VisitService
         });
     }
 
+    public function expireIfOverdue(Visit $candidate, int $responseHours): bool
+    {
+        return DB::transaction(function () use ($candidate, $responseHours) {
+            $visit = Visit::query()
+                ->whereKey($candidate->id)
+                ->lockForUpdate()
+                ->first();
+
+            if (! $visit
+                || $visit->status !== 'pending'
+                || ! $visit->created_at
+                || $visit->created_at->gt(now()->subHours($responseHours))) {
+                return false;
+            }
+
+            $oldStatus = $visit->status;
+            $visit->forceFill(['status' => 'expired'])->save();
+            $this->record($visit, 'expired', $oldStatus, 'expired', null);
+            $this->notify(
+                $visit,
+                [$visit->tenant_id, $visit->owner_id],
+                'Demande de visite expirée',
+                'La demande de visite est arrivée à échéance sans réponse.',
+                'expired',
+            );
+
+            return true;
+        });
+    }
+
     public function loadDetails(Visit $visit): Visit
     {
         return $visit->load([
@@ -388,7 +418,7 @@ class VisitService
         string $action,
         ?string $oldStatus,
         string $newStatus,
-        User $actor,
+        ?User $actor,
         ?string $reason = null,
         ?array $metadata = null,
     ): void {
@@ -397,7 +427,7 @@ class VisitService
             'action' => $action,
             'old_status' => $oldStatus,
             'new_status' => $newStatus,
-            'changed_by' => $actor->id,
+            'changed_by' => $actor?->id,
             'reason' => $reason,
             'metadata' => $metadata,
         ]);
