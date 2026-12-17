@@ -315,6 +315,7 @@ class ListingApiTest extends TestCase
         $listing = Listing::create([
             'owner_id' => $this->ownerA->id,
             'title' => 'Maison à publier',
+            'property_type' => 'house',
             'neighborhood' => 'Himbi',
             'monthly_rent' => 150,
             'currency' => 'USD',
@@ -369,6 +370,7 @@ class ListingApiTest extends TestCase
         $listing = Listing::create([
             'owner_id' => $this->ownerA->id,
             'title' => 'Maison à publier',
+            'property_type' => 'house',
             'neighborhood' => 'Himbi',
             'monthly_rent' => 150,
             'currency' => 'USD',
