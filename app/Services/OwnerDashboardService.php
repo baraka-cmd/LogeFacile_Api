@@ -72,7 +72,10 @@ class OwnerDashboardService
             ->limit(5)
             ->get();
 
-        $visitRelations = ['listing.image', 'tenant.profile'];
+        $visitRelations = [
+            'listing' => fn ($query) => $query->withTrashed()->with('image'),
+            'tenant.profile',
+        ];
         $pendingVisitList = (clone $visits)
             ->with($visitRelations)
             ->where(function ($query) {
