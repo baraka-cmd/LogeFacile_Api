@@ -40,21 +40,27 @@ class OwnerDashboardTest extends TestCase
         $this->createListing($ownerA, 'draft', 'available');
         $flagged = $this->createListing($ownerA, 'published', 'available');
         $flagged->update(['moderation_status' => 'flagged']);
+        $removed = $this->createListing($ownerA, 'published', 'available');
+        $removed->update([
+            'moderation_status' => 'removed',
+            'moderation_reason' => 'Annonce non conforme aux règles de publication.',
+        ]);
         $this->createListing($ownerB, 'published', 'available');
 
         Sanctum::actingAs($ownerA);
 
         $this->getJson('/api/v1/proprietaire/dashboard')
             ->assertOk()
-            ->assertJsonPath('data.statistics.total_annonces', 4)
+            ->assertJsonPath('data.statistics.total_annonces', 5)
             ->assertJsonPath('data.statistics.logements_disponibles', 1)
             ->assertJsonPath('data.statistics.annonces_brouillon', 1)
-            ->assertJsonPath('data.statistics.annonces_a_corriger', 1)
+            ->assertJsonPath('data.statistics.annonces_a_corriger', 2)
             ->assertJsonPath('data.statistics.logements_loues', 1)
-            ->assertJsonCount(4, 'data.dernieres_annonces')
+            ->assertJsonCount(5, 'data.dernieres_annonces')
             ->assertJsonPath('data.dernieres_annonces.0.owner_id', $ownerA->id)
             ->assertJsonFragment(['status' => 'draft'])
-            ->assertJsonFragment(['moderation_status' => 'flagged']);
+            ->assertJsonFragment(['moderation_status' => 'flagged'])
+            ->assertJsonFragment(['moderation_status' => 'removed']);
 
         Sanctum::actingAs($tenant);
         $this->getJson('/api/v1/proprietaire/dashboard')->assertForbidden();
