@@ -25,6 +25,7 @@ class OwnerListingIndexRequest extends FormRequest
             'currency' => ['nullable', 'string', Rule::in(['USD', 'CDF'])],
             'created_from' => ['nullable', 'date_format:Y-m-d'],
             'created_to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:created_from'],
+            'page' => ['nullable', 'integer', 'min:1'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:50'],
         ];
     }
