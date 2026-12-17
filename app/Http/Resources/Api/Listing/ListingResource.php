@@ -32,7 +32,7 @@ class ListingResource extends JsonResource
 
         return [
             'id' => $this->id,
-            'owner_id' => $hidePrivateListingFields ? $this->when(false) : $this->owner_id,
+            'owner_id' => $this->when(! $hidePrivateListingFields, $this->owner_id),
             'title' => $this->title,
             'property_type' => $this->property_type,
             'neighborhood' => $this->neighborhood,
@@ -42,15 +42,9 @@ class ListingResource extends JsonResource
             'description' => $this->description,
             'status' => $this->status,
             'availability_status' => $this->availability_status,
-            'moderation_status' => $hidePrivateListingFields
-                ? $this->when(false)
-                : $this->moderation_status,
-            'moderation_reason' => $hidePrivateListingFields
-                ? $this->when(false)
-                : $this->moderation_reason,
-            'archived_at' => $hidePrivateListingFields
-                ? $this->when(false)
-                : $this->deleted_at?->toISOString(),
+            'moderation_status' => $this->when(! $hidePrivateListingFields, $this->moderation_status),
+            'moderation_reason' => $this->when(! $hidePrivateListingFields, $this->moderation_reason),
+            'archived_at' => $this->when(! $hidePrivateListingFields, $this->deleted_at?->toISOString()),
             'photo' => $image ? [
                 'id' => $image->id,
                 'url' => $image->url,
