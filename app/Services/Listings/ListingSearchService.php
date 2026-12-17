@@ -17,50 +17,52 @@ class ListingSearchService
 
         $term = trim((string) ($filters['q'] ?? ''));
         if ($term !== '') {
-            $query->where(function (Builder $builder) use ($term): void {
-                $pattern = '%' . $term . '%';
-                $builder->where('title', 'like', $pattern)
-                    ->orWhere('neighborhood', 'like', $pattern)
-                    ->orWhere('property_type', 'like', $pattern)
-                    ->orWhere('description', 'like', $pattern);
+            $pattern = '%'.str_replace(['\\\\', '%', '_'], ['\\\\\\\\', '\\%', '\\_'], $term).'%';
+            $query->where(function (Builder $builder) use ($pattern): void {
+                foreach (['title', 'neighborhood', 'province', 'city', 'territory', 'commune', 'property_type', 'description'] as $index => $column) {
+                    $method = $index === 0 ? 'where' : 'orWhere';
+                    $builder->{$method}($column, 'like', $pattern);
+                }
             });
         }
 
-        if (! empty($filters['quartier'])) {
-            $query->where('neighborhood', 'like', '%' . trim($filters['quartier']) . '%');
+        foreach ([
+            'quartier' => 'neighborhood',
+            'province' => 'province',
+            'ville' => 'city',
+            'territoire' => 'territory',
+            'commune' => 'commune',
+        ] as $filter => $column) {
+            if (!empty($filters[$filter])) {
+                $query->where($column, 'like', '%'.trim($filters[$filter]).'%');
+            }
         }
 
-        if (! empty($filters['currency'])) {
+        if (isset($filters['currency'])) {
             $query->where('currency', $filters['currency']);
         }
-
         if (isset($filters['loyer_min'])) {
             $query->where('monthly_rent', '>=', (float) $filters['loyer_min']);
         }
-
         if (isset($filters['loyer_max'])) {
             $query->where('monthly_rent', '<=', (float) $filters['loyer_max']);
         }
-
-        if (isset($filters['chambres'])) {
-            $query->where('bedrooms', (int) $filters['chambres']);
+        if (isset($filters['bedrooms_min'])) {
+            $query->where('bedrooms', '>=', (int) $filters['bedrooms_min']);
+        } elseif (isset($filters['chambres'])) {
+            $operator = ($filters['bedrooms_mode'] ?? 'exact') === 'minimum' ? '>=' : '=';
+            $query->where('bedrooms', $operator, (int) $filters['chambres']);
         }
-
-        if (! empty($filters['property_type'])) {
+        if (!empty($filters['property_type'])) {
             $query->where('property_type', $filters['property_type']);
         }
 
         match ($filters['sort'] ?? 'recent') {
-            'popular' => $query->orderByDesc('favorites_count')
-                ->orderByDesc('created_at')
-                ->orderByDesc('id'),
-            'rent_asc' => $query->orderBy('monthly_rent')
-                ->orderByDesc('created_at')
-                ->orderByDesc('id'),
-            'rent_desc' => $query->orderByDesc('monthly_rent')
-                ->orderByDesc('created_at')
-                ->orderByDesc('id'),
-            default => $query->orderByDesc('created_at')->orderByDesc('id'),
+            'popular' => $query->orderByDesc('favorites_count')->orderByDesc('published_at')->orderByDesc('id'),
+            'rent_asc' => $query->orderBy('monthly_rent')->orderByDesc('published_at')->orderByDesc('id'),
+            'rent_desc' => $query->orderByDesc('monthly_rent')->orderByDesc('published_at')->orderByDesc('id'),
+            'bedrooms_desc' => $query->orderByDesc('bedrooms')->orderByDesc('published_at')->orderByDesc('id'),
+            default => $query->orderByDesc('published_at')->orderByDesc('created_at')->orderByDesc('id'),
         };
 
         return $query->paginate(
@@ -71,12 +73,6 @@ class ListingSearchService
         );
     }
 
-    /**
-     * National totals are calculated from the complete visible catalogue,
-     * never from the current paginated result set.
-     *
-     * @return array<int, array{type: string, label: string, available_listings_count: int, is_featured: bool}>
-     */
     public function propertyTypeCounts(): array
     {
         $counts = Listing::query()
@@ -92,14 +88,25 @@ class ListingSearchService
             'villa' => 'Villa',
         ];
 
-        return collect($labels)->map(
-            fn (string $label, string $type): array => [
-                'type' => $type,
-                'label' => $label,
-                'available_listings_count' => (int) ($counts[$type] ?? 0),
-                // No editorial/featured flag exists yet; do not fabricate one.
-                'is_featured' => false,
+        return collect([[
+            'id' => 0,
+            'slug' => 'all',
+            'name' => 'Tous',
+            'icon' => 'home_work',
+            'listings_count' => (int) Listing::query()->visibleInCatalog()->count(),
+        ]])->concat(collect($labels)->map(
+            fn (string $label, string $type, int $index): array => [
+                'id' => $index + 1,
+                'slug' => $type,
+                'name' => $label,
+                'icon' => match ($type) {
+                    'apartment' => 'apartment',
+                    'house' => 'home',
+                    'studio' => 'studio',
+                    'villa' => 'villa',
+                },
+                'listings_count' => (int) ($counts[$type] ?? 0),
             ],
-        )->values()->all();
+        ))->values()->all();
     }
 }
