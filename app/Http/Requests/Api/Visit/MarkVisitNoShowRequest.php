@@ -15,7 +15,7 @@ class MarkVisitNoShowRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'no_show_by' => ['required', Rule::in(['tenant', 'owner', 'both', 'unknown'])],
+            'no_show_by' => ['sometimes', 'nullable', Rule::in(['tenant', 'owner', 'both', 'unknown'])],
             'reason' => ['nullable', 'string', 'max:1000'],
         ];
     }
