@@ -16,17 +16,45 @@ class ListingFavoriteController extends Controller
     {
         $favorites = $request->user()
             ->listingFavorites()
+            ->whereHas('listing', fn ($query) => $query
+                ->where('status', 'published')
+                ->where(fn ($visibility) => $visibility
+                    ->whereNull('moderation_status')
+                    ->orWhere('moderation_status', '!=', 'removed')))
             ->with(['listing.image', 'listing.owner.profile'])
-            ->latest()
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
             ->get()
-            ->map
-            ->listing
-            ->filter(fn (?Listing $listing) => $listing !== null && $listing->isPublished());
+            ->map(fn (ListingFavorite $favorite) => $favorite->listing)
+            ->filter()
+            ->values();
 
         return response()->json([
             'success' => true,
             'message' => 'Favoris récupérés avec succès.',
             'data' => ListingResource::collection($favorites),
+            'meta' => [
+                'total' => $favorites->count(),
+            ],
+        ]);
+    }
+
+    /**
+     * Remove all favorites belonging to the authenticated tenant.
+     */
+    public function destroyAll(Request $request): JsonResponse
+    {
+        $deletedCount = $request->user()
+            ->listingFavorites()
+            ->delete();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Tous les favoris ont été retirés.',
+            'data' => [
+                'deleted_count' => $deletedCount,
+                'is_empty' => true,
+            ],
         ]);
     }
 
