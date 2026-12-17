@@ -23,13 +23,23 @@ class PublicListingController extends Controller
 
         $this->applySearchFilters($query, $filters);
 
-        match ($filters['sort'] ?? 'recent') {
-            'popular' => $query->orderByDesc('favorites_count')->latest('id'),
-            'rent_asc' => $query->orderBy('monthly_rent')->latest('id'),
-            'rent_desc' => $query->orderByDesc('monthly_rent')->latest('id'),
-            'bedrooms_desc' => $query->orderByDesc('bedrooms')->latest('id'),
-            default => $query->latest('id'),
-        };
+        $sort = $filters['sort'] ?? 'recent';
+        if ($sort === 'relevance' && ! empty($filters['q'])) {
+            $term = trim($filters['q']);
+            $pattern = '%'.addcslashes($term, '\\\\%_').'%';
+            $query->orderByRaw(
+                'CASE WHEN title LIKE ? THEN 0 WHEN neighborhood LIKE ? THEN 1 ELSE 2 END',
+                [$pattern, $pattern],
+            )->latest('id');
+        } else {
+            match ($sort) {
+                'popular' => $query->orderByDesc('favorites_count')->latest('id'),
+                'rent_asc' => $query->orderBy('monthly_rent')->latest('id'),
+                'rent_desc' => $query->orderByDesc('monthly_rent')->latest('id'),
+                'bedrooms_desc' => $query->orderByDesc('bedrooms')->latest('id'),
+                default => $query->latest('id'),
+            };
+        }
 
         $perPage = (int) ($filters['per_page'] ?? 15);
         $listings = $query->paginate($perPage, ['*'], 'page', (int) ($filters['page'] ?? 1));
