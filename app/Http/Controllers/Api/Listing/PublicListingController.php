@@ -38,6 +38,11 @@ class PublicListingController extends Controller
         return response()->json([
             'success' => true,
             'data' => $searchService->propertyTypeCounts(),
+            'meta' => [
+                'total_available_listings_count' => Listing::query()
+                    ->visibleInCatalog()
+                    ->count(),
+            ],
         ]);
     }
 
