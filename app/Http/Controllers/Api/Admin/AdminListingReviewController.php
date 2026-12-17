@@ -44,6 +44,11 @@ class AdminListingReviewController extends Controller
                 ->whereKey($report->id)
                 ->lockForUpdate()
                 ->firstOrFail();
+            abort_unless(
+                $lockedReport->status === 'open',
+                409,
+                'Ce signalement a déjà été traité.',
+            );
             $review = $lockedReport->review()->lockForUpdate()->firstOrFail();
 
             if ($request->validated('decision') === 'hide') {
