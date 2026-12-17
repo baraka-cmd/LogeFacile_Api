@@ -23,6 +23,8 @@ class ListingReviewService
      */
     public function eligibility(User $tenant, Listing $listing): array
     {
+        $this->assertTenantCanReview($tenant);
+
         if (! $listing->isPublished()) {
             abort(404, 'Annonce introuvable.');
         }
@@ -62,6 +64,8 @@ class ListingReviewService
         array $validated,
         array $images = [],
     ): ListingReview {
+        $this->assertTenantCanReview($tenant);
+
         if (! $listing->isPublished()) {
             abort(404, 'Annonce introuvable.');
         }
@@ -269,6 +273,15 @@ class ListingReviewService
                 'page',
                 (int) ($filters['page'] ?? 1),
             );
+    }
+
+    private function assertTenantCanReview(User $tenant): void
+    {
+        abort_unless(
+            $tenant->isTenant() && ! $tenant->isOwner() && ! $tenant->isSeller(),
+            403,
+            'La publication des avis est réservée aux locataires.',
+        );
     }
 
     public function respondToReview(User $owner, ListingReview $review, string $content): ListingReviewResponse
