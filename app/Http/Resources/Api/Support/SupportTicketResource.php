@@ -38,8 +38,8 @@ class SupportTicketResource extends JsonResource
             'last_reply_at' => $this->last_reply_at?->format('Y-m-d H:i:s'),
 
             'unread_messages_count' => $this->when(
-                isset($this->unread_messages_count),
-                $this->unread_messages_count
+                isset($this->unread_admin_messages_count),
+                (int) $this->unread_admin_messages_count
             ),
 
             'messages_count' => $this->when(
@@ -68,9 +68,10 @@ class SupportTicketResource extends JsonResource
                 $this->whenLoaded('messages')
             ),
 
-            'last_message' => $this->whenLoaded('messages', function () {
-                $lastMessage = $this->messages->sortByDesc('created_at')->first();
-                return $lastMessage ? new TicketMessageResource($lastMessage) : null;
+            'last_message' => $this->whenLoaded('latestMessage', function () {
+                return $this->latestMessage
+                    ? new TicketMessageResource($this->latestMessage)
+                    : null;
             }),
 
             'created_at' => $this->created_at?->format('Y-m-d H:i:s'),
