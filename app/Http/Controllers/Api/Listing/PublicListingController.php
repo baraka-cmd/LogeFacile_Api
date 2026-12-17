@@ -150,10 +150,11 @@ class PublicListingController extends Controller
         if (isset($filters['loyer_max'])) {
             $query->where('monthly_rent', '<=', (float) $filters['loyer_max']);
         }
-        if (isset($filters['chambres'])) {
-            $query->where('bedrooms', (int) $filters['chambres']);
-        } elseif (isset($filters['bedrooms_min'])) {
+        if (isset($filters['bedrooms_min'])) {
             $query->where('bedrooms', '>=', (int) $filters['bedrooms_min']);
+        } elseif (isset($filters['chambres'])) {
+            $operator = ($filters['bedrooms_mode'] ?? 'exact') === 'minimum' ? '>=' : '=';
+            $query->where('bedrooms', $operator, (int) $filters['chambres']);
         }
         if (! empty($filters['property_type'])) {
             $query->where('property_type', $filters['property_type']);
