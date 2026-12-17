@@ -571,6 +571,37 @@ class ListingFavoriteAndPublicApiTest extends TestCase
     }
 
 
+    public function test_public_catalog_prioritizes_title_matches_for_relevance_sort(): void
+    {
+        $neighborhoodMatch = Listing::create([
+            'owner_id' => $this->owner->id,
+            'title' => 'Maison familiale',
+            'neighborhood' => 'Himbi',
+            'monthly_rent' => 180,
+            'currency' => 'USD',
+            'bedrooms' => 2,
+            'description' => 'Logement disponible.',
+            'status' => 'published',
+            'availability_status' => 'available',
+        ]);
+        $titleMatch = Listing::create([
+            'owner_id' => $this->owner->id,
+            'title' => 'Appartement à Himbi',
+            'neighborhood' => 'Katindo',
+            'monthly_rent' => 220,
+            'currency' => 'USD',
+            'bedrooms' => 3,
+            'description' => 'Logement disponible.',
+            'status' => 'published',
+            'availability_status' => 'available',
+        ]);
+
+        $this->getJson('/api/v1/annonces?q=Himbi&sort=relevance')
+            ->assertOk()
+            ->assertJsonPath('data.0.id', $titleMatch->id)
+            ->assertJsonPath('data.1.id', $neighborhoodMatch->id);
+    }
+
     public function test_public_catalog_supports_minimum_bedroom_mode_and_requires_currency_for_rent_filters(): void
     {
         foreach ([2, 3, 4] as $bedrooms) {
