@@ -11,19 +11,53 @@ class OwnerDashboardService
 {
     public function dashboard(User $owner): array
     {
-        $baseQuery = Listing::query()->where('owner_id', $owner->id);
+        // Toutes les requêtes sont limitées au propriétaire authentifié.
+        $listings = Listing::query()->where('owner_id', $owner->id);
+        $visits = Visit::query()->where('owner_id', $owner->id);
+        $reviews = ListingReview::query()->whereHas(
+            'listing',
+            fn ($query) => $query->where('owner_id', $owner->id),
+        );
 
-        $total = (clone $baseQuery)->count();
-        $available = (clone $baseQuery)
-            ->where('status', 'published')
-            ->where('availability_status', 'available')
-            ->where('moderation_status', 'normal')
-            ->count();
-        $rented = (clone $baseQuery)
-            ->where('availability_status', 'rented')
-            ->count();
+        $todayStart = now()->startOfDay();
+        $tomorrowStart = $todayStart->copy()->addDay();
 
-        $recentListings = (clone $baseQuery)
+        $statistics = [
+            'total_annonces' => (clone $listings)->count(),
+            'logements_disponibles' => (clone $listings)
+                ->where('status', 'published')
+                ->where('availability_status', 'available')
+                ->where('moderation_status', 'normal')
+                ->count(),
+            'logements_loues' => (clone $listings)
+                ->where('availability_status', 'rented')
+                ->count(),
+            'annonces_brouillon' => (clone $listings)->where('status', 'draft')->count(),
+            // Le modèle de modération actuel expose normal, flagged et removed.
+            'annonces_a_corriger' => (clone $listings)
+                ->where('moderation_status', 'flagged')
+                ->count(),
+            'visites_en_attente' => (clone $visits)->where('status', 'pending')->count(),
+            'visites_aujourdhui' => (clone $visits)
+                ->where('status', 'confirmed')
+                ->whereBetween('scheduled_at', [$todayStart, $tomorrowStart])
+                ->count(),
+            'visites_a_venir' => (clone $visits)
+                ->where('status', 'confirmed')
+                ->where('scheduled_at', '>=', $tomorrowStart)
+                ->count(),
+            'avis_total' => (clone $reviews)->count(),
+            'avis_publies' => (clone $reviews)->where('status', 'published')->count(),
+            'note_moyenne' => round((float) ((clone $reviews)
+                ->where('status', 'published')
+                ->avg('rating') ?? 0), 1),
+            'avis_sans_reponse' => (clone $reviews)
+                ->where('status', 'published')
+                ->whereDoesntHave('response')
+                ->count(),
+        ];
+
+        $recentListings = (clone $listings)
             ->where('status', 'published')
             ->where('moderation_status', 'normal')
             ->with('image')
@@ -31,76 +65,85 @@ class OwnerDashboardService
             ->limit(5)
             ->get();
 
-        $visitBaseQuery = Visit::query()->where('owner_id', $owner->id);
-        $pendingVisits = (clone $visitBaseQuery)->where('status', 'pending')->count();
-        $upcomingVisits = (clone $visitBaseQuery)
-            ->where('status', 'confirmed')
-            ->whereNotNull('scheduled_at')
-            ->where('scheduled_at', '>=', now())
-            ->count();
-        $todayVisits = (clone $visitBaseQuery)
-            ->where('status', 'confirmed')
-            ->whereDate('scheduled_at', now()->toDateString())
-            ->count();
-
-        $reviewQuery = ListingReview::query()->whereHas('listing', function ($query) use ($owner) {
-            $query->where('owner_id', $owner->id);
-        });
-        $reviewStats = [
-            'total' => (clone $reviewQuery)->count(),
-            'published' => (clone $reviewQuery)->where('status', 'published')->count(),
-            'average_rating' => (clone $reviewQuery)
-                ->where('status', 'published')
-                ->avg('rating'),
-            'unanswered' => (clone $reviewQuery)
-                ->where('status', 'published')
-                ->whereDoesntHave('response')
-                ->count(),
-        ];
-
-        $recentVisits = (clone $visitBaseQuery)
-            ->with(['listing.image', 'tenant.profile'])
-            ->latest('updated_at')
+        $visitRelations = ['listing.image', 'tenant.profile'];
+        $pendingVisitList = (clone $visits)
+            ->with($visitRelations)
+            ->where('status', 'pending')
+            ->latest('created_at')
             ->limit(5)
             ->get();
 
-        $upcomingVisitList = (clone $visitBaseQuery)
-            ->with(['listing.image', 'tenant.profile'])
+        $todayVisitList = (clone $visits)
+            ->with($visitRelations)
             ->where('status', 'confirmed')
-            ->whereNotNull('scheduled_at')
-            ->where('scheduled_at', '>=', now())
+            ->whereBetween('scheduled_at', [$todayStart, $tomorrowStart])
             ->orderBy('scheduled_at')
             ->limit(5)
             ->get();
 
-        $recentReviews = (clone $reviewQuery)
-            ->with(['listing.image', 'tenant.profile'])
-            ->where('status', 'published')
+        $upcomingVisitList = (clone $visits)
+            ->with($visitRelations)
+            ->where('status', 'confirmed')
+            ->where('scheduled_at', '>=', $tomorrowStart)
+            ->orderBy('scheduled_at')
+            ->limit(5)
+            ->get();
+
+        // L'activité récente exclut les demandes en attente et les rendez-vous
+        // confirmés aujourd'hui ou dans le futur, déjà affichés ci-dessus.
+        $recentVisits = (clone $visits)
+            ->with($visitRelations)
+            ->where(function ($query) use ($todayStart) {
+                $query->whereNotIn('status', ['pending', 'confirmed'])
+                    ->orWhere(function ($confirmed) use ($todayStart) {
+                        $confirmed->where('status', 'confirmed')
+                            ->where('scheduled_at', '<', $todayStart);
+                    });
+            })
             ->latest('updated_at')
             ->limit(5)
             ->get();
 
+        $recentReviews = (clone $reviews)
+            ->with(['listing.image', 'tenant.profile'])
+            ->where('status', 'published')
+            ->latest('created_at')
+            ->limit(5)
+            ->get();
+
         $alerts = [];
-        if ($pendingVisits > 0) {
+        if ($statistics['visites_en_attente'] > 0) {
             $alerts[] = [
                 'id' => 'pending_visits',
-                'title' => $pendingVisits === 1 ? '1 demande de visite' : $pendingVisits.' demandes de visite',
+                'title' => $statistics['visites_en_attente'] === 1
+                    ? '1 demande de visite'
+                    : $statistics['visites_en_attente'].' demandes de visite',
                 'message' => 'À examiner',
                 'action' => 'owner_visits_pending',
             ];
         }
-        if ($todayVisits > 0) {
+        if ($statistics['visites_aujourdhui'] > 0) {
             $alerts[] = [
                 'id' => 'today_visits',
-                'title' => $todayVisits === 1 ? '1 visite prévue aujourd’hui' : $todayVisits.' visites prévues aujourd’hui',
-                'message' => 'Consultez les détails',
+                'title' => $statistics['visites_aujourdhui'] === 1
+                    ? '1 visite prévue aujourd’hui'
+                    : $statistics['visites_aujourdhui'].' visites prévues aujourd’hui',
+                'message' => 'Consultez les détails de vos rendez-vous',
                 'action' => 'owner_visits_today',
             ];
         }
-        if ($reviewStats['unanswered'] > 0) {
+        if ($statistics['annonces_a_corriger'] > 0) {
+            $alerts[] = [
+                'id' => 'listings_flagged',
+                'title' => $statistics['annonces_a_corriger'].' annonce(s) signalée(s) par la modération',
+                'message' => 'Consultez le motif et mettez vos annonces à jour',
+                'action' => 'owner_listings_attention',
+            ];
+        }
+        if ($statistics['avis_sans_reponse'] > 0) {
             $alerts[] = [
                 'id' => 'unanswered_reviews',
-                'title' => $reviewStats['unanswered'].' avis sans réponse',
+                'title' => $statistics['avis_sans_reponse'].' avis sans réponse',
                 'message' => 'Répondez aux locataires',
                 'action' => 'owner_reviews',
             ];
@@ -108,19 +151,10 @@ class OwnerDashboardService
 
         return [
             'owner' => $owner->loadMissing('profile'),
-            'statistics' => [
-                'total_annonces' => $total,
-                'logements_disponibles' => $available,
-                'logements_loues' => $rented,
-                'visites_en_attente' => $pendingVisits,
-                'visites_a_venir' => $upcomingVisits,
-                'visites_aujourdhui' => $todayVisits,
-                'avis_total' => (int) $reviewStats['total'],
-                'avis_publies' => (int) $reviewStats['published'],
-                'note_moyenne' => round((float) ($reviewStats['average_rating'] ?? 0), 1),
-                'avis_sans_reponse' => (int) $reviewStats['unanswered'],
-            ],
+            'statistics' => $statistics,
             'recent_listings' => $recentListings,
+            'pending_visits' => $pendingVisitList,
+            'today_visits' => $todayVisitList,
             'recent_visits' => $recentVisits,
             'upcoming_visits' => $upcomingVisitList,
             'recent_reviews' => $recentReviews,
@@ -132,17 +166,22 @@ class OwnerDashboardService
     private function ownerOnboarding(User $owner): array
     {
         $profile = $owner->profile;
-        $baseQuery = Listing::query()->where('owner_id', $owner->id);
-        $firstListing = (clone $baseQuery)->exists();
-        $published = (clone $baseQuery)->where('status', 'published')->exists();
+        $listings = Listing::query()->where('owner_id', $owner->id);
+
         $profileCompleted = filled($profile?->first_name)
             && filled($profile?->last_name)
             && filled($profile?->phone);
-        $sellerProfile = $owner->sellerProfile;
-        $accountVerified = $owner->email_verified_at !== null
-            || $sellerProfile?->is_verified === true
-            || $sellerProfile?->kyc_status === 'verified';
-        $qualityListing = (clone $baseQuery)
+        // Aucun système KYC propriétaire distinct n'existe actuellement.
+        // Ne pas assimiler le KYC vendeur à une vérification propriétaire.
+        $emailVerified = $owner->email_verified_at !== null;
+        $published = (clone $listings)->where('status', 'published')->exists();
+        $available = (clone $listings)
+            ->where('status', 'published')
+            ->where('availability_status', 'available')
+            ->where('moderation_status', 'normal')
+            ->exists();
+
+        $qualityListing = (clone $listings)
             ->where('status', 'published')
             ->where('availability_status', 'available')
             ->where('moderation_status', 'normal')
@@ -151,7 +190,8 @@ class OwnerDashboardService
             ->where('neighborhood', '!=', '')
             ->where('description', '!=', '')
             ->where('monthly_rent', '>', 0)
-            ->exists();
+            ->orderBy('id')
+            ->first(['id']);
 
         $steps = [
             [
@@ -161,10 +201,10 @@ class OwnerDashboardService
                 'action' => 'owner_profile',
             ],
             [
-                'id' => 'account_verified',
-                'title' => 'Vérifiez votre compte',
-                'completed' => (bool) $accountVerified,
-                'action' => 'owner_verification',
+                'id' => 'email_verified',
+                'title' => 'Confirmez votre adresse e-mail',
+                'completed' => $emailVerified,
+                'action' => 'owner_profile',
             ],
             [
                 'id' => 'first_listing_published',
@@ -175,17 +215,15 @@ class OwnerDashboardService
             [
                 'id' => 'availability_confirmed',
                 'title' => 'Confirmez la disponibilité',
-                'completed' => (clone $baseQuery)
-                    ->where('status', 'published')
-                    ->where('availability_status', 'available')
-                    ->exists(),
+                'completed' => $available,
                 'action' => 'manage_listings',
             ],
             [
                 'id' => 'first_listing_quality_checked',
                 'title' => 'Finalisez la qualité de votre annonce',
-                'completed' => $qualityListing,
+                'completed' => $qualityListing !== null,
                 'action' => 'listing_detail',
+                'listing_id' => $qualityListing?->id,
             ],
         ];
 
