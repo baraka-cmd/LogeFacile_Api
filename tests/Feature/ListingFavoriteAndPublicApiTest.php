@@ -285,7 +285,7 @@ class ListingFavoriteAndPublicApiTest extends TestCase
 
     public function test_public_catalog_rejects_invalid_filters_and_pagination(): void
     {
-        $this->getJson('/api/v1/annonces?quartier='.str_repeat('a', 151).'&loyer_max=0&chambres=0&property_type=castle&page=0&per_page=51')
+        $this->getJson('/api/v1/annonces?quartier='.str_repeat('a', 151).'&loyer_max=0&currency=USD&chambres=0&property_type=castle&page=0&per_page=51')
             ->assertUnprocessable()
             ->assertJsonValidationErrors([
                 'quartier',
