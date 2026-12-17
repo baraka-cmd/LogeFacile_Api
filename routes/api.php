@@ -199,6 +199,10 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'user.active'])->group(function
             Route::get('/summary', [ListingReviewController::class, 'ownerSummary']);
             Route::get('/listings', [ListingReviewController::class, 'ownerListings']);
             Route::get('/', [ListingReviewController::class, 'ownerIndex']);
+            Route::get('/{review}', [ListingReviewController::class, 'ownerShow'])->whereNumber('review');
+            Route::post('/{review}/reports', [ListingReviewController::class, 'report'])
+                ->whereNumber('review')
+                ->middleware('throttle:5,1');
             Route::post('/{review}/response', [ListingReviewController::class, 'respond'])
                 ->whereNumber('review');
             Route::put('/{review}/response', [ListingReviewController::class, 'respond'])
