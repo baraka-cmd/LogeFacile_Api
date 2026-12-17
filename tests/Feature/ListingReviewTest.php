@@ -323,6 +323,129 @@ class ListingReviewTest extends TestCase
         ])->assertOk();
     }
 
+    public function test_owner_can_read_only_the_full_detail_of_an_owned_review(): void
+    {
+        $visit = $this->completedVisit($this->tenant, $this->listing);
+        $review = ListingReview::create([
+            'listing_id' => $this->listing->id,
+            'tenant_id' => $this->tenant->id,
+            'visit_id' => $visit->id,
+            'rating' => 4,
+            'condition_rating' => 3,
+            'listing_accuracy_rating' => 4,
+            'location_rating' => 5,
+            'owner_behavior_rating' => 4,
+            'value_rating' => 3,
+            'title' => 'Bonne visite',
+            'content' => 'Le logement est agréable.',
+            'status' => 'published',
+        ]);
+
+        Sanctum::actingAs($this->owner);
+        $this->getJson("/api/v1/owner/reviews/{$review->id}")
+            ->assertOk()
+            ->assertJsonPath('data.id', $review->id)
+            ->assertJsonPath('data.condition_rating', 3)
+            ->assertJsonPath('data.listing_accuracy_rating', 4)
+            ->assertJsonPath('data.visit.status', 'completed')
+            ->assertJsonPath('data.visit.reference', $visit->reference)
+            ->assertJsonPath('data.listing.title', 'Maison Himbi');
+
+        Sanctum::actingAs($this->otherOwner);
+        $this->getJson("/api/v1/owner/reviews/{$review->id}")->assertNotFound();
+    }
+
+    public function test_owner_report_is_audited_without_hiding_the_review(): void
+    {
+        $visit = $this->completedVisit($this->tenant, $this->listing);
+        $review = ListingReview::create([
+            'listing_id' => $this->listing->id,
+            'tenant_id' => $this->tenant->id,
+            'visit_id' => $visit->id,
+            'rating' => 2,
+            'content' => 'Contenu à examiner par la plateforme.',
+            'status' => 'published',
+        ]);
+
+        Sanctum::actingAs($this->owner);
+        $this->postJson("/api/v1/owner/reviews/{$review->id}/reports", [
+            'reason' => 'unrelated_content',
+            'details' => 'Le commentaire ne concerne pas cette annonce.',
+        ])->assertCreated()->assertJsonPath('data.status', 'open');
+
+        $this->assertDatabaseHas('listing_review_reports', [
+            'listing_review_id' => $review->id,
+            'owner_id' => $this->owner->id,
+            'reason' => 'unrelated_content',
+            'status' => 'open',
+        ]);
+        $this->assertDatabaseHas('listing_reviews', [
+            'id' => $review->id,
+            'status' => 'published',
+        ]);
+    }
+
+    public function test_owner_response_edits_keep_the_previous_version(): void
+    {
+        $visit = $this->completedVisit($this->tenant, $this->listing);
+        $review = ListingReview::create([
+            'listing_id' => $this->listing->id,
+            'tenant_id' => $this->tenant->id,
+            'visit_id' => $visit->id,
+            'rating' => 5,
+            'content' => 'Très bonne expérience.',
+            'status' => 'published',
+        ]);
+
+        Sanctum::actingAs($this->owner);
+        $this->postJson("/api/v1/owner/reviews/{$review->id}/response", [
+            'content' => 'Merci pour votre avis.',
+        ])->assertOk();
+        $this->putJson("/api/v1/owner/reviews/{$review->id}/response", [
+            'content' => 'Merci pour ce retour détaillé.',
+        ])->assertOk();
+
+        $this->assertDatabaseHas('listing_review_response_revisions', [
+            'owner_id' => $this->owner->id,
+            'content' => 'Merci pour votre avis.',
+        ]);
+        $this->assertDatabaseHas('listing_review_responses', [
+            'listing_review_id' => $review->id,
+            'content' => 'Merci pour ce retour détaillé.',
+        ]);
+    }
+
+    public function test_owner_summary_distinguishes_all_persisted_and_public_reviews(): void
+    {
+        $publishedVisit = $this->completedVisit($this->tenant, $this->listing);
+        $hiddenVisit = $this->completedVisit($this->otherTenant, $this->listing);
+        ListingReview::create([
+            'listing_id' => $this->listing->id,
+            'tenant_id' => $this->tenant->id,
+            'visit_id' => $publishedVisit->id,
+            'rating' => 5,
+            'content' => 'Avis publié.',
+            'status' => 'published',
+        ]);
+        ListingReview::create([
+            'listing_id' => $this->listing->id,
+            'tenant_id' => $this->otherTenant->id,
+            'visit_id' => $hiddenVisit->id,
+            'rating' => 1,
+            'content' => 'Avis masqué.',
+            'status' => 'hidden',
+        ]);
+
+        Sanctum::actingAs($this->owner);
+        $this->getJson('/api/v1/owner/reviews/summary')
+            ->assertOk()
+            ->assertJsonPath('data.total_reviews', 2)
+            ->assertJsonPath('data.published_reviews', 1)
+            ->assertJsonPath('data.hidden_reviews', 1)
+            ->assertJsonPath('data.average_rating', 5)
+            ->assertJsonPath('data.rating_distribution.5', 1);
+    }
+
     private function makeListing(User $owner, string $title): Listing
     {
         return Listing::create([
