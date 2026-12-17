@@ -691,6 +691,15 @@ class ListingFavoriteAndPublicApiTest extends TestCase
             ->assertJsonPath('data.listings.0.title', 'Appartement moderne à Himbi')
             ->assertJsonMissingPath('data.listings.0.owner_id')
             ->assertJsonMissingPath('data.listings.0.owner_phone');
+
+        $this->getJson('/api/v1/annonces/suggestions')
+            ->assertOk()
+            ->assertJsonPath('data.popular_searches.0.query', 'Himbi')
+            ->assertJsonPath('data.popular_searches.0.count', 1);
+
+        $this->getJson('/api/v1/annonces/suggestions?q=H')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['q']);
     }
 
 }
