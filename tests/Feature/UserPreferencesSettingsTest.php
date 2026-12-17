@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Models\Listing;
-use App\Models\Support\Notification;
 use App\Models\User;
 use App\Models\User\Role;
 use App\Models\User\UserNotificationPreference;
