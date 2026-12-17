@@ -18,14 +18,17 @@ class OwnerDashboardResource extends JsonResource
             'proprietaire' => [
                 'nom' => $owner->name,
                 'telephone' => $profile?->phone,
+                'avatar_url' => $profile?->avatar_url,
             ],
             'statistics' => [
                 'total_annonces' => (int) $this->resource['statistics']['total_annonces'],
                 'logements_disponibles' => (int) $this->resource['statistics']['logements_disponibles'],
                 'logements_loues' => (int) $this->resource['statistics']['logements_loues'],
+                'annonces_brouillon' => (int) $this->resource['statistics']['annonces_brouillon'],
+                'annonces_a_corriger' => (int) $this->resource['statistics']['annonces_a_corriger'],
                 'visites_en_attente' => (int) $this->resource['statistics']['visites_en_attente'],
-                'visites_a_venir' => (int) $this->resource['statistics']['visites_a_venir'],
                 'visites_aujourdhui' => (int) $this->resource['statistics']['visites_aujourdhui'],
+                'visites_a_venir' => (int) $this->resource['statistics']['visites_a_venir'],
                 'avis_total' => (int) $this->resource['statistics']['avis_total'],
                 'avis_publies' => (int) $this->resource['statistics']['avis_publies'],
                 'note_moyenne' => (float) $this->resource['statistics']['note_moyenne'],
@@ -33,6 +36,12 @@ class OwnerDashboardResource extends JsonResource
             ],
             'dernieres_annonces' => ListingResource::collection(
                 $this->resource['recent_listings'],
+            )->resolve($request),
+            'demandes_en_attente' => VisitResource::collection(
+                $this->resource['pending_visits'],
+            )->resolve($request),
+            'visites_aujourdhui' => VisitResource::collection(
+                $this->resource['today_visits'],
             )->resolve($request),
             'visites_recentes' => VisitResource::collection(
                 $this->resource['recent_visits'],
