@@ -35,7 +35,7 @@ class OwnerDashboardService
             'annonces_brouillon' => (clone $listings)->where('status', 'draft')->count(),
             // Le modèle de modération actuel expose normal, flagged et removed.
             'annonces_a_corriger' => (clone $listings)
-                ->where('moderation_status', 'flagged')
+                ->whereIn('moderation_status', ['flagged', 'removed'])
                 ->count(),
             'visites_en_attente' => (clone $visits)->where(function ($query) {
                 $query->where('status', 'pending')
@@ -190,7 +190,7 @@ class OwnerDashboardService
             $alerts[] = [
                 'id' => 'listings_flagged',
                 'title' => $statistics['annonces_a_corriger'].' annonce(s) signalée(s) par la modération',
-                'message' => 'Consultez le motif et mettez vos annonces à jour',
+                'message' => 'Consultez les motifs de modération et suivez les indications affichées sur vos annonces',
                 'action' => 'owner_listings_attention',
             ];
         }
