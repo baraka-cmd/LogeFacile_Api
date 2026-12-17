@@ -30,9 +30,11 @@ class VisitService
                 ]);
             }
 
+            $requestedFor = Carbon::parse($data['requested_for']);
             $hasActiveRequest = Visit::query()
                 ->where('listing_id', $listing->id)
                 ->where('tenant_id', $tenant->id)
+                ->where('requested_for', $requestedFor)
                 ->whereIn('status', [
                     'pending',
                     'awaiting_tenant_confirmation',
@@ -43,11 +45,10 @@ class VisitService
 
             if ($hasActiveRequest) {
                 throw ValidationException::withMessages([
-                    'listing_id' => 'Vous avez déjà une demande ou un rendez-vous actif pour ce logement.',
+                    'requested_for' => 'Cette même demande de visite a déjà été envoyée.',
                 ]);
             }
 
-            $requestedFor = Carbon::parse($data['requested_for']);
             $visit = Visit::create([
                 'reference' => 'VST-'.now()->format('Ymd').'-'.Str::upper(Str::random(6)),
                 'listing_id' => $listing->id,
