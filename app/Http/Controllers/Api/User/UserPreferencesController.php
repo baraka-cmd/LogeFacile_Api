@@ -13,7 +13,9 @@ use Illuminate\Support\Facades\DB;
 class UserPreferencesController extends Controller
 {
     private const NOTIFICATION_KEYS = [
+        'visit_updates',
         'listing_updates',
+        'review_updates',
         'favorite_availability',
         'platform_announcements',
     ];
