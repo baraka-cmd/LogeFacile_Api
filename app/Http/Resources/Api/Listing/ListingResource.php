@@ -11,10 +11,10 @@ class ListingResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
-        $isPublicCatalog = str_contains(
-            (string) $request->route()?->getActionName(),
-            'PublicListingController@index',
-        );
+        $routeAction = (string) $request->route()?->getActionName();
+        $isPublicCatalog = str_contains($routeAction, 'PublicListingController@index');
+        $isTenantFavorites = str_contains($routeAction, 'ListingFavoriteController@index');
+        $hidePrivateListingFields = $isPublicCatalog || $isTenantFavorites;
         $image = $this->resource instanceof Listing
             && $this->resource->relationLoaded('image')
             ? $this->resource->image
@@ -32,7 +32,7 @@ class ListingResource extends JsonResource
 
         return [
             'id' => $this->id,
-            'owner_id' => $isPublicCatalog ? $this->when(false) : $this->owner_id,
+            'owner_id' => $hidePrivateListingFields ? $this->when(false) : $this->owner_id,
             'title' => $this->title,
             'property_type' => $this->property_type,
             'neighborhood' => $this->neighborhood,
@@ -42,13 +42,13 @@ class ListingResource extends JsonResource
             'description' => $this->description,
             'status' => $this->status,
             'availability_status' => $this->availability_status,
-            'moderation_status' => $isPublicCatalog
+            'moderation_status' => $hidePrivateListingFields
                 ? $this->when(false)
                 : $this->moderation_status,
-            'moderation_reason' => $isPublicCatalog
+            'moderation_reason' => $hidePrivateListingFields
                 ? $this->when(false)
                 : $this->moderation_reason,
-            'archived_at' => $isPublicCatalog
+            'archived_at' => $hidePrivateListingFields
                 ? $this->when(false)
                 : $this->deleted_at?->toISOString(),
             'photo' => $image ? [
@@ -66,7 +66,7 @@ class ListingResource extends JsonResource
                 ->values()),
             'favorites_count' => (int) ($this->favorites_count ?? 0),
             'visits_count' => (int) ($this->visits_count ?? 0),
-            'proprietaire' => ! $isPublicCatalog && $owner ? [
+            'proprietaire' => ! $hidePrivateListingFields && $owner ? [
                 'nom' => $ownerName,
                 'telephone' => $ownerProfile?->contact_phone_visible
                     ? $ownerProfile->public_phone
