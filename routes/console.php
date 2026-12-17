@@ -63,6 +63,11 @@ Schedule::command('visits:send-reminders')
     ->withoutOverlapping()
     ->onOneServer();
 
+Schedule::command('visits:expire')
+    ->hourly()
+    ->withoutOverlapping()
+    ->onOneServer();
+
 // --------------------------------------------------
 // NETTOYAGE DES NOTIFICATIONS ANCIENNES
 // --------------------------------------------------
@@ -134,6 +139,7 @@ Schedule::call(function () {
 // |-----------------------------------|---------------------|-------------------------------|
 // | seller:generate-monthly-payouts   | 1er du mois à 2h    | Crée les payouts en attente   |
 // | sanctum:prune-expired             | Tous les jours 3h   | Nettoie les tokens expirés    |
+// | visits:expire                     | Chaque heure        | Expire les demandes anciennes |
 // | cleanup-old-notifications         | Tous les jours 4h   | Nettoie les vieilles notifs   |
 // | refresh-seller-stats              | Tous les jours 5h   | Recalcule les stats vendeur   |
 // | daily-stock-alerts                | Tous les jours 8h   | Alertes stock bas             |

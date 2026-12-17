@@ -8,6 +8,7 @@ use App\Models\User\Role;
 use App\Models\Visit;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -305,6 +306,78 @@ class VisitWorkflowTest extends TestCase
             ->assertJsonValidationErrors('requested_for');
 
         $this->assertDatabaseCount('visits', 1);
+    }
+
+    public function test_stale_pending_request_expires_after_owner_response_window(): void
+    {
+        $visit = $this->requestVisit(now()->addDays(2));
+        DB::table('visits')->where('id', $visit->id)->update([
+            'created_at' => now()->subHours(49),
+            'updated_at' => now()->subHours(49),
+        ]);
+
+        $this->artisan('visits:expire')->assertExitCode(0);
+
+        $this->assertDatabaseHas('visits', [
+            'id' => $visit->id,
+            'status' => 'expired',
+        ]);
+        $this->assertDatabaseHas('visit_status_histories', [
+            'visit_id' => $visit->id,
+            'action' => 'expired',
+            'new_status' => 'expired',
+            'changed_by' => null,
+        ]);
+    }
+
+    public function test_stale_tenant_confirmation_expires_after_proposal_response_window(): void
+    {
+        $visit = $this->requestVisit(now()->addDays(2));
+        Sanctum::actingAs($this->owner);
+        $this->postJson("/api/v1/owner/visits/{$visit->id}/accept")->assertOk();
+
+        DB::table('visits')->where('id', $visit->id)->update([
+            'updated_at' => now()->subHours(25),
+        ]);
+
+        $this->artisan('visits:expire')->assertExitCode(0);
+
+        $this->assertDatabaseHas('visits', [
+            'id' => $visit->id,
+            'status' => 'expired',
+        ]);
+    }
+
+    public function test_expired_reschedule_proposal_restores_the_previous_confirmed_appointment(): void
+    {
+        $initialTime = now()->addDays(2)->setTime(10, 0);
+        $visit = $this->requestVisit($initialTime);
+        $this->confirmVisit($visit);
+
+        Sanctum::actingAs($this->owner);
+        $this->postJson("/api/v1/owner/visits/{$visit->id}/propose-time", [
+            'proposed_for' => now()->addDays(3)->setTime(15, 0)->toISOString(),
+        ])->assertOk();
+
+        DB::table('visits')->where('id', $visit->id)->update([
+            'updated_at' => now()->subHours(25),
+        ]);
+
+        $this->artisan('visits:expire')->assertExitCode(0);
+
+        $this->assertDatabaseHas('visits', [
+            'id' => $visit->id,
+            'status' => 'confirmed',
+            'scheduled_at' => $initialTime->toDateTimeString(),
+            'proposed_for' => null,
+            'proposed_by' => null,
+        ]);
+        $this->assertDatabaseHas('visit_status_histories', [
+            'visit_id' => $visit->id,
+            'action' => 'proposal_expired',
+            'old_status' => 'reschedule_pending',
+            'new_status' => 'confirmed',
+        ]);
     }
 
     public function test_owner_visit_index_returns_global_summary_and_pagination_metadata(): void

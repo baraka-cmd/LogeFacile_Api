@@ -278,6 +278,84 @@ class VisitService
         });
     }
 
+    public function expireIfStale(Visit $visit): bool
+    {
+        return DB::transaction(function () use ($visit) {
+            $locked = Visit::query()
+                ->whereKey($visit->id)
+                ->lockForUpdate()
+                ->first();
+
+            if (! $locked) {
+                return false;
+            }
+
+            $timeoutHours = match ($locked->status) {
+                'pending' => (int) config('visits.expiration.owner_response_hours', 48),
+                'awaiting_tenant_confirmation', 'reschedule_pending' =>
+                    (int) config('visits.expiration.proposal_response_hours', 24),
+                default => null,
+            };
+
+            if ($timeoutHours === null) {
+                return false;
+            }
+
+            $referenceTime = $locked->status === 'pending'
+                ? $locked->created_at
+                : $locked->updated_at;
+
+            if (! $referenceTime || $referenceTime->gt(now()->subHours($timeoutHours))) {
+                return false;
+            }
+
+            $oldStatus = $locked->status;
+            $expiredProposal = $locked->proposed_for;
+            $proposerId = $locked->proposed_by;
+            $restoreConfirmedAppointment = $oldStatus === 'reschedule_pending'
+                && $locked->scheduled_at !== null;
+            $newStatus = $restoreConfirmedAppointment ? 'confirmed' : 'expired';
+
+            $locked->forceFill([
+                'status' => $newStatus,
+                'proposed_for' => $restoreConfirmedAppointment ? null : $locked->proposed_for,
+                'proposed_by' => $restoreConfirmedAppointment ? null : $locked->proposed_by,
+            ])->save();
+
+            $action = $restoreConfirmedAppointment ? 'proposal_expired' : 'expired';
+            $reason = $restoreConfirmedAppointment
+                ? 'La proposition de report a expiré. Le rendez-vous précédent est conservé.'
+                : 'Le délai de réponse à cette demande ou proposition est dépassé.';
+
+            $this->record(
+                $locked,
+                $action,
+                $oldStatus,
+                $newStatus,
+                null,
+                $reason,
+                [
+                    'expired_proposed_for' => $expiredProposal?->toISOString(),
+                    'proposal_author_id' => $proposerId,
+                    'timeout_hours' => $timeoutHours,
+                    'restored_scheduled_at' => $restoreConfirmedAppointment
+                        ? $locked->scheduled_at?->toISOString()
+                        : null,
+                ],
+            );
+
+            $this->notify(
+                $locked,
+                [$locked->tenant_id, $locked->owner_id],
+                $restoreConfirmedAppointment ? 'Proposition de report expirée' : 'Demande de visite expirée',
+                $reason,
+                $action,
+            );
+
+            return true;
+        });
+    }
+
     public function cancel(Visit $visit, User $actor, ?string $reason): Visit
     {
         return DB::transaction(function () use ($visit, $actor, $reason) {
@@ -391,7 +469,7 @@ class VisitService
         string $action,
         ?string $oldStatus,
         string $newStatus,
-        User $actor,
+        ?User $actor,
         ?string $reason = null,
         ?array $metadata = null,
     ): void {
@@ -400,7 +478,7 @@ class VisitService
             'action' => $action,
             'old_status' => $oldStatus,
             'new_status' => $newStatus,
-            'changed_by' => $actor->id,
+            'changed_by' => $actor?->id,
             'reason' => $reason,
             'metadata' => $metadata,
         ]);
