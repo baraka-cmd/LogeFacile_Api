@@ -194,7 +194,12 @@ class PublicListingController extends Controller
         if (! empty($filters['q'])) {
             $parsed = $this->parseSearchTerm(trim($filters['q']));
             if ($parsed['neighborhood'] !== null) {
-                $query->where('neighborhood', 'like', '%'.$parsed['neighborhood'].'%');
+                $neighborhoodPattern = '%'.str_replace(
+                    ['\\', '%', '_'],
+                    ['\\\\', '\\%', '\\_'],
+                    $parsed['neighborhood'],
+                ).'%';
+                $query->where('neighborhood', 'like', $neighborhoodPattern);
             }
             if ($parsed['types'] !== []) {
                 $query->whereIn('property_type', $parsed['types']);
@@ -214,7 +219,12 @@ class PublicListingController extends Controller
         }
 
         if (! empty($filters['quartier'])) {
-            $query->where('neighborhood', 'like', '%'.trim($filters['quartier']).'%');
+            $neighborhoodPattern = '%'.str_replace(
+                ['\\', '%', '_'],
+                ['\\\\', '\\%', '\\_'],
+                trim($filters['quartier']),
+            ).'%';
+            $query->where('neighborhood', 'like', $neighborhoodPattern);
         }
         if (isset($filters['currency'])) {
             $query->where('currency', $filters['currency']);
