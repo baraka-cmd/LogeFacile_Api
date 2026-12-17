@@ -323,6 +323,17 @@ class ListingReviewTest extends TestCase
         ])->assertOk();
     }
 
+    public function test_legacy_seller_role_cannot_access_owner_review_workspace(): void
+    {
+        $sellerRole = Role::firstOrCreate(['name' => 'seller'], ['display_name' => 'Vendeur']);
+        $seller = User::factory()->create(['is_active' => true]);
+        $seller->roles()->attach($sellerRole);
+
+        Sanctum::actingAs($seller);
+        $this->getJson('/api/v1/owner/reviews/summary')->assertForbidden();
+        $this->getJson('/api/v1/owner/reviews')->assertForbidden();
+    }
+
     public function test_owner_can_read_only_the_full_detail_of_an_owned_review(): void
     {
         $visit = $this->completedVisit($this->tenant, $this->listing);
