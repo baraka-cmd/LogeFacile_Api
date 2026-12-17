@@ -16,11 +16,7 @@ class ListingFavoriteController extends Controller
     {
         $favorites = $request->user()
             ->listingFavorites()
-            ->whereHas('listing', fn ($query) => $query
-                ->where('status', 'published')
-                ->where(fn ($visibility) => $visibility
-                    ->whereNull('moderation_status')
-                    ->orWhere('moderation_status', '!=', 'removed')))
+            ->whereHas('listing', fn ($query) => $query->published())
             ->with(['listing.image', 'listing.owner.profile'])
             ->orderByDesc('created_at')
             ->orderByDesc('id')
@@ -60,8 +56,8 @@ class ListingFavoriteController extends Controller
 
     public function store(Request $request, Listing $listing): JsonResponse
     {
-        if (! $listing->isPublished() || ! $listing->isAvailable()) {
-            abort(422, 'Seule une annonce publiée peut être ajoutée aux favoris.');
+        if (! $listing->isVisibleInCatalog()) {
+            abort(422, 'Seule une annonce visible et disponible dans le catalogue peut être ajoutée aux favoris.');
         }
 
         DB::table('listing_favorites')->insertOrIgnore([
