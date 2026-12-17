@@ -72,6 +72,8 @@ Route::prefix('v1')->group(function () {
 
     // ============ ANNONCES IMMOBILIÈRES (PUBLIC) ============
     Route::prefix('annonces')->group(function () {
+        Route::get('/categories', [PublicListingController::class, 'categories'])
+            ->middleware('throttle:60,1');
         Route::get('/', [PublicListingController::class, 'index'])
             ->middleware('throttle:60,1');
         Route::get('/{listing}/reviews', [ListingReviewController::class, 'index'])
