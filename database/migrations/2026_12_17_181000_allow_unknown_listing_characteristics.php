@@ -5,6 +5,7 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
+// Preserve an unknown value for draft listings; publication validates completeness.
 return new class extends Migration
 {
     public function up(): void
