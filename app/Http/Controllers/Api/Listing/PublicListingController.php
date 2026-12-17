@@ -8,37 +8,26 @@ use App\Http\Resources\Api\Listing\PublicListingResource;
 use App\Models\Listing;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 
 class PublicListingController extends Controller
 {
     public function index(PublicListingIndexRequest $request): JsonResponse
     {
         $filters = $request->validated();
-
         $query = Listing::query()
             ->visibleInCatalog()
-            ->with(['image', 'owner.profile'])
+            ->with(['image'])
             ->withCount('favorites');
 
-        if (! empty($filters['quartier'])) {
-            $query->where('neighborhood', 'like', '%'.trim($filters['quartier']).'%');
-        }
-
-        if (isset($filters['loyer_max'])) {
-            $query->where('monthly_rent', '<=', (float) $filters['loyer_max']);
-        }
-
-        if (isset($filters['chambres'])) {
-            $query->where('bedrooms', (int) $filters['chambres']);
-        }
-        if (! empty($filters['property_type'])) {
-            $query->where('property_type', $filters['property_type']);
-        }
+        $this->applySearchFilters($query, $filters);
 
         match ($filters['sort'] ?? 'recent') {
-            'popular' => $query->orderByDesc('favorites_count')->latest(),
-            'rent_asc' => $query->orderBy('monthly_rent')->latest(),
-            default => $query->latest(),
+            'popular' => $query->orderByDesc('favorites_count')->latest('id'),
+            'rent_asc' => $query->orderBy('monthly_rent')->latest('id'),
+            'rent_desc' => $query->orderByDesc('monthly_rent')->latest('id'),
+            'bedrooms_desc' => $query->orderByDesc('bedrooms')->latest('id'),
+            default => $query->latest('id'),
         };
 
         $perPage = (int) ($filters['per_page'] ?? 15);
@@ -57,6 +46,117 @@ class PublicListingController extends Controller
                 'has_more' => $listings->hasMorePages(),
             ],
         ]);
+    }
+
+    /**
+     * Lightweight suggestions; deliberately shares the public catalogue scope.
+     */
+    public function suggestions(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'q' => ['required', 'string', 'min:2', 'max:120'],
+        ]);
+
+        $term = trim($validated['q']);
+        $pattern = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $term).'%';
+
+        $matches = Listing::query()
+            ->visibleInCatalog()
+            ->where(function ($builder) use ($pattern) {
+                $builder->where('title', 'like', $pattern)
+                    ->orWhere('neighborhood', 'like', $pattern)
+                    ->orWhere('description', 'like', $pattern);
+            })
+            ->with('image')
+            ->withCount('favorites')
+            ->latest('id')
+            ->limit(5)
+            ->get();
+
+        $neighborhoods = Listing::query()
+            ->visibleInCatalog()
+            ->where('neighborhood', 'like', $pattern)
+            ->select('neighborhood')
+            ->distinct()
+            ->orderBy('neighborhood')
+            ->limit(5)
+            ->pluck('neighborhood')
+            ->map(fn (string $name) => ['label' => $name, 'type' => 'neighborhood'])
+            ->values();
+
+        $types = collect(Listing::PROPERTY_TYPES)
+            ->filter(fn (string $type) => Str::contains(
+                Str::lower(match ($type) {
+                    'apartment' => 'Appartement',
+                    'house' => 'Maison',
+                    'studio' => 'Studio',
+                    'villa' => 'Villa',
+                }),
+                Str::lower($term),
+            ))
+            ->map(fn (string $type) => [
+                'label' => match ($type) {
+                    'apartment' => 'Appartement',
+                    'house' => 'Maison',
+                    'studio' => 'Studio',
+                    'villa' => 'Villa',
+                },
+                'value' => $type,
+                'type' => 'property_type',
+            ])
+            ->values();
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'neighborhoods' => $neighborhoods,
+                'property_types' => $types,
+                'listings' => $matches->map(fn (Listing $listing) => [
+                    'id' => $listing->id,
+                    'title' => $listing->title,
+                    'neighborhood' => $listing->neighborhood,
+                    'monthly_rent' => (float) $listing->monthly_rent,
+                    'currency' => $listing->currency,
+                    'bedrooms' => $listing->bedrooms,
+                    'property_type' => $listing->property_type,
+                    'photo' => $listing->image?->url,
+                ])->values(),
+            ],
+        ]);
+    }
+
+    private function applySearchFilters($query, array $filters): void
+    {
+        if (! empty($filters['q'])) {
+            $term = trim($filters['q']);
+            $pattern = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $term).'%';
+            $query->where(function ($builder) use ($pattern) {
+                $builder->where('title', 'like', $pattern)
+                    ->orWhere('neighborhood', 'like', $pattern)
+                    ->orWhere('description', 'like', $pattern);
+            });
+        }
+
+        if (! empty($filters['quartier'])) {
+            $query->where('neighborhood', 'like', '%'.trim($filters['quartier']).'%');
+        }
+        if (isset($filters['currency'])) {
+            $query->where('currency', $filters['currency']);
+        }
+        if (isset($filters['loyer_min'])) {
+            $query->where('monthly_rent', '>=', (float) $filters['loyer_min']);
+        }
+        if (isset($filters['loyer_max'])) {
+            $query->where('monthly_rent', '<=', (float) $filters['loyer_max']);
+        }
+        if (isset($filters['chambres'])) {
+            $query->where('bedrooms', (int) $filters['chambres']);
+        } elseif (isset($filters['bedrooms_min'])) {
+            $query->where('bedrooms', '>=', (int) $filters['bedrooms_min']);
+        }
+        if (! empty($filters['property_type'])) {
+            $query->where('property_type', $filters['property_type']);
+        }
     }
 
     public function show(Request $request, Listing $listing): JsonResponse
