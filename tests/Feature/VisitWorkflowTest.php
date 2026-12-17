@@ -357,6 +357,60 @@ class VisitWorkflowTest extends TestCase
             ->assertJsonPath('data.tenant.phone', null);
     }
 
+    public function test_tenant_can_decline_an_owner_proposal_and_return_the_request_to_owner_action(): void
+    {
+        $visit = $this->requestVisit(now()->addDays(2)->setTime(10, 0));
+        $proposedFor = now()->addDays(3)->setTime(14, 0);
+
+        Sanctum::actingAs($this->tenant);
+        $this->postJson("/api/v1/me/visits/{$visit->id}/propose-time", [
+            'proposed_for' => $proposedFor->toISOString(),
+        ])->assertForbidden();
+
+        Sanctum::actingAs($this->owner);
+        $this->postJson("/api/v1/owner/visits/{$visit->id}/propose-time", [
+            'proposed_for' => $proposedFor->toISOString(),
+        ])->assertOk()
+            ->assertJsonPath('data.next_action_by', 'tenant');
+
+        Sanctum::actingAs($this->tenant);
+        $this->postJson("/api/v1/me/visits/{$visit->id}/decline-proposal", [
+            'reason' => 'Je ne suis pas disponible à cette heure.',
+        ])->assertOk()
+            ->assertJsonPath('data.status', 'pending')
+            ->assertJsonPath('data.next_action_by', 'owner')
+            ->assertJsonPath('data.proposed_for', null);
+
+        $this->assertDatabaseHas('visit_status_histories', [
+            'visit_id' => $visit->id,
+            'action' => 'proposal_declined',
+            'new_status' => 'pending',
+        ]);
+    }
+
+    public function test_declining_a_reschedule_restores_the_previous_confirmed_appointment(): void
+    {
+        $initialTime = now()->addDays(2)->setTime(10, 0);
+        $visit = $this->requestVisit($initialTime);
+        $newTime = now()->addDays(3)->setTime(15, 0);
+
+        $this->confirmVisit($visit);
+
+        Sanctum::actingAs($this->owner);
+        $this->postJson("/api/v1/owner/visits/{$visit->id}/propose-time", [
+            'proposed_for' => $newTime->toISOString(),
+        ])->assertOk()
+            ->assertJsonPath('data.active_scheduled_at', $newTime->toISOString());
+
+        Sanctum::actingAs($this->tenant);
+        $this->postJson("/api/v1/me/visits/{$visit->id}/decline-proposal")
+            ->assertOk()
+            ->assertJsonPath('data.status', 'confirmed')
+            ->assertJsonPath('data.scheduled_at', $initialTime->toISOString())
+            ->assertJsonPath('data.active_scheduled_at', $initialTime->toISOString())
+            ->assertJsonPath('data.proposed_for', null);
+    }
+
     public function test_action_required_category_and_summary_follow_the_current_participant(): void
     {
         $visit = $this->requestVisit(now()->addDays(2));
