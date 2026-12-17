@@ -223,7 +223,7 @@ class VisitController extends Controller
             });
         }
 
-        $query->with(['listing.image', 'tenant.profile', 'owner.profile', 'histories.actor.profile']);
+        $query->with(['listing.image', 'tenant.profile', 'owner.profile']);
         $sort = $validated['sort'] ?? 'newest';
         if ($sort === 'oldest') {
             $query->oldest();
