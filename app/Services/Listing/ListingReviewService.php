@@ -5,6 +5,8 @@ namespace App\Services\Listing;
 use App\Models\Listing;
 use App\Models\ListingReview;
 use App\Models\ListingReviewResponse;
+use App\Models\ListingReviewReport;
+use App\Models\ListingReviewResponseRevision;
 use App\Models\User;
 use App\Models\Visit;
 use Illuminate\Database\QueryException;
