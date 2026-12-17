@@ -1,10 +1,10 @@
 <?php
 
-namespace App\\Http\\Requests\\Api\\Visit;
+namespace App\Http\Requests\Api\Visit;
 
-use App\\Models\\Visit;
-use Illuminate\\Foundation\\Http\\FormRequest;
-use Illuminate\\Validation\\Rule;
+use App\Models\Visit;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class VisitIndexRequest extends FormRequest
 {
