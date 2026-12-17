@@ -52,6 +52,7 @@ class UserPreferencesSettingsTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.notifications.visit_requests', true)
             ->assertJsonPath('data.notifications.listing_updates', true)
+            ->assertJsonPath('data.notifications.platform_announcements', true)
             ->assertJsonMissingPath('data.notifications.favorite_availability');
     }
 
