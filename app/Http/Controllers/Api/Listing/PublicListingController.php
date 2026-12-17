@@ -262,7 +262,7 @@ class PublicListingController extends Controller
 
         $neighborhood = null;
         if (preg_match(
-            '/\\b(?:à|dans|au|aux)\\s+([\\p{L}\\p{M}0-9 -]+?)(?=\\s+(?:avec|pour|et)\\b|$)/iu',
+            '/(?:^|\\s)(?:à|a|dans|au|aux)\\s+([\\p{L}\\p{M}0-9 -]+?)(?=\\s+(?:avec|pour|et)\\s|$)/iu',
             $term,
             $matches,
         ) === 1) {
@@ -279,12 +279,12 @@ class PublicListingController extends Controller
         }
         if ($neighborhood !== null) {
             $remaining = preg_replace(
-                '/\\b(?:à|dans|au|aux)\\s+'.preg_quote($neighborhood, '/').'/iu',
+                '/(?:^|\\s)(?:à|a|dans|au|aux)\\s+'.preg_quote($neighborhood, '/').'/iu',
                 ' ',
                 $remaining,
             ) ?? $remaining;
         }
-        $remaining = preg_replace('/\\b(?:à|dans|au|aux|avec|pour|et)\\b/iu', ' ', $remaining) ?? $remaining;
+        $remaining = preg_replace('/(?<!\\p{L})(?:à|a|dans|au|aux|avec|pour|et)(?!\\p{L})/iu', ' ', $remaining) ?? $remaining;
         $remaining = trim(preg_replace('/\\s+/u', ' ', $remaining) ?? $remaining);
 
         if ($remaining !== '' && $types !== []) {
