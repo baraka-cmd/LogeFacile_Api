@@ -6,43 +6,17 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Listing\PublicListingIndexRequest;
 use App\Http\Resources\Api\Listing\PublicListingResource;
 use App\Models\Listing;
+use App\Services\Listings\ListingSearchService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class PublicListingController extends Controller
 {
-    public function index(PublicListingIndexRequest $request): JsonResponse
-    {
-        $filters = $request->validated();
-
-        $query = Listing::query()
-            ->visibleInCatalog()
-            ->with(['image', 'owner.profile'])
-            ->withCount('favorites');
-
-        if (! empty($filters['quartier'])) {
-            $query->where('neighborhood', 'like', '%'.trim($filters['quartier']).'%');
-        }
-
-        if (isset($filters['loyer_max'])) {
-            $query->where('monthly_rent', '<=', (float) $filters['loyer_max']);
-        }
-
-        if (isset($filters['chambres'])) {
-            $query->where('bedrooms', (int) $filters['chambres']);
-        }
-        if (! empty($filters['property_type'])) {
-            $query->where('property_type', $filters['property_type']);
-        }
-
-        match ($filters['sort'] ?? 'recent') {
-            'popular' => $query->orderByDesc('favorites_count')->latest(),
-            'rent_asc' => $query->orderBy('monthly_rent')->latest(),
-            default => $query->latest(),
-        };
-
-        $perPage = (int) ($filters['per_page'] ?? 15);
-        $listings = $query->paginate($perPage, ['*'], 'page', (int) ($filters['page'] ?? 1));
+    public function index(
+        PublicListingIndexRequest $request,
+        ListingSearchService $searchService,
+    ): JsonResponse {
+        $listings = $searchService->paginate($request->validated());
 
         return response()->json([
             'success' => true,
@@ -55,6 +29,19 @@ class PublicListingController extends Controller
                 'current_page' => $listings->currentPage(),
                 'last_page' => $listings->lastPage(),
                 'has_more' => $listings->hasMorePages(),
+            ],
+        ]);
+    }
+
+    public function categories(ListingSearchService $searchService): JsonResponse
+    {
+        return response()->json([
+            'success' => true,
+            'data' => $searchService->propertyTypeCounts(),
+            'meta' => [
+                'total_available_listings_count' => Listing::query()
+                    ->visibleInCatalog()
+                    ->count(),
             ],
         ]);
     }

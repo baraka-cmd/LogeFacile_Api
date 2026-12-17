@@ -194,7 +194,7 @@ class ListingFavoriteAndPublicApiTest extends TestCase
             'availability_status' => 'available',
         ]);
 
-        $this->getJson('/api/v1/annonces?quartier=Himbi&loyer_max=200&chambres=3&property_type=house')
+        $this->getJson('/api/v1/annonces?quartier=Himbi&loyer_max=200&currency=USD&chambres=3&property_type=house')
             ->assertOk()
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.title', 'Maison correspondant aux filtres');
@@ -214,7 +214,19 @@ class ListingFavoriteAndPublicApiTest extends TestCase
             'availability_status' => 'available',
         ]);
 
-        $this->getJson('/api/v1/annonces?neighborhood=Himbi&monthly_rent_max=200&bedrooms=3')
+        Listing::create([
+            'owner_id' => $this->owner->id,
+            'title' => 'Maison au-dessus du budget',
+            'neighborhood' => 'Himbi',
+            'monthly_rent' => 250,
+            'currency' => 'USD',
+            'bedrooms' => 3,
+            'description' => 'Maison dont le loyer dépasse le plafond.',
+            'status' => 'published',
+            'availability_status' => 'available',
+        ]);
+
+        $this->getJson('/api/v1/annonces?neighborhood=Himbi&monthly_rent_max=200&currency=USD&bedrooms=3')
             ->assertOk()
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.title', 'Maison compatible');
@@ -258,7 +270,7 @@ class ListingFavoriteAndPublicApiTest extends TestCase
         $this->tenant->listingFavorites()->create(['listing_id' => $popular->id]);
         $this->otherTenant->listingFavorites()->create(['listing_id' => $popular->id]);
 
-        $this->getJson('/api/v1/annonces?sort=rent_asc')
+        $this->getJson('/api/v1/annonces?sort=rent_asc&currency=USD')
             ->assertOk()
             ->assertJsonPath('data.0.id', $affordable->id);
 
@@ -273,7 +285,7 @@ class ListingFavoriteAndPublicApiTest extends TestCase
 
     public function test_public_catalog_rejects_invalid_filters_and_pagination(): void
     {
-        $this->getJson('/api/v1/annonces?quartier='.str_repeat('a', 151).'&loyer_max=0&chambres=0&property_type=castle&page=0&per_page=51')
+        $this->getJson('/api/v1/annonces?quartier='.str_repeat('a', 151).'&loyer_max=0&currency=USD&chambres=0&property_type=castle&page=0&per_page=51')
             ->assertUnprocessable()
             ->assertJsonValidationErrors([
                 'quartier',
@@ -520,4 +532,122 @@ class ListingFavoriteAndPublicApiTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.availability_status', 'available');
     }
+
+    public function test_public_catalog_supports_text_search_and_rent_range_together(): void
+    {
+        $matching = Listing::create([
+            'owner_id' => $this->owner->id,
+            'title' => 'Villa familiale à Himbi',
+            'property_type' => 'villa',
+            'neighborhood' => 'Himbi',
+            'monthly_rent' => 250,
+            'currency' => 'USD',
+            'bedrooms' => 4,
+            'description' => 'Villa familiale avec quatre chambres.',
+            'status' => 'published',
+            'availability_status' => 'available',
+        ]);
+
+        Listing::create([
+            'owner_id' => $this->owner->id,
+            'title' => 'Villa familiale à Himbi en francs',
+            'property_type' => 'villa',
+            'neighborhood' => 'Himbi',
+            'monthly_rent' => 250,
+            'currency' => 'CDF',
+            'bedrooms' => 4,
+            'description' => 'Villa familiale avec quatre chambres.',
+            'status' => 'published',
+            'availability_status' => 'available',
+        ]);
+
+        Listing::create([
+            'owner_id' => $this->owner->id,
+            'title' => 'Studio économique à Himbi',
+            'property_type' => 'studio',
+            'neighborhood' => 'Himbi',
+            'monthly_rent' => 100,
+            'currency' => 'USD',
+            'bedrooms' => 1,
+            'description' => 'Petit studio disponible.',
+            'status' => 'published',
+            'availability_status' => 'available',
+        ]);
+
+        Listing::create([
+            'owner_id' => $this->owner->id,
+            'title' => 'Villa de luxe à Katindo',
+            'property_type' => 'villa',
+            'neighborhood' => 'Katindo',
+            'monthly_rent' => 500,
+            'currency' => 'USD',
+            'bedrooms' => 4,
+            'description' => 'Villa spacieuse disponible.',
+            'status' => 'published',
+            'availability_status' => 'available',
+        ]);
+
+        $this->getJson('/api/v1/annonces?q=Villa&loyer_min=200&loyer_max=300&currency=USD&chambres=4&property_type=villa')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $matching->id)
+            ->assertJsonPath('pagination.total', 1);
+    }
+
+    public function test_public_category_counts_are_national_and_exclude_unavailable_listings(): void
+    {
+        Listing::create([
+            'owner_id' => $this->owner->id,
+            'title' => 'Appartement disponible',
+            'property_type' => 'apartment',
+            'neighborhood' => 'Katindo',
+            'monthly_rent' => 180,
+            'currency' => 'USD',
+            'bedrooms' => 2,
+            'description' => 'Appartement disponible.',
+            'status' => 'published',
+            'availability_status' => 'available',
+        ]);
+
+        Listing::create([
+            'owner_id' => $this->owner->id,
+            'title' => 'Maison louée',
+            'property_type' => 'house',
+            'neighborhood' => 'Himbi',
+            'monthly_rent' => 220,
+            'currency' => 'USD',
+            'bedrooms' => 3,
+            'description' => 'Maison déjà louée.',
+            'status' => 'published',
+            'availability_status' => 'rented',
+        ]);
+
+        $this->getJson('/api/v1/annonces/categories')
+            ->assertOk()
+            ->assertJsonPath('meta.total_available_listings_count', 1)
+            ->assertJsonPath('data.0.type', 'apartment')
+            ->assertJsonPath('data.0.available_listings_count', 1)
+            ->assertJsonPath('data.1.type', 'house')
+            ->assertJsonPath('data.1.available_listings_count', 0);
+    }
+
+
+    public function test_public_catalog_requires_currency_for_rent_filters_and_sorting(): void
+    {
+        $this->getJson('/api/v1/annonces?loyer_max=200')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['currency']);
+
+        $this->getJson('/api/v1/annonces?sort=rent_asc')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['currency']);
+    }
+
+    public function test_public_catalog_rejects_inverted_rent_range(): void
+    {
+        $this->getJson('/api/v1/annonces?loyer_min=300&loyer_max=100&currency=USD')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['loyer_max']);
+    }
+
 }
