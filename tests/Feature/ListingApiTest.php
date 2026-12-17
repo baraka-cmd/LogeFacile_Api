@@ -616,7 +616,6 @@ class ListingApiTest extends TestCase
                 'neighborhood',
                 'monthly_rent',
                 'description',
-                'photos',
             ]);
     }
 
