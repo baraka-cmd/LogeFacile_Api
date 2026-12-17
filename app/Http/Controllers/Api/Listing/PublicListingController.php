@@ -1,14 +1,14 @@
 <?php
 
-namespace App\\Http\\Controllers\\Api\\Listing;
+namespace App\Http\Controllers\Api\Listing;
 
-use App\\Http\\Controllers\\Controller;
-use App\\Http\\Requests\\Api\\Listing\\PublicListingIndexRequest;
-use App\\Http\\Resources\\Api\\Listing\\PublicListingResource;
-use App\\Models\\Listing;
-use App\\Services\\Listings\\ListingSearchService;
-use Illuminate\\Http\\JsonResponse;
-use Illuminate\\Http\\Request;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\Listing\PublicListingIndexRequest;
+use App\Http\Resources\Api\Listing\PublicListingResource;
+use App\Models\Listing;
+use App\Services\Listings\ListingSearchService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 
 class PublicListingController extends Controller
 {
