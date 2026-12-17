@@ -19,6 +19,8 @@ class PublicListingIndexRequest extends FormRequest
         $aliases = [
             'search' => 'q',
             'neighborhood' => 'quartier',
+            'city' => 'ville',
+            'territory' => 'territoire',
             'rent_min' => 'loyer_min',
             'monthly_rent_min' => 'loyer_min',
             'rent_max' => 'loyer_max',
@@ -39,10 +41,16 @@ class PublicListingIndexRequest extends FormRequest
         return [
             'q' => ['sometimes', 'nullable', 'string', 'max:120'],
             'quartier' => ['sometimes', 'nullable', 'string', 'max:150'],
+            'province' => ['sometimes', 'nullable', 'string', 'max:120'],
+            'ville' => ['sometimes', 'nullable', 'string', 'max:120'],
+            'territoire' => ['sometimes', 'nullable', 'string', 'max:120'],
+            'commune' => ['sometimes', 'nullable', 'string', 'max:120'],
             'loyer_min' => ['sometimes', 'nullable', 'numeric', 'gt:0'],
             'loyer_max' => ['sometimes', 'nullable', 'numeric', 'gt:0'],
             'currency' => ['sometimes', 'nullable', 'string', Rule::in(['USD', 'CDF'])],
             'chambres' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:100'],
+            'bedrooms_min' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:100'],
+            'bedrooms_mode' => ['sometimes', 'string', Rule::in(['exact', 'minimum'])],
             'property_type' => [
                 'sometimes',
                 'nullable',
@@ -50,7 +58,7 @@ class PublicListingIndexRequest extends FormRequest
             ],
             'page' => ['sometimes', 'integer', 'min:1'],
             'per_page' => ['sometimes', 'integer', 'min:1', 'max:50'],
-            'sort' => ['sometimes', Rule::in(['recent', 'popular', 'rent_asc', 'rent_desc'])],
+            'sort' => ['sometimes', Rule::in(['recent', 'popular', 'rent_asc', 'rent_desc', 'bedrooms_desc'])],
         ];
     }
 
