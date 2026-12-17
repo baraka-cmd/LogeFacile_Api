@@ -1,20 +1,20 @@
 <?php
 
-namespace App\\Http\\Controllers\\Api\\Visit;
+namespace App\Http\Controllers\Api\Visit;
 
-use App\\Http\\Controllers\\Controller;
-use App\\Http\\Requests\\Api\\Visit\\CancelVisitRequest;
-use App\\Http\\Requests\\Api\\Visit\\ProposeVisitTimeRequest;
-use App\\Http\\Requests\\Api\\Visit\\RejectVisitRequest;
-use App\\Http\\Requests\\Api\\Visit\\StoreVisitRequest;
-use App\\Http\\Requests\\Api\\Visit\\VisitIndexRequest;
-use App\\Http\\Resources\\Api\\Visit\\VisitResource;
-use App\\Models\\Visit;
-use App\\Services\\VisitService;
-use Carbon\\Carbon;
-use Illuminate\\Http\\JsonResponse;
-use Illuminate\\Http\\Request;
-use Illuminate\\Support\\Facades\\Gate;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\Visit\CancelVisitRequest;
+use App\Http\Requests\Api\Visit\ProposeVisitTimeRequest;
+use App\Http\Requests\Api\Visit\RejectVisitRequest;
+use App\Http\Requests\Api\Visit\StoreVisitRequest;
+use App\Http\Requests\Api\Visit\VisitIndexRequest;
+use App\Http\Resources\Api\Visit\VisitResource;
+use App\Models\Visit;
+use App\Services\VisitService;
+use Carbon\Carbon;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 
 class VisitController extends Controller
 {
