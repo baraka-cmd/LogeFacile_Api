@@ -123,9 +123,8 @@ class LogeFacileNotificationTest extends TestCase
         ]);
     }
 
-    public function test_owner_dashboard_contains_server_calculated_onboarding(): void
+    public function test_owner_dashboard_contains_server_calculated_owner_onboarding(): void
     {
-        $this->owner->update(['email_verified_at' => null]);
         $this->owner->profile()->create([
             'first_name' => 'Jean',
             'last_name' => 'Kambale',
@@ -137,8 +136,9 @@ class LogeFacileNotificationTest extends TestCase
         $this->getJson('/api/v1/proprietaire/dashboard')
             ->assertOk()
             ->assertJsonPath('data.onboarding.completed_count', 1)
-            ->assertJsonPath('data.onboarding.total_count', 5)
-            ->assertJsonPath('data.onboarding.dismissed', false);
+            ->assertJsonPath('data.onboarding.total_count', 4)
+            ->assertJsonPath('data.onboarding.dismissed', false)
+            ->assertJsonMissing(['id' => 'email_verified']);
 
         $this->postJson('/api/v1/proprietaire/onboarding/dismiss')
             ->assertOk()
