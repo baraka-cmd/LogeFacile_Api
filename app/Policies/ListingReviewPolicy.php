@@ -14,7 +14,7 @@ class ListingReviewPolicy
             return Response::deny('Seuls les avis publiés peuvent recevoir une réponse.');
         }
 
-        return $review->listing()->where('owner_id', $user->id)->exists()
+        return $review->listing()->withTrashed()->where('owner_id', $user->id)->exists()
             ? Response::allow()
             : Response::denyAsNotFound();
     }
