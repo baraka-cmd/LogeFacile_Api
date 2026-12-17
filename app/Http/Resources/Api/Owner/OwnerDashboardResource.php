@@ -48,6 +48,7 @@ class OwnerDashboardResource extends JsonResource
             'prochaines_visites' => OwnerDashboardVisitResource::collection(
                 $this->resource['upcoming_visits'],
             )->resolve($request),
+            'evolution_visites' => $this->resource['visit_trend'],
             'avis_recents' => $this->resource['recent_reviews']->map(fn ($review) => [
                 'id' => $review->id,
                 'listing_id' => $review->listing_id,
