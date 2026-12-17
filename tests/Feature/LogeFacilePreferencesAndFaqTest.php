@@ -22,7 +22,7 @@ class LogeFacilePreferencesAndFaqTest extends TestCase
 
     public function test_preferences_are_scoped_to_the_authenticated_account(): void
     {
-        $user = User::factory()->create(['is_active' => true]);
+        $user = $this->createUserWithRole('tenant');
         $otherUser = User::factory()->create(['is_active' => true]);
         Sanctum::actingAs($user);
 
@@ -194,15 +194,76 @@ class LogeFacilePreferencesAndFaqTest extends TestCase
             'audience' => 'all',
         ]);
         $this->assertSame(
-            10,
+            15,
             Faq::query()->where('is_active', true)->count(),
         );
 
         (new FaqsSeeder)->run();
         $this->assertSame(
-            10,
+            15,
             Faq::query()->where('is_active', true)->count(),
         );
+    }
+
+
+    public function test_notification_preferences_are_limited_to_the_authenticated_role(): void
+    {
+        $tenant = $this->createUserWithRole('tenant');
+        Sanctum::actingAs($tenant);
+
+        $this->getJson('/api/v1/me/preferences')
+            ->assertOk()
+            ->assertJsonPath('data.notifications.favorite_availability', true)
+            ->assertJsonMissingPath('data.notifications.listing_updates');
+
+        $this->putJson('/api/v1/me/preferences', [
+            'notifications' => ['listing_updates' => false],
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors('notifications');
+
+        $owner = $this->createUserWithRole('owner');
+        Sanctum::actingAs($owner);
+
+        $this->getJson('/api/v1/me/preferences')
+            ->assertOk()
+            ->assertJsonPath('data.notifications.listing_updates', true)
+            ->assertJsonMissingPath('data.notifications.favorite_availability');
+
+        $this->putJson('/api/v1/me/preferences', [
+            'notifications' => ['favorite_availability' => false],
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors('notifications');
+    }
+
+    public function test_public_about_exposes_only_published_application_information(): void
+    {
+        (new SettingsSeeder())->run();
+
+        $this->getJson('/api/v1/app/about')
+            ->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.name', 'LogeFacile')
+            ->assertJsonPath('data.description', 'Plateforme de mise en relation immobilière entre propriétaires et locataires')
+            ->assertJsonMissingPath('data.default_currency')
+            ->assertJsonMissingPath('data.cash_on_delivery');
+    }
+
+    public function test_legal_documents_seeder_replaces_legacy_commerce_content(): void
+    {
+        (new LegalDocumentsSeeder())->run();
+
+        $terms = LegalDocument::query()
+            ->where('slug', 'conditions-utilisation')
+            ->firstOrFail();
+        $this->assertSame('2.0.0', $terms->version);
+        $this->assertStringContainsString('visite', mb_strtolower($terms->content));
+        $this->assertStringNotContainsString('ShopPro', $terms->content);
+        $this->assertStringNotContainsString('livraison', mb_strtolower($terms->content));
+
+        $this->assertDatabaseHas('legal_documents', [
+            'slug' => 'politique-remboursement',
+            'is_active' => false,
+        ]);
     }
 
     private function createFaq(
