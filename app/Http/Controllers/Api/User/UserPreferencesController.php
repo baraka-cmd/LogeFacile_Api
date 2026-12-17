@@ -30,8 +30,9 @@ class UserPreferencesController extends Controller
             'data' => [
                 'theme_mode' => $preferences->theme_mode,
                 'locale' => $preferences->locale,
-                'notifications' => collect($allowedKeys)
-                    ->mapWithKeys(fn (string $key) => [$key => (bool) ($notifications[$key] ?? true)]),
+                'notifications' => (object) collect($allowedKeys)
+                    ->mapWithKeys(fn (string $key) => [$key => (bool) ($notifications[$key] ?? true)])
+                    ->all(),
             ],
         ]);
     }
