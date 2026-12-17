@@ -50,8 +50,10 @@ class OwnerDashboardTest extends TestCase
             ->assertJsonPath('data.statistics.annonces_brouillon', 1)
             ->assertJsonPath('data.statistics.annonces_a_corriger', 1)
             ->assertJsonPath('data.statistics.logements_loues', 1)
-            ->assertJsonCount(2, 'data.dernieres_annonces')
-            ->assertJsonPath('data.dernieres_annonces.0.owner_id', $ownerA->id);
+            ->assertJsonCount(4, 'data.dernieres_annonces')
+            ->assertJsonPath('data.dernieres_annonces.0.owner_id', $ownerA->id)
+            ->assertJsonFragment(['status' => 'draft'])
+            ->assertJsonFragment(['moderation_status' => 'flagged']);
 
         Sanctum::actingAs($tenant);
         $this->getJson('/api/v1/proprietaire/dashboard')->assertForbidden();
