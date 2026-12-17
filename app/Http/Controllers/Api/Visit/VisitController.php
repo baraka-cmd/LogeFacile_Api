@@ -1,30 +1,31 @@
 <?php
 
-namespace App\Http\Controllers\Api\Visit;
+namespace App\\Http\\Controllers\\Api\\Visit;
 
-use App\Http\Controllers\Controller;
-use App\Http\Requests\Api\Visit\CancelVisitRequest;
-use App\Http\Requests\Api\Visit\ProposeVisitTimeRequest;
-use App\Http\Requests\Api\Visit\RejectVisitRequest;
-use App\Http\Requests\Api\Visit\StoreVisitRequest;
-use App\Http\Resources\Api\Visit\VisitResource;
-use App\Models\Visit;
-use App\Services\VisitService;
-use Carbon\Carbon;
-use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
+use App\\Http\\Controllers\\Controller;
+use App\\Http\\Requests\\Api\\Visit\\CancelVisitRequest;
+use App\\Http\\Requests\\Api\\Visit\\ProposeVisitTimeRequest;
+use App\\Http\\Requests\\Api\\Visit\\RejectVisitRequest;
+use App\\Http\\Requests\\Api\\Visit\\StoreVisitRequest;
+use App\\Http\\Requests\\Api\\Visit\\VisitIndexRequest;
+use App\\Http\\Resources\\Api\\Visit\\VisitResource;
+use App\\Models\\Visit;
+use App\\Services\\VisitService;
+use Carbon\\Carbon;
+use Illuminate\\Http\\JsonResponse;
+use Illuminate\\Http\\Request;
+use Illuminate\\Support\\Facades\\Gate;
 
 class VisitController extends Controller
 {
     public function __construct(private readonly VisitService $visits) {}
 
-    public function tenantIndex(Request $request): JsonResponse
+    public function tenantIndex(VisitIndexRequest $request): JsonResponse
     {
         return $this->indexFor($request, 'tenant_id');
     }
 
-    public function ownerIndex(Request $request): JsonResponse
+    public function ownerIndex(VisitIndexRequest $request): JsonResponse
     {
         return $this->indexFor($request, 'owner_id');
     }
@@ -59,11 +60,7 @@ class VisitController extends Controller
         Gate::authorize('reject', $visit);
 
         return $this->success(
-            $this->visits->reject(
-                $visit,
-                $request->user(),
-                $request->validated('reason'),
-            ),
+            $this->visits->reject($visit, $request->user(), $request->validated('reason')),
             'La demande de visite a été refusée.',
         );
     }
@@ -99,11 +96,7 @@ class VisitController extends Controller
         Gate::authorize('cancel', $visit);
 
         return $this->success(
-            $this->visits->cancel(
-                $visit,
-                $request->user(),
-                $request->validated('reason'),
-            ),
+            $this->visits->cancel($visit, $request->user(), $request->validated('reason')),
             'La visite a été annulée.',
         );
     }
@@ -128,31 +121,95 @@ class VisitController extends Controller
         );
     }
 
-    private function indexFor(Request $request, string $ownerColumn): JsonResponse
+    private function indexFor(VisitIndexRequest $request, string $participantColumn): JsonResponse
     {
-        $validated = $request->validate([
-            'page' => ['sometimes', 'integer', 'min:1'],
-            'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
-            'status' => ['sometimes', 'string', 'in:'.implode(',', Visit::STATUSES)],
-            'listing_id' => ['sometimes', 'integer', 'min:1'],
+        $filters = $request->validated();
+        $participantId = $request->user()->id;
+
+        $baseQuery = Visit::query()->where($participantColumn, $participantId);
+        $summary = $this->summaryFor(clone $baseQuery);
+
+        $query = (clone $baseQuery)->with([
+            'listing.image',
+            'tenant.profile',
+            'owner.profile',
         ]);
-        $query = Visit::query()
-            ->where($ownerColumn, $request->user()->id)
-            ->with(['listing.image', 'tenant.profile', 'owner.profile']);
 
-        if (! empty($validated['status'])) {
-            $query->where('status', $validated['status']);
-        }
-        if (! empty($validated['listing_id'])) {
-            $query->where('listing_id', $validated['listing_id']);
+        if (! empty($filters['status'])) {
+            $query->where('status', $filters['status']);
         }
 
-        $visits = $query->latest()->paginate(
-            (int) ($validated['per_page'] ?? 50),
-            ['*'],
-            'page',
-            (int) ($validated['page'] ?? 1),
-        );
+        if (! empty($filters['listing_id'])) {
+            $query->where('listing_id', $filters['listing_id']);
+        }
+
+        if (! empty($filters['q'])) {
+            $term = trim($filters['q']);
+            $query->where(function ($builder) use ($term) {
+                $builder->where('reference', 'like', "%{$term}%")
+                    ->orWhereHas('listing', function ($listing) use ($term) {
+                        $listing->where('title', 'like', "%{$term}%")
+                            ->orWhere('neighborhood', 'like', "%{$term}%");
+                    })
+                    ->orWhereHas('tenant.profile', function ($profile) use ($term) {
+                        $profile->where('first_name', 'like', "%{$term}%")
+                            ->orWhere('last_name', 'like', "%{$term}%");
+                    })
+                    ->orWhereHas('tenant', fn ($tenant) => $tenant->where('name', 'like', "%{$term}%"));
+            });
+        }
+
+        $dateColumn = ($filters['date_field'] ?? 'appointment') === 'requested'
+            ? 'created_at'
+            : 'requested_for';
+
+        if (! empty($filters['date_from'])) {
+            $query->whereDate($dateColumn, '>=', $filters['date_from']);
+        }
+        if (! empty($filters['date_to'])) {
+            $query->whereDate($dateColumn, '<=', $filters['date_to']);
+        }
+
+        if (($filters['category'] ?? null) === 'action_required') {
+            $query->where(function ($builder) use ($participantColumn) {
+                if ($participantColumn === 'owner_id') {
+                    $builder->where('status', 'pending')
+                        ->orWhere(function ($reschedule) {
+                            $reschedule->where('status', 'reschedule_pending')
+                                ->whereColumn('proposed_by', '!=', 'owner_id');
+                        });
+                } else {
+                    $builder->where('status', 'awaiting_tenant_confirmation')
+                        ->orWhere(function ($reschedule) {
+                            $reschedule->where('status', 'reschedule_pending')
+                                ->whereColumn('proposed_by', '!=', 'tenant_id');
+                        });
+                }
+            });
+        } elseif (($filters['category'] ?? null) === 'today') {
+            $query->where('status', 'confirmed')
+                ->whereDate('scheduled_at', now()->toDateString());
+        } elseif (($filters['category'] ?? null) === 'upcoming') {
+            $query->where('status', 'confirmed')->where('scheduled_at', '>', now());
+        } elseif (($filters['category'] ?? null) === 'completed') {
+            $query->whereIn('status', ['completed', 'no_show']);
+        } elseif (($filters['category'] ?? null) === 'history') {
+            $query->whereIn('status', ['rejected', 'cancelled', 'expired', 'completed', 'no_show']);
+        }
+
+        $sort = ($filters['sort'] ?? 'newest') === 'appointment'
+            ? 'requested_for'
+            : 'created_at';
+        $direction = ($filters['direction'] ?? 'desc') === 'asc' ? 'asc' : 'desc';
+
+        $visits = $query->orderBy($sort, $direction)
+            ->orderBy('id', 'desc')
+            ->paginate(
+                (int) ($filters['per_page'] ?? 20),
+                ['*'],
+                'page',
+                (int) ($filters['page'] ?? 1),
+            );
 
         return response()->json([
             'success' => true,
@@ -161,9 +218,34 @@ class VisitController extends Controller
                 'total' => $visits->total(),
                 'current_page' => $visits->currentPage(),
                 'last_page' => $visits->lastPage(),
+                'per_page' => $visits->perPage(),
                 'has_more' => $visits->hasMorePages(),
             ],
+            'summary' => $summary,
         ]);
+    }
+
+    private function summaryFor($query): array
+    {
+        $today = now()->toDateString();
+
+        return [
+            'pending_action' => (clone $query)->where('status', 'pending')->count(),
+            'tenant_confirmation' => (clone $query)->where('status', 'awaiting_tenant_confirmation')->count(),
+            'reschedule_action' => (clone $query)->where('status', 'reschedule_pending')
+                ->whereColumn('proposed_by', '!=', 'owner_id')
+                ->count(),
+            'confirmed' => (clone $query)->where('status', 'confirmed')->count(),
+            'today' => (clone $query)->where('status', 'confirmed')
+                ->whereDate('scheduled_at', $today)->count(),
+            'upcoming' => (clone $query)->where('status', 'confirmed')
+                ->where('scheduled_at', '>', now())->count(),
+            'completed' => (clone $query)->where('status', 'completed')->count(),
+            'cancelled' => (clone $query)->where('status', 'cancelled')->count(),
+            'no_show' => (clone $query)->where('status', 'no_show')->count(),
+            'rejected' => (clone $query)->where('status', 'rejected')->count(),
+            'expired' => (clone $query)->where('status', 'expired')->count(),
+        ];
     }
 
     private function success(Visit $visit, string $message = 'Visite récupérée.', int $status = 200): JsonResponse
