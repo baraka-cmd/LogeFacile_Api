@@ -562,6 +562,7 @@ class ListingFavoriteAndPublicApiTest extends TestCase
             ->assertOk()
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.title', 'Maison moderne à Himbi')
+            ->assertJsonMissingPath('data.0.proprietaire')
             ->assertJsonPath('pagination.total', 1);
 
         $this->getJson('/api/v1/annonces?q=terrasse&currency=CDF')
