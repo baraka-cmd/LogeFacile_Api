@@ -1,10 +1,11 @@
 <?php
 
-namespace App\Http\Requests\Api\Listing;
+namespace App\\Http\\Requests\\Api\\Listing;
 
-use App\Models\Listing;
-use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Validation\Rule;
+use App\\Models\\Listing;
+use Illuminate\\Foundation\\Http\\FormRequest;
+use Illuminate\\Validation\\Rule;
+use Illuminate\\Validation\\Validator;
 
 class PublicListingIndexRequest extends FormRequest
 {
@@ -16,13 +17,15 @@ class PublicListingIndexRequest extends FormRequest
     protected function prepareForValidation(): void
     {
         $aliases = [
-            'quartier' => 'neighborhood',
-            'loyer_max' => 'monthly_rent_max',
-            'chambres' => 'bedrooms',
+            'search' => 'q',
+            'neighborhood' => 'quartier',
+            'rent_min' => 'loyer_min',
+            'rent_max' => 'loyer_max',
+            'bedrooms' => 'chambres',
             'type' => 'property_type',
         ];
 
-        foreach ($aliases as $canonical => $legacy) {
+        foreach ($aliases as $legacy => $canonical) {
             if (! $this->exists($canonical) && $this->exists($legacy)) {
                 $this->merge([$canonical => $this->input($legacy)]);
             }
@@ -32,9 +35,11 @@ class PublicListingIndexRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'q' => ['sometimes', 'nullable', 'string', 'max:120'],
             'quartier' => ['sometimes', 'nullable', 'string', 'max:150'],
+            'loyer_min' => ['sometimes', 'nullable', 'numeric', 'gt:0'],
             'loyer_max' => ['sometimes', 'nullable', 'numeric', 'gt:0'],
-            'chambres' => ['sometimes', 'nullable', 'integer', 'min:1'],
+            'chambres' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:100'],
             'property_type' => [
                 'sometimes',
                 'nullable',
@@ -42,7 +47,24 @@ class PublicListingIndexRequest extends FormRequest
             ],
             'page' => ['sometimes', 'integer', 'min:1'],
             'per_page' => ['sometimes', 'integer', 'min:1', 'max:50'],
-            'sort' => ['sometimes', Rule::in(['recent', 'popular', 'rent_asc'])],
+            'sort' => ['sometimes', Rule::in(['recent', 'popular', 'rent_asc', 'rent_desc'])],
         ];
+    }
+
+    public function withValidator(Validator $validator): void
+    {
+        $validator->after(function (Validator $validator): void {
+            $minimum = $this->input('loyer_min');
+            $maximum = $this->input('loyer_max');
+
+            if ($minimum !== null && $maximum !== null
+                && is_numeric($minimum) && is_numeric($maximum)
+                && (float) $minimum > (float) $maximum) {
+                $validator->errors()->add(
+                    'loyer_max',
+                    'Le loyer maximum doit être supérieur ou égal au loyer minimum.',
+                );
+            }
+        });
     }
 }
