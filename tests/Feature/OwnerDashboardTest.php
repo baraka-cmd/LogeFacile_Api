@@ -36,20 +36,49 @@ class OwnerDashboardTest extends TestCase
         $this->createListing($ownerA, 'published', 'available');
         $this->createListing($ownerA, 'published', 'rented');
         $this->createListing($ownerA, 'draft', 'available');
+        $flagged = $this->createListing($ownerA, 'published', 'available');
+        $flagged->update(['moderation_status' => 'flagged']);
         $this->createListing($ownerB, 'published', 'available');
 
         Sanctum::actingAs($ownerA);
 
         $this->getJson('/api/v1/proprietaire/dashboard')
             ->assertOk()
-            ->assertJsonPath('data.statistics.total_annonces', 3)
+            ->assertJsonPath('data.statistics.total_annonces', 4)
             ->assertJsonPath('data.statistics.logements_disponibles', 1)
+            ->assertJsonPath('data.statistics.annonces_brouillon', 1)
+            ->assertJsonPath('data.statistics.annonces_a_corriger', 1)
             ->assertJsonPath('data.statistics.logements_loues', 1)
             ->assertJsonCount(2, 'data.dernieres_annonces')
             ->assertJsonPath('data.dernieres_annonces.0.owner_id', $ownerA->id);
 
         Sanctum::actingAs($tenant);
         $this->getJson('/api/v1/proprietaire/dashboard')->assertForbidden();
+    }
+
+
+    public function test_seller_only_account_cannot_use_owner_dashboard(): void
+    {
+        $sellerRole = Role::create([
+            'name' => 'seller',
+            'display_name' => 'Vendeur',
+            'is_active' => true,
+        ]);
+        $seller = User::factory()->create();
+        $seller->roles()->attach($sellerRole);
+
+        Sanctum::actingAs($seller);
+
+        $this->getJson('/api/v1/proprietaire/dashboard')->assertForbidden();
+    }
+
+    public function test_owner_onboarding_reopen_route_is_registered_once(): void
+    {
+        $matchingRoutes = collect(app('router')->getRoutes()->getRoutes())
+            ->filter(fn ($route) => $route->uri() === 'api/v1/proprietaire/onboarding/reopen'
+                && in_array('POST', $route->methods(), true));
+
+        $this->assertCount(1, $matchingRoutes);
     }
 
     private function createListing(
