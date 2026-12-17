@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [logefacile-phase-1]
   push:
-    branches: [feature/owner-listings-management, feature/settings-center-hardening]
+    branches: [feature/owner-listings-management]
 
 permissions:
   contents: read
