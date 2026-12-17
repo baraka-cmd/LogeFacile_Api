@@ -228,6 +228,48 @@ class OwnerDashboardTest extends TestCase
         $this->getJson('/api/v1/proprietaire/dashboard')->assertForbidden();
     }
 
+
+    public function test_inactive_owner_cannot_access_dashboard(): void
+    {
+        $ownerRole = Role::create([
+            'name' => 'owner',
+            'display_name' => 'Proprietaire',
+            'is_active' => true,
+        ]);
+        $owner = User::factory()->create(['is_active' => false]);
+        $owner->roles()->attach($ownerRole);
+
+        Sanctum::actingAs($owner);
+
+        $this->getJson('/api/v1/proprietaire/dashboard')->assertForbidden();
+    }
+
+    public function test_onboarding_dismissal_and_reopening_are_persisted(): void
+    {
+        $ownerRole = Role::create([
+            'name' => 'owner',
+            'display_name' => 'Proprietaire',
+            'is_active' => true,
+        ]);
+        $owner = User::factory()->create();
+        $owner->roles()->attach($ownerRole);
+        $owner->profile()->create([]);
+
+        Sanctum::actingAs($owner);
+
+        $this->postJson('/api/v1/proprietaire/onboarding/dismiss')->assertOk();
+        $this->assertNotNull($owner->fresh()->profile?->owner_onboarding_dismissed_at);
+        $this->getJson('/api/v1/proprietaire/dashboard')
+            ->assertOk()
+            ->assertJsonPath('data.onboarding.dismissed', true);
+
+        $this->postJson('/api/v1/proprietaire/onboarding/reopen')->assertOk();
+        $this->assertNull($owner->fresh()->profile?->owner_onboarding_dismissed_at);
+        $this->getJson('/api/v1/proprietaire/dashboard')
+            ->assertOk()
+            ->assertJsonPath('data.onboarding.dismissed', false);
+    }
+
     public function test_owner_onboarding_reopen_route_is_registered_once(): void
     {
         $matchingRoutes = collect(app('router')->getRoutes()->getRoutes())
