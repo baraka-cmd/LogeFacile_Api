@@ -1,8 +1,8 @@
 <?php
 
-namespace App\\Support;
+namespace App\Support;
 
-use App\\Models\\User;
+use App\Models\User;
 
 /**
  * Source unique des préférences de notifications configurables.
