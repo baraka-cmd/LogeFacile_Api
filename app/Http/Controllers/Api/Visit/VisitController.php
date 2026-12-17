@@ -244,23 +244,34 @@ class VisitController extends Controller
     private function summaryFor($query, string $participantColumn): array
     {
         $today = now()->toDateString();
+        $now = now();
+
+        $counts = $query->selectRaw("
+            COALESCE(SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END), 0) AS pending_action,
+            COALESCE(SUM(CASE WHEN status = 'awaiting_tenant_confirmation' THEN 1 ELSE 0 END), 0) AS tenant_confirmation,
+            COALESCE(SUM(CASE WHEN status = 'reschedule_pending' AND proposed_by <> {$participantColumn} THEN 1 ELSE 0 END), 0) AS reschedule_action,
+            COALESCE(SUM(CASE WHEN status = 'confirmed' THEN 1 ELSE 0 END), 0) AS confirmed,
+            COALESCE(SUM(CASE WHEN status = 'confirmed' AND DATE(scheduled_at) = ? THEN 1 ELSE 0 END), 0) AS today,
+            COALESCE(SUM(CASE WHEN status = 'confirmed' AND scheduled_at > ? THEN 1 ELSE 0 END), 0) AS upcoming,
+            COALESCE(SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END), 0) AS completed,
+            COALESCE(SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END), 0) AS cancelled,
+            COALESCE(SUM(CASE WHEN status = 'no_show' THEN 1 ELSE 0 END), 0) AS no_show,
+            COALESCE(SUM(CASE WHEN status = 'rejected' THEN 1 ELSE 0 END), 0) AS rejected,
+            COALESCE(SUM(CASE WHEN status = 'expired' THEN 1 ELSE 0 END), 0) AS expired
+        ", [$today, $now])->first();
 
         return [
-            'pending_action' => (clone $query)->where('status', 'pending')->count(),
-            'tenant_confirmation' => (clone $query)->where('status', 'awaiting_tenant_confirmation')->count(),
-            'reschedule_action' => (clone $query)->where('status', 'reschedule_pending')
-                ->whereColumn('proposed_by', '!=', $participantColumn)
-                ->count(),
-            'confirmed' => (clone $query)->where('status', 'confirmed')->count(),
-            'today' => (clone $query)->where('status', 'confirmed')
-                ->whereDate('scheduled_at', $today)->count(),
-            'upcoming' => (clone $query)->where('status', 'confirmed')
-                ->where('scheduled_at', '>', now())->count(),
-            'completed' => (clone $query)->where('status', 'completed')->count(),
-            'cancelled' => (clone $query)->where('status', 'cancelled')->count(),
-            'no_show' => (clone $query)->where('status', 'no_show')->count(),
-            'rejected' => (clone $query)->where('status', 'rejected')->count(),
-            'expired' => (clone $query)->where('status', 'expired')->count(),
+            'pending_action' => (int) $counts->pending_action,
+            'tenant_confirmation' => (int) $counts->tenant_confirmation,
+            'reschedule_action' => (int) $counts->reschedule_action,
+            'confirmed' => (int) $counts->confirmed,
+            'today' => (int) $counts->today,
+            'upcoming' => (int) $counts->upcoming,
+            'completed' => (int) $counts->completed,
+            'cancelled' => (int) $counts->cancelled,
+            'no_show' => (int) $counts->no_show,
+            'rejected' => (int) $counts->rejected,
+            'expired' => (int) $counts->expired,
         ];
     }
 
