@@ -159,7 +159,7 @@ class ListingController extends Controller
         $listing = $this->service->create(
             $request->validated(),
             $request->user()->id,
-        )->load(['image', 'images'])->loadCount(['favorites', 'visits']);
+        )->load(['image', 'images'])->loadCount($this->ownerCountRelations());
 
         return response()->json([
             'success' => true,
@@ -177,7 +177,7 @@ class ListingController extends Controller
             'message' => 'Annonce récupérée avec succès.',
             'data' => new ListingResource($listing
                 ->load(['image', 'images'])
-                ->loadCount(['favorites', 'visits'])),
+                ->loadCount($this->ownerCountRelations())),
         ]);
     }
 
@@ -185,7 +185,7 @@ class ListingController extends Controller
     {
         $listing = $this->service->update($listing, $request->validated())
             ->load(['image', 'images'])
-            ->loadCount(['favorites', 'visits']);
+            ->loadCount($this->ownerCountRelations());
 
         return response()->json([
             'success' => true,
@@ -201,7 +201,7 @@ class ListingController extends Controller
         $listing = $this->service->updateAvailability(
             $listing,
             $request->validated('availability_status'),
-        )->load(['image', 'images'])->loadCount(['favorites', 'visits']);
+        )->load(['image', 'images'])->loadCount($this->ownerCountRelations());
 
         return response()->json([
             'success' => true,
@@ -215,7 +215,7 @@ class ListingController extends Controller
         Gate::authorize('update', $listing);
         $listing = $this->service->publish($listing)
             ->load(['image', 'images'])
-            ->loadCount(['favorites', 'visits']);
+            ->loadCount($this->ownerCountRelations());
 
         return response()->json([
             'success' => true,
@@ -229,7 +229,7 @@ class ListingController extends Controller
         Gate::authorize('update', $listing);
         $listing = $this->service->unpublish($listing)
             ->load(['image', 'images'])
-            ->loadCount(['favorites', 'visits']);
+            ->loadCount($this->ownerCountRelations());
 
         return response()->json([
             'success' => true,
@@ -261,7 +261,7 @@ class ListingController extends Controller
             'message' => 'Annonce restaurée.',
             'data' => new ListingResource($listing->fresh()
                 ->load(['image', 'images'])
-                ->loadCount(['favorites', 'visits'])),
+                ->loadCount($this->ownerCountRelations())),
         ]);
     }
 
@@ -271,12 +271,7 @@ class ListingController extends Controller
 
         $listing = $listing->fresh()
             ->load(['image', 'images'])
-            ->loadCount([
-                'favorites',
-                'visits as visit_requests_count',
-                'visits as confirmed_visits_count' => fn ($visits) => $visits->where('status', 'confirmed'),
-                'visits as completed_visits_count' => fn ($visits) => $visits->where('status', 'completed'),
-            ]);
+            ->loadCount($this->ownerCountRelations());
 
         return response()->json([
             'success' => true,
@@ -290,7 +285,7 @@ class ListingController extends Controller
         $this->service->addPhoto($listing, $request->file('photo'));
         $listing = $listing->fresh()
             ->load(['image', 'images'])
-            ->loadCount(['favorites', 'visits']);
+            ->loadCount($this->ownerCountRelations());
 
         return response()->json([
             'success' => true,
@@ -306,7 +301,7 @@ class ListingController extends Controller
         $this->service->deleteListingPhoto($listing, $photo);
         $listing = $listing->fresh()
             ->load(['image', 'images'])
-            ->loadCount(['favorites', 'visits']);
+            ->loadCount($this->ownerCountRelations());
 
         return response()->json([
             'success' => true,
@@ -329,7 +324,7 @@ class ListingController extends Controller
             'message' => 'Ordre des photos mis à jour.',
             'data' => new ListingResource($listing->fresh()
                 ->load(['image', 'images'])
-                ->loadCount(['favorites', 'visits'])),
+                ->loadCount($this->ownerCountRelations())),
         ]);
     }
 
@@ -344,4 +339,22 @@ class ListingController extends Controller
             'data' => null,
         ]);
     }
+    /**
+     * Les compteurs de visites sont définis ici pour toutes les réponses privées.
+     * Une demande active n'est ni une visite confirmée ni une visite terminée.
+     */
+    private function ownerCountRelations(): array
+    {
+        return [
+            'favorites',
+            'visits as visit_requests_count' => fn ($visits) => $visits->whereIn('status', [
+                'pending',
+                'awaiting_tenant_confirmation',
+                'reschedule_pending',
+            ]),
+            'visits as confirmed_visits_count' => fn ($visits) => $visits->where('status', 'confirmed'),
+            'visits as completed_visits_count' => fn ($visits) => $visits->where('status', 'completed'),
+        ];
+    }
+
 }
