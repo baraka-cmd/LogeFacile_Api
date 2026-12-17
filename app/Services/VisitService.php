@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Listing;
 use App\Models\Support\Notification;
+use App\Models\User\UserNotificationPreference;
 use App\Models\User;
 use App\Models\Visit;
 use App\Models\VisitStatusHistory;
@@ -351,6 +352,15 @@ class VisitService
     ): void {
         $historyId = $visit->histories()->latest('id')->value('id');
         foreach (array_unique($recipientIds) as $recipientId) {
+            $preferenceKey = $event === 'requested'
+                && (int) $recipientId === (int) $visit->owner_id
+                ? 'visit_requests'
+                : 'visit_updates';
+
+            if (! $this->notificationsEnabled((int) $recipientId, $preferenceKey)) {
+                continue;
+            }
+
             Notification::create([
                 'user_id' => $recipientId,
                 'title' => $title,
@@ -374,5 +384,15 @@ class VisitService
                 'visit' => 'Cette action n’est pas autorisée pour le statut actuel de la visite.',
             ]);
         }
+    }
+
+    private function notificationsEnabled(int $userId, string $eventKey): bool
+    {
+        $enabled = UserNotificationPreference::query()
+            ->where('user_id', $userId)
+            ->where('event_key', $eventKey)
+            ->value('in_app_enabled');
+
+        return $enabled === null || (bool) $enabled;
     }
 }

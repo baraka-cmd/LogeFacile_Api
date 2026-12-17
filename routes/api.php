@@ -3,6 +3,7 @@
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\About\AboutController;
 use App\Http\Controllers\Api\Product\ProductController;
 use App\Http\Controllers\Api\CategoryController;
 use App\Http\Controllers\Api\BrandController;
@@ -63,6 +64,8 @@ use App\Http\Controllers\Api\Visit\VisitController;
 // 🔓 ROUTES PUBLIQUES (SANS AUTHENTIFICATION)
 // ============================================
 Route::prefix('v1')->group(function () {
+    Route::get('/app/about', [AboutController::class, 'show'])->middleware('throttle:60,1');
+
     // ============ PROPRIÉTAIRES PUBLICS ============
     Route::get('/proprietaires', [PublicOwnerController::class, 'index'])
         ->middleware('throttle:60,1');

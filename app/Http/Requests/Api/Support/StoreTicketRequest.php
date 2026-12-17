@@ -38,6 +38,7 @@ class StoreTicketRequest extends FormRequest
                     'owner_problem',
                     'account_problem',
                     'favorite_problem',
+                    'visit_problem',
                     'technical_problem',
                     'other',
                 ]),
