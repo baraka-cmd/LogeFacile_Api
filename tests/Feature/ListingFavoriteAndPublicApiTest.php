@@ -194,7 +194,7 @@ class ListingFavoriteAndPublicApiTest extends TestCase
             'availability_status' => 'available',
         ]);
 
-        $this->getJson('/api/v1/annonces?quartier=Himbi&loyer_max=200&chambres=3&property_type=house')
+        $this->getJson('/api/v1/annonces?quartier=Himbi&loyer_max=200&currency=USD&chambres=3&property_type=house')
             ->assertOk()
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.title', 'Maison correspondant aux filtres');
@@ -244,7 +244,7 @@ class ListingFavoriteAndPublicApiTest extends TestCase
             'availability_status' => 'available',
         ]);
 
-        $this->getJson('/api/v1/annonces?province=Nord-Kivu&ville=Goma&commune=Goma&quartier=Himbi&loyer_min=100&loyer_max=200')
+        $this->getJson('/api/v1/annonces?province=Nord-Kivu&ville=Goma&commune=Goma&quartier=Himbi&loyer_min=100&loyer_max=200&currency=USD')
             ->assertOk()
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.id', $matching->id)
