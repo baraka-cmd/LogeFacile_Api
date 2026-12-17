@@ -37,6 +37,7 @@ class VisitResource extends JsonResource
             'can_accept' => $actor && Gate::forUser($actor)->allows('accept', $this->resource),
             'can_reject' => $actor && Gate::forUser($actor)->allows('reject', $this->resource),
             'can_confirm' => $actor && Gate::forUser($actor)->allows('confirm', $this->resource),
+            'can_decline_proposal' => $actor && Gate::forUser($actor)->allows('declineProposal', $this->resource),
             'can_propose_time' => $actor && Gate::forUser($actor)->allows('proposeTime', $this->resource),
             'can_cancel' => $actor && Gate::forUser($actor)->allows('cancel', $this->resource),
             'can_complete' => $actor && Gate::forUser($actor)->allows('complete', $this->resource)
