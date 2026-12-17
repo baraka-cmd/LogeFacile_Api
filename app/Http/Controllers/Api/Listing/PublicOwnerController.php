@@ -126,6 +126,11 @@ class PublicOwnerController extends Controller
             'avatar_url' => $owner->profile?->avatar
                 ? Storage::disk('public')->url($owner->profile->avatar)
                 : null,
+            // Never expose a private contact number. Public visibility is
+            // evaluated server-side for every public owner response.
+            'public_phone' => $owner->profile?->contact_phone_visible === true
+                ? $owner->profile?->public_phone
+                : null,
             'listings_count' => (int) $owner->listings_count,
         ];
     }
