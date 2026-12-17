@@ -52,14 +52,13 @@ class VisitResource extends JsonResource
             'tenant' => $tenant ? [
                 'id' => $tenant->id,
                 'name' => $tenant->profile?->full_name ?: $tenant->name,
-                'phone' => $tenant->profile?->phone,
+                'phone' => $tenant->profile?->public_phone,
                 'avatar_url' => $tenant->profile?->avatar_url,
             ] : null,
             'owner' => $owner ? [
                 'id' => $owner->id,
                 'name' => $owner->profile?->full_name ?: $owner->name,
-                'phone' => $owner->profile?->public_phone
-                    ?: $owner->profile?->phone,
+                'phone' => $owner->profile?->public_phone,
                 'avatar_url' => $owner->profile?->avatar_url,
             ] : null,
             'history' => $this->whenLoaded('histories', fn () => $this->histories
