@@ -9,6 +9,10 @@ class LegalDocumentsSeeder extends Seeder
 {
     public function run(): void
     {
+        LegalDocument::query()
+            ->whereIn('type', ['refund_policy', 'shipping_policy', 'about'])
+            ->update(['is_active' => false]);
+
         $documents = [
             [
                 'title' => 'Conditions d\'utilisation',
