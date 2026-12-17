@@ -347,23 +347,23 @@ class AuthController extends Controller
     try {
         $user = $request->user();
 
-        $accountData = array_filter([
-            'name' => $request->validated('name'),
-        ], fn ($value) => $value !== null);
-        if ($accountData !== []) {
-            $user->update($accountData);
+        $validated = $request->validated();
+
+        // Only update the account name when the client actually submitted it.
+        // Profile fields (including explicit null and false values) are handled
+        // separately by the dedicated FormRequest allow-list.
+        if (array_key_exists('name', $validated)) {
+            $user->update(['name' => $validated['name']]);
         }
 
-        // Mettre à jour le profil détaillé
         $profileData = $request->validatedProfileData();
-        $profileData = array_filter($profileData, function ($value) {
-            return $value !== null;
-        });
 
-        if ($user->profile) {
-            $user->profile->update($profileData);
-        } else {
-            $user->profile()->create($profileData);
+        if ($profileData !== []) {
+            if ($user->profile) {
+                $user->profile->update($profileData);
+            } else {
+                $user->profile()->create($profileData);
+            }
         }
 
         $user->load('profile', 'roles');
