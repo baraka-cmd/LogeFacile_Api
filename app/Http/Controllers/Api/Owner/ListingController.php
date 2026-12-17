@@ -53,7 +53,7 @@ class ListingController extends Controller
             ->with(['image'])
             ->withCount([
                 'favorites',
-                'visits as visit_requests_count' => fn ($visits) => $visits->whereIn('status', [\n                    'pending',\n                    'awaiting_tenant_confirmation',\n                    'reschedule_pending',\n                ]),
+                'visits as visit_requests_count',
                 'visits as confirmed_visits_count' => fn ($visits) => $visits->where('status', 'confirmed'),
                 'visits as completed_visits_count' => fn ($visits) => $visits->where('status', 'completed'),
             ]);
