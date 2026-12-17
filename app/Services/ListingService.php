@@ -190,9 +190,9 @@ class ListingService
     public function addPhoto(Listing $listing, UploadedFile $photo): AnnonceImage
     {
         $images = $listing->images();
-        if ($images->count() >= 8) {
+        if ($images->exists()) {
             throw ValidationException::withMessages([
-                'photo' => ['Une annonce peut contenir au maximum 8 photos.'],
+                'photo' => ['La première version de LogeFacile accepte une seule photo principale. Utilisez le remplacement pour modifier cette photo.'],
             ]);
         }
 
