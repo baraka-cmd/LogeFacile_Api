@@ -23,6 +23,11 @@ class Listing extends Model
         'title',
         'property_type',
         'neighborhood',
+        'province',
+        'city',
+        'territory',
+        'commune',
+        'published_at',
         'monthly_rent',
         'currency',
         'bedrooms',
@@ -39,6 +44,7 @@ class Listing extends Model
         'monthly_rent' => 'decimal:2',
         'bedrooms' => 'integer',
         'moderated_at' => 'datetime',
+        'published_at' => 'datetime',
     ];
 
     public function owner(): BelongsTo

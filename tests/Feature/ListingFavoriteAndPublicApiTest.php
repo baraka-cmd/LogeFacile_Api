@@ -200,6 +200,100 @@ class ListingFavoriteAndPublicApiTest extends TestCase
             ->assertJsonPath('data.0.title', 'Maison correspondant aux filtres');
     }
 
+    public function test_public_catalog_filters_by_optional_national_location_and_rent_range(): void
+    {
+        $matching = Listing::create([
+            'owner_id' => $this->owner->id,
+            'title' => 'Maison de Himbi',
+            'property_type' => 'house',
+            'province' => 'Nord-Kivu',
+            'city' => 'Goma',
+            'territory' => null,
+            'commune' => 'Goma',
+            'neighborhood' => 'Himbi',
+            'monthly_rent' => 150,
+            'currency' => 'USD',
+            'bedrooms' => 3,
+            'description' => 'Maison avec localisation administrative partielle.',
+            'status' => 'published',
+            'availability_status' => 'available',
+        ]);
+        Listing::create([
+            'owner_id' => $this->owner->id,
+            'title' => 'Maison de Bukavu',
+            'province' => 'Sud-Kivu',
+            'city' => 'Bukavu',
+            'commune' => 'Ibanda',
+            'neighborhood' => 'Nyalukemba',
+            'monthly_rent' => 220,
+            'currency' => 'USD',
+            'bedrooms' => 3,
+            'description' => 'Maison située dans une autre province.',
+            'status' => 'published',
+            'availability_status' => 'available',
+        ]);
+        Listing::create([
+            'owner_id' => $this->owner->id,
+            'title' => 'Ancienne annonce sans localisation administrative',
+            'neighborhood' => 'Katindo',
+            'monthly_rent' => 100,
+            'currency' => 'USD',
+            'bedrooms' => 2,
+            'description' => 'Les anciennes annonces restent visibles.',
+            'status' => 'published',
+            'availability_status' => 'available',
+        ]);
+
+        $this->getJson('/api/v1/annonces?province=Nord-Kivu&ville=Goma&commune=Goma&quartier=Himbi&loyer_min=100&loyer_max=200')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $matching->id)
+            ->assertJsonPath('data.0.province', 'Nord-Kivu')
+            ->assertJsonPath('data.0.city', 'Goma')
+            ->assertJsonPath('data.0.territory', null)
+            ->assertJsonPath('data.0.commune', 'Goma');
+
+        $this->getJson('/api/v1/annonces?q=Goma')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $matching->id);
+
+        $this->getJson('/api/v1/annonces?q=Himbi')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $matching->id);
+
+        // Sans filtre géographique, les annonces historiques ou incomplètes restent au catalogue national.
+        $this->getJson('/api/v1/annonces')
+            ->assertOk()
+            ->assertJsonCount(3, 'data');
+    }
+
+    public function test_public_categories_return_authoritative_listing_type_counts(): void
+    {
+        Listing::create([
+            'owner_id' => $this->owner->id,
+            'title' => 'Appartement comptabilisé',
+            'property_type' => 'apartment',
+            'neighborhood' => 'Himbi',
+            'monthly_rent' => 150,
+            'currency' => 'USD',
+            'bedrooms' => 2,
+            'description' => 'Appartement disponible.',
+            'status' => 'published',
+            'availability_status' => 'available',
+        ]);
+
+        $this->getJson('/api/v1/annonces/categories')
+            ->assertOk()
+            ->assertJsonCount(5, 'data')
+            ->assertJsonPath('data.0.slug', 'all')
+            ->assertJsonPath('data.0.listings_count', 1)
+            ->assertJsonPath('data.1.slug', 'apartment')
+            ->assertJsonPath('data.1.listings_count', 1)
+            ->assertJsonPath('data.2.listings_count', 0);
+    }
+
     public function test_public_catalog_preserves_legacy_filter_parameter_names(): void
     {
         Listing::create([
@@ -232,6 +326,7 @@ class ListingFavoriteAndPublicApiTest extends TestCase
             'description' => 'Maison abordable.',
             'status' => 'published',
             'availability_status' => 'available',
+            'published_at' => now()->subDays(2),
         ]);
         $popular = Listing::create([
             'owner_id' => $this->owner->id,
@@ -243,6 +338,19 @@ class ListingFavoriteAndPublicApiTest extends TestCase
             'description' => 'Maison populaire.',
             'status' => 'published',
             'availability_status' => 'available',
+            'published_at' => now()->subDay(),
+        ]);
+        $cheapestCdf = Listing::create([
+            'owner_id' => $this->owner->id,
+            'title' => 'Loyer en francs congolais',
+            'neighborhood' => 'Himbi',
+            'monthly_rent' => 10,
+            'currency' => 'CDF',
+            'bedrooms' => 1,
+            'description' => 'Annonce libellée en francs congolais.',
+            'status' => 'published',
+            'availability_status' => 'available',
+            'published_at' => now()->subDays(3),
         ]);
         $newest = Listing::create([
             'owner_id' => $this->owner->id,
@@ -254,6 +362,7 @@ class ListingFavoriteAndPublicApiTest extends TestCase
             'description' => 'Maison publiée récemment.',
             'status' => 'published',
             'availability_status' => 'available',
+            'published_at' => now(),
         ]);
         $this->tenant->listingFavorites()->create(['listing_id' => $popular->id]);
         $this->otherTenant->listingFavorites()->create(['listing_id' => $popular->id]);
@@ -261,6 +370,10 @@ class ListingFavoriteAndPublicApiTest extends TestCase
         $this->getJson('/api/v1/annonces?sort=rent_asc')
             ->assertOk()
             ->assertJsonPath('data.0.id', $affordable->id);
+
+        $this->getJson('/api/v1/annonces?sort=rent_asc&currency=CDF')
+            ->assertOk()
+            ->assertJsonPath('data.0.id', $cheapestCdf->id);
 
         $this->getJson('/api/v1/annonces?sort=popular')
             ->assertOk()
@@ -273,7 +386,7 @@ class ListingFavoriteAndPublicApiTest extends TestCase
 
     public function test_public_catalog_rejects_invalid_filters_and_pagination(): void
     {
-        $this->getJson('/api/v1/annonces?quartier='.str_repeat('a', 151).'&loyer_max=0&chambres=0&property_type=castle&page=0&per_page=51')
+        $this->getJson('/api/v1/annonces?quartier='.str_repeat('a', 151).'&loyer_max=0&chambres=0&property_type=castle&page=0&per_page=51&currency=EUR')
             ->assertUnprocessable()
             ->assertJsonValidationErrors([
                 'quartier',
@@ -282,11 +395,16 @@ class ListingFavoriteAndPublicApiTest extends TestCase
                 'property_type',
                 'page',
                 'per_page',
+                'currency',
             ]);
 
         $this->getJson('/api/v1/annonces?sort=unknown')
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['sort']);
+
+        $this->getJson('/api/v1/annonces?loyer_min=300&loyer_max=100')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['loyer_min']);
     }
 
     public function test_public_catalog_excludes_listings_from_inactive_owners(): void
