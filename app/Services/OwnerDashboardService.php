@@ -166,14 +166,6 @@ class OwnerDashboardService
                 'action' => 'owner_profile',
             ];
         }
-        if (! ($onboardingSteps->get('email_verified')['completed'] ?? false)) {
-            $alerts[] = [
-                'id' => 'owner_email_unverified',
-                'title' => 'Adresse e-mail non confirmée',
-                'message' => 'Confirmez votre adresse e-mail depuis votre profil',
-                'action' => 'owner_email_verification',
-            ];
-        }
         if ($statistics['visites_en_attente'] > 0) {
             $alerts[] = [
                 'id' => 'pending_visits',
@@ -231,12 +223,11 @@ class OwnerDashboardService
         $profile = $owner->profile;
         $listings = Listing::query()->where('owner_id', $owner->id);
 
+        // Aucun parcours de vérification propriétaire actionnable n'est encore exposé.
+        // Ne pas inventer une action ni réutiliser le KYC vendeur.
         $profileCompleted = filled($profile?->first_name)
             && filled($profile?->last_name)
             && filled($profile?->phone);
-        // Aucun système KYC propriétaire distinct n'existe actuellement.
-        // Ne pas assimiler le KYC vendeur à une vérification propriétaire.
-        $emailVerified = $owner->email_verified_at !== null;
         $published = (clone $listings)
             ->where('status', 'published')
             ->where('moderation_status', 'normal')
@@ -247,9 +238,23 @@ class OwnerDashboardService
             ->where('moderation_status', 'normal')
             ->exists();
 
+        // Si la première annonce n'est pas encore publiable, ouvrir le brouillon
+        // ou l'annonce signalée existante plutôt que créer un doublon.
+        $firstListingTarget = null;
+        if (! $published) {
+            $firstListingTarget = (clone $listings)
+                ->where(function ($query) {
+                    $query->where('status', 'draft')
+                        ->orWhere('moderation_status', 'flagged');
+                })
+                ->latest('updated_at')
+                ->first(['id']);
+        }
+
+        // La qualité d'une annonce ne dépend pas de sa disponibilité :
+        // un logement loué peut déjà avoir une fiche complète et de qualité.
         $qualityListing = (clone $listings)
             ->where('status', 'published')
-            ->where('availability_status', 'available')
             ->where('moderation_status', 'normal')
             ->whereHas('image')
             ->where('title', '!=', '')
@@ -259,6 +264,21 @@ class OwnerDashboardService
             ->orderBy('id')
             ->first(['id']);
 
+        // Si aucune annonce complète n'existe, l'étape doit ouvrir une annonce
+        // réellement modifiable ; sans annonce, elle doit proposer la création.
+        $qualityTarget = null;
+        if ($qualityListing === null) {
+            $qualityTarget = (clone $listings)
+                ->where('status', 'published')
+                ->where('moderation_status', 'normal')
+                ->latest('updated_at')
+                ->first(['id']);
+
+            $qualityTarget ??= (clone $listings)
+                ->latest('updated_at')
+                ->first(['id']);
+        }
+
         $steps = [
             [
                 'id' => 'profile_completed',
@@ -267,16 +287,13 @@ class OwnerDashboardService
                 'action' => 'owner_profile',
             ],
             [
-                'id' => 'email_verified',
-                'title' => 'Confirmez votre adresse e-mail',
-                'completed' => $emailVerified,
-                'action' => 'owner_profile',
-            ],
-            [
                 'id' => 'first_listing_published',
                 'title' => 'Ajoutez et publiez votre premier logement',
                 'completed' => $published,
-                'action' => 'create_listing',
+                'action' => $published
+                    ? 'manage_listings'
+                    : ($firstListingTarget !== null ? 'listing_detail' : 'create_listing'),
+                'listing_id' => $firstListingTarget?->id,
             ],
             [
                 'id' => 'availability_confirmed',
@@ -288,8 +305,10 @@ class OwnerDashboardService
                 'id' => 'first_listing_quality_checked',
                 'title' => 'Finalisez la qualité de votre annonce',
                 'completed' => $qualityListing !== null,
-                'action' => 'listing_detail',
-                'listing_id' => $qualityListing?->id,
+                'action' => $qualityListing !== null
+                    ? 'manage_listings'
+                    : ($qualityTarget !== null ? 'listing_detail' : 'create_listing'),
+                'listing_id' => $qualityTarget?->id,
             ],
         ];
 
