@@ -127,7 +127,7 @@ class VisitController extends Controller
         $participantId = $request->user()->id;
 
         $baseQuery = Visit::query()->where($participantColumn, $participantId);
-        $summary = $this->summaryFor(clone $baseQuery);
+        $summary = $this->summaryFor(clone $baseQuery, $participantColumn);
 
         $query = (clone $baseQuery)->with([
             'listing.image',
@@ -225,7 +225,7 @@ class VisitController extends Controller
         ]);
     }
 
-    private function summaryFor($query): array
+    private function summaryFor($query, string $participantColumn): array
     {
         $today = now()->toDateString();
 
