@@ -51,6 +51,14 @@ class SendVisitReminders extends Command
                                 $userId,
                                 $key,
                             ) {
+                                $globalEnabled = UserNotificationPreference::query()
+                                    ->where('user_id', $userId)
+                                    ->where('event_key', 'all_notifications')
+                                    ->value('in_app_enabled');
+                                if ($globalEnabled !== null && ! (bool) $globalEnabled) {
+                                    return false;
+                                }
+
                                 $enabled = UserNotificationPreference::query()
                                     ->where('user_id', $userId)
                                     ->where('event_key', 'visit_updates')
