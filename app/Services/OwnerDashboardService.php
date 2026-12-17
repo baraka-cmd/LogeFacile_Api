@@ -125,7 +125,33 @@ class OwnerDashboardService
             ->limit(5)
             ->get();
 
+        $onboarding = $this->ownerOnboarding($owner);
+        $onboardingSteps = collect($onboarding['steps'])->keyBy('id');
         $alerts = [];
+        if ($statistics['annonces_brouillon'] > 0) {
+            $alerts[] = [
+                'id' => 'draft_listings',
+                'title' => $statistics['annonces_brouillon'].' annonce(s) en brouillon',
+                'message' => 'Finalisez vos annonces pour les publier',
+                'action' => 'owner_listings_drafts',
+            ];
+        }
+        if (! ($onboardingSteps->get('profile_completed')['completed'] ?? false)) {
+            $alerts[] = [
+                'id' => 'owner_profile_incomplete',
+                'title' => 'Votre profil est incomplet',
+                'message' => 'Ajoutez vos informations de contact',
+                'action' => 'owner_profile',
+            ];
+        }
+        if (! ($onboardingSteps->get('email_verified')['completed'] ?? false)) {
+            $alerts[] = [
+                'id' => 'owner_email_unverified',
+                'title' => 'Adresse e-mail non confirmée',
+                'message' => 'Confirmez votre adresse e-mail depuis votre profil',
+                'action' => 'owner_email_verification',
+            ];
+        }
         if ($statistics['visites_en_attente'] > 0) {
             $alerts[] = [
                 'id' => 'pending_visits',
@@ -173,7 +199,7 @@ class OwnerDashboardService
             'upcoming_visits' => $upcomingVisitList,
             'recent_reviews' => $recentReviews,
             'alerts' => $alerts,
-            'onboarding' => $this->ownerOnboarding($owner),
+            'onboarding' => $onboarding,
         ];
     }
 
