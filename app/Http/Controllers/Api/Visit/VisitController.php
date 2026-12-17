@@ -118,13 +118,13 @@ class VisitController extends Controller
         );
     }
 
-    public function noShow(Request $request, Visit $visit): JsonResponse
+    public function noShow(MarkVisitNoShowRequest $request, Visit $visit): JsonResponse
     {
         Gate::authorize('markNoShow', $visit);
 
         return $this->success(
-            $this->visits->complete($visit, $request->user(), true),
-            'La visite a été marquée comme non honorée.',
+            $this->visits->complete($visit, $request->user(), true, $request->validated()),
+            'La visite a été signalée comme non honorée. Le détail est conservé dans son historique.',
         );
     }
 
