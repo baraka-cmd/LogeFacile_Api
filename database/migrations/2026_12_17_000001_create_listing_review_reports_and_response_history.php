@@ -26,7 +26,7 @@ return new class extends Migration
             $table->id();
             $table->foreignId('listing_review_response_id')
                 ->nullable()->constrained('listing_review_responses')->nullOnDelete();
-            $table->foreignId('owner_id')->constrained('users')->cascadeOnDelete();
+            $table->foreignId('owner_id')->nullable()->constrained('users')->nullOnDelete();
             $table->text('content');
             $table->timestamp('created_at');
             $table->index(['listing_review_response_id', 'created_at']);
