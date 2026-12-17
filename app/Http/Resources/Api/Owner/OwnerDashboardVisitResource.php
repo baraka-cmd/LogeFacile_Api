@@ -1,9 +1,9 @@
 <?php
 
-namespace App\\Http\\Resources\\Api\\Owner;
+namespace App\Http\Resources\Api\Owner;
 
-use Illuminate\\Http\\Request;
-use Illuminate\\Http\\Resources\\Json\\JsonResource;
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
  * Payload réduit des visites affichées sur le tableau de bord propriétaire.
