@@ -4,6 +4,7 @@ namespace App\Http\Resources\Api\Legal;
 
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Support\Facades\DB;
 
 class LegalDocumentResource extends JsonResource
 {
@@ -23,6 +24,11 @@ class LegalDocumentResource extends JsonResource
             'type_label' => $this->type_label,
             'content' => $this->content,
             'version' => $this->version,
+            'is_accepted' => $request->user() !== null && DB::table('legal_document_acceptances')
+                ->where('user_id', $request->user()->id)
+                ->where('legal_document_id', $this->id)
+                ->where('version', $this->version)
+                ->exists(),
             'published_at' => $this->published_at?->format('Y-m-d H:i:s'),
             'is_active' => $this->is_active,
             'created_at' => $this->created_at?->format('Y-m-d H:i:s'),
