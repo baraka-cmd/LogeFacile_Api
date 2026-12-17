@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Listing;
 use App\Models\User;
+use App\Models\Visit;
 use App\Models\User\Role;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -654,6 +655,50 @@ class ListingApiTest extends TestCase
             ->assertJsonPath('data.0.currency', 'USD')
             ->assertJsonPath('summary.total', 2)
             ->assertJsonPath('pagination.total', 1);
+    }
+
+
+
+    public function test_owner_listing_counters_distinguish_active_requests_confirmed_and_completed_visits(): void
+    {
+        $listing = Listing::create([
+            'owner_id' => $this->ownerA->id,
+            'title' => 'Maison avec visites',
+            'neighborhood' => 'Himbi',
+            'monthly_rent' => 250,
+            'currency' => 'USD',
+            'bedrooms' => 3,
+            'description' => 'Maison disponible pour des rendez-vous de visite.',
+            'status' => 'published',
+            'availability_status' => 'available',
+        ]);
+
+        foreach ([
+            ['pending', 'REQ-PENDING-01'],
+            ['awaiting_tenant_confirmation', 'REQ-AWAITING-01'],
+            ['confirmed', 'REQ-CONFIRMED-01'],
+            ['completed', 'REQ-COMPLETED-01'],
+            ['cancelled', 'REQ-CANCELLED-01'],
+        ] as [$status, $reference]) {
+            Visit::create([
+                'reference' => $reference,
+                'listing_id' => $listing->id,
+                'tenant_id' => $this->tenant->id,
+                'owner_id' => $this->ownerA->id,
+                'requested_for' => now()->addDay(),
+                'scheduled_at' => $status === 'confirmed' ? now()->addDay() : null,
+                'status' => $status,
+            ]);
+        }
+
+        Sanctum::actingAs($this->ownerA);
+
+        $this->getJson('/api/v1/owner/listings')
+            ->assertOk()
+            ->assertJsonPath('data.0.visit_requests_count', 2)
+            ->assertJsonPath('data.0.visits_count', 2)
+            ->assertJsonPath('data.0.confirmed_visits_count', 1)
+            ->assertJsonPath('data.0.completed_visits_count', 1);
     }
 
 
