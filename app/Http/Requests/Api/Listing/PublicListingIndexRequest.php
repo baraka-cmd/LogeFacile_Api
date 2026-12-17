@@ -1,11 +1,11 @@
 <?php
 
-namespace App\\Http\\Requests\\Api\\Listing;
+namespace App\Http\Requests\Api\Listing;
 
-use App\\Models\\Listing;
-use Illuminate\\Foundation\\Http\\FormRequest;
-use Illuminate\\Validation\\Rule;
-use Illuminate\\Validation\\Validator;
+use App\Models\Listing;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 class PublicListingIndexRequest extends FormRequest
 {
