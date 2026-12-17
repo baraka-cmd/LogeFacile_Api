@@ -64,9 +64,9 @@ class OwnerDashboardService
                 ->count(),
         ];
 
+        // Le propriétaire doit voir ses annonces récentes quel que soit leur état
+        // afin de pouvoir retrouver un brouillon, une annonce louée ou à corriger.
         $recentListings = (clone $listings)
-            ->where('status', 'published')
-            ->where('moderation_status', 'normal')
             ->with('image')
             ->latest('updated_at')
             ->limit(5)
@@ -214,7 +214,10 @@ class OwnerDashboardService
         // Aucun système KYC propriétaire distinct n'existe actuellement.
         // Ne pas assimiler le KYC vendeur à une vérification propriétaire.
         $emailVerified = $owner->email_verified_at !== null;
-        $published = (clone $listings)->where('status', 'published')->exists();
+        $published = (clone $listings)
+            ->where('status', 'published')
+            ->where('moderation_status', 'normal')
+            ->exists();
         $available = (clone $listings)
             ->where('status', 'published')
             ->where('availability_status', 'available')
