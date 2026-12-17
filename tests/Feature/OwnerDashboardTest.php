@@ -110,6 +110,7 @@ class OwnerDashboardTest extends TestCase
             'completed',
             scheduledAt: now()->subDay(),
         );
+        $listing->delete();
 
         Sanctum::actingAs($owner);
 
@@ -123,6 +124,7 @@ class OwnerDashboardTest extends TestCase
             ->assertJsonCount(1, 'data.prochaines_visites')
             ->assertJsonCount(1, 'data.visites_recentes')
             ->assertJsonPath('data.demandes_en_attente.0.tenant.name', $tenant->name)
+            ->assertJsonPath('data.demandes_en_attente.0.listing.title', 'Annonce de test')
             ->assertJsonMissingPath('data.demandes_en_attente.0.tenant.phone')
             ->assertJsonMissingPath('data.demandes_en_attente.0.message')
             ->assertJsonMissingPath('data.demandes_en_attente.0.owner_id');
