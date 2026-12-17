@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\Support\Notification;
+use App\Models\User\UserNotificationPreference;
 use App\Models\Visit;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -50,6 +51,14 @@ class SendVisitReminders extends Command
                                 $userId,
                                 $key,
                             ) {
+                                $enabled = UserNotificationPreference::query()
+                                    ->where('user_id', $userId)
+                                    ->where('event_key', 'visit_updates')
+                                    ->value('in_app_enabled');
+                                if ($enabled !== null && ! (bool) $enabled) {
+                                    return false;
+                                }
+
                                 $existing = Notification::query()
                                     ->where('user_id', $userId)
                                     ->where('deduplication_key', $key)
