@@ -30,6 +30,23 @@ class VisitService
                 ]);
             }
 
+            $hasActiveRequest = Visit::query()
+                ->where('listing_id', $listing->id)
+                ->where('tenant_id', $tenant->id)
+                ->whereIn('status', [
+                    'pending',
+                    'awaiting_tenant_confirmation',
+                    'reschedule_pending',
+                    'confirmed',
+                ])
+                ->exists();
+
+            if ($hasActiveRequest) {
+                throw ValidationException::withMessages([
+                    'listing_id' => 'Vous avez déjà une demande ou un rendez-vous actif pour ce logement.',
+                ]);
+            }
+
             $requestedFor = Carbon::parse($data['requested_for']);
             $visit = Visit::create([
                 'reference' => 'VST-'.now()->format('Ymd').'-'.Str::upper(Str::random(6)),
