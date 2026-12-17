@@ -25,6 +25,8 @@ class PublicListingSearchResource extends JsonResource
             'monthly_rent' => (float) $this->monthly_rent,
             'currency' => $this->currency,
             'bedrooms' => $this->bedrooms,
+            'status' => $this->status,
+            'availability_status' => $this->availability_status,
             'photo' => $image ? [
                 'id' => $image->id,
                 'url' => $image->url,
