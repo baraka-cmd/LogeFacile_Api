@@ -69,39 +69,57 @@ class PublicListingController extends Controller
         ]);
 
         $term = trim($validated['q'] ?? '');
+        $parsed = $this->parseSearchTerm($term);
+        $matchingTypes = $parsed['types'];
+        $location = $parsed['neighborhood'];
+        $searchText = $parsed['text'];
+
         $matches = collect();
         $neighborhoods = collect();
         $types = collect();
 
         if ($term !== '') {
-            $matchingTypes = $this->matchingPropertyTypes($term);
-            $pattern = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $term).'%';
+            $matchesQuery = Listing::query()->visibleInCatalog();
 
-            $matches = Listing::query()
-                ->visibleInCatalog()
-                ->where(function ($builder) use ($pattern, $matchingTypes) {
+            if ($location !== null) {
+                $matchesQuery->where('neighborhood', 'like', '%'.$location.'%');
+            }
+            if ($matchingTypes !== []) {
+                $matchesQuery->whereIn('property_type', $matchingTypes);
+            }
+            if ($searchText !== '') {
+                $pattern = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $searchText).'%';
+                $matchesQuery->where(function ($builder) use ($pattern) {
                     $builder->where('title', 'like', $pattern)
                         ->orWhere('neighborhood', 'like', $pattern)
                         ->orWhere('description', 'like', $pattern);
-                    if ($matchingTypes !== []) {
-                        $builder->orWhereIn('property_type', $matchingTypes);
-                    }
-                })
+                });
+            }
+
+            $matches = $matchesQuery
                 ->with('image')
                 ->latest('id')
                 ->limit(5)
                 ->get();
 
-            $neighborhoods = Listing::query()
-                ->visibleInCatalog()
-                ->where('neighborhood', 'like', $pattern)
-                ->select('neighborhood')
-                ->distinct()
-                ->orderBy('neighborhood')
-                ->limit(5)
-                ->pluck('neighborhood')
-                ->map(fn (string $name) => ['label' => $name, 'type' => 'neighborhood'])
-                ->values();
+            $neighborhoodTerm = $location ?? $searchText;
+            if ($neighborhoodTerm !== '') {
+                $neighborhoodPattern = '%'.str_replace(
+                    ['\\', '%', '_'],
+                    ['\\\\', '\\%', '\\_'],
+                    $neighborhoodTerm,
+                ).'%';
+                $neighborhoods = Listing::query()
+                    ->visibleInCatalog()
+                    ->where('neighborhood', 'like', $neighborhoodPattern)
+                    ->select('neighborhood')
+                    ->distinct()
+                    ->orderBy('neighborhood')
+                    ->limit(5)
+                    ->pluck('neighborhood')
+                    ->map(fn (string $name) => ['label' => $name, 'type' => 'neighborhood'])
+                    ->values();
+            }
 
             $types = collect($matchingTypes)
                 ->map(fn (string $type) => [
@@ -174,17 +192,25 @@ class PublicListingController extends Controller
     private function applySearchFilters($query, array $filters): void
     {
         if (! empty($filters['q'])) {
-            $term = trim($filters['q']);
-            $pattern = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $term).'%';
-            $matchingTypes = $this->matchingPropertyTypes($term);
-            $query->where(function ($builder) use ($pattern, $matchingTypes) {
-                $builder->where('title', 'like', $pattern)
-                    ->orWhere('neighborhood', 'like', $pattern)
-                    ->orWhere('description', 'like', $pattern);
-                if ($matchingTypes !== []) {
-                    $builder->orWhereIn('property_type', $matchingTypes);
-                }
-            });
+            $parsed = $this->parseSearchTerm(trim($filters['q']));
+            if ($parsed['neighborhood'] !== null) {
+                $query->where('neighborhood', 'like', '%'.$parsed['neighborhood'].'%');
+            }
+            if ($parsed['types'] !== []) {
+                $query->whereIn('property_type', $parsed['types']);
+            }
+            if ($parsed['text'] !== '') {
+                $pattern = '%'.str_replace(
+                    ['\\', '%', '_'],
+                    ['\\\\', '\\%', '\\_'],
+                    $parsed['text'],
+                ).'%';
+                $query->where(function ($builder) use ($pattern) {
+                    $builder->where('title', 'like', $pattern)
+                        ->orWhere('neighborhood', 'like', $pattern)
+                        ->orWhere('description', 'like', $pattern);
+                });
+            }
         }
 
         if (! empty($filters['quartier'])) {
@@ -215,15 +241,66 @@ class PublicListingController extends Controller
      *
      * @return array<int, string>
      */
-    private function matchingPropertyTypes(string $term): array
+    /**
+     * Parse a small, deterministic subset of natural housing searches.
+     * Examples: "Villa à Himbi", "Maison moderne à Katindo".
+     *
+     * @return array{types: array<int, string>, neighborhood: ?string, text: string}
+     */
+    private function parseSearchTerm(string $term): array
     {
-        return collect(Listing::PROPERTY_TYPES)
-            ->filter(fn (string $type) => Str::contains(
-                Str::lower($this->propertyTypeLabel($type)),
-                Str::lower($term),
-            ))
+        $normalized = Str::lower($term);
+        $types = collect(Listing::PROPERTY_TYPES)
+            ->filter(function (string $type) use ($normalized): bool {
+                $label = Str::lower($this->propertyTypeLabel($type));
+
+                return Str::contains($normalized, $label)
+                    || Str::contains($label, $normalized);
+            })
             ->values()
             ->all();
+
+        $neighborhood = null;
+        if (preg_match(
+            '/\\b(?:à|dans|au|aux)\\s+([\\p{L}\\p{M}0-9\\'’ -]+?)(?=\\s+(?:avec|pour|et)\\b|$)/iu',
+            $term,
+            $matches,
+        ) === 1) {
+            $candidate = trim($matches[1]);
+            if (! in_array(Str::lower($candidate), ['vendre', 'louer'], true)) {
+                $neighborhood = $candidate;
+            }
+        }
+
+        $remaining = $term;
+        foreach ($types as $type) {
+            $label = preg_quote($this->propertyTypeLabel($type), '/');
+            $remaining = preg_replace('/'.$label.'/iu', ' ', $remaining) ?? $remaining;
+        }
+        if ($neighborhood !== null) {
+            $remaining = preg_replace(
+                '/\\b(?:à|dans|au|aux)\\s+'.preg_quote($neighborhood, '/').'/iu',
+                ' ',
+                $remaining,
+            ) ?? $remaining;
+        }
+        $remaining = preg_replace('/\\b(?:à|dans|au|aux|avec|pour|et)\\b/iu', ' ', $remaining) ?? $remaining;
+        $remaining = trim(preg_replace('/\\s+/u', ' ', $remaining) ?? $remaining);
+
+        if ($remaining !== '' && $types !== []) {
+            foreach ($types as $type) {
+                if (Str::contains(Str::lower($this->propertyTypeLabel($type)), Str::lower($remaining))) {
+                    $remaining = '';
+                    break;
+                }
+            }
+        }
+
+        return [
+            'types' => $types,
+            'neighborhood' => $neighborhood,
+            'text' => $remaining,
+        ];
     }
 
     private function propertyTypeLabel(string $type): string
