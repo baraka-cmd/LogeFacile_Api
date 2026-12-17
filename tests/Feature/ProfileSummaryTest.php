@@ -44,7 +44,12 @@ class ProfileSummaryTest extends TestCase
         $owner->roles()->attach(Role::where('name', 'owner')->value('id'));
 
         $listing = $this->createListing($owner);
+        $otherListingA = $this->createListing($owner);
+        $otherListingB = $this->createListing($owner);
         $tenant->listingFavorites()->create(['listing_id' => $listing->id]);
+        $otherTenant->listingFavorites()->create(['listing_id' => $otherListingA->id]);
+        $otherTenant->listingFavorites()->create(['listing_id' => $otherListingB->id]);
+
         Visit::create([
             'reference' => 'VIS-PROFILE-TENANT-001',
             'listing_id' => $listing->id,
@@ -53,6 +58,16 @@ class ProfileSummaryTest extends TestCase
             'requested_for' => now()->addDay(),
             'status' => 'pending',
         ]);
+        foreach ([$otherListingA, $otherListingB] as $index => $otherListing) {
+            Visit::create([
+                'reference' => 'VIS-PROFILE-OTHER-'.($index + 1),
+                'listing_id' => $otherListing->id,
+                'tenant_id' => $otherTenant->id,
+                'owner_id' => $owner->id,
+                'requested_for' => now()->addDays($index + 2),
+                'status' => 'pending',
+            ]);
+        }
 
         Sanctum::actingAs($tenant);
 
@@ -77,6 +92,7 @@ class ProfileSummaryTest extends TestCase
 
         $listing = $this->createListing($owner);
         $this->createListing($otherOwner);
+        $otherListing = $this->createListing($otherOwner);
         $visit = Visit::create([
             'reference' => 'VIS-PROFILE-OWNER-001',
             'listing_id' => $listing->id,
@@ -92,6 +108,24 @@ class ProfileSummaryTest extends TestCase
             'visit_id' => $visit->id,
             'rating' => 5,
             'content' => 'Visite conforme à la description.',
+            'status' => 'published',
+        ]);
+
+        $otherVisit = Visit::create([
+            'reference' => 'VIS-PROFILE-OTHER-OWNER-001',
+            'listing_id' => $otherListing->id,
+            'tenant_id' => $tenant->id,
+            'owner_id' => $otherOwner->id,
+            'requested_for' => now()->addDay(),
+            'status' => 'completed',
+            'completed_at' => now(),
+        ]);
+        ListingReview::create([
+            'listing_id' => $otherListing->id,
+            'tenant_id' => $tenant->id,
+            'visit_id' => $otherVisit->id,
+            'rating' => 4,
+            'content' => 'Avis associé à un autre propriétaire.',
             'status' => 'published',
         ]);
 
