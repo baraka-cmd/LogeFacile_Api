@@ -72,6 +72,8 @@ Route::prefix('v1')->group(function () {
 
     // ============ ANNONCES IMMOBILIÈRES (PUBLIC) ============
     Route::prefix('annonces')->group(function () {
+        Route::get('/categories', [PublicListingController::class, 'categories'])
+            ->middleware('throttle:60,1');
         Route::get('/', [PublicListingController::class, 'index'])
             ->middleware('throttle:60,1');
         Route::get('/{listing}/reviews', [ListingReviewController::class, 'index'])
@@ -129,9 +131,9 @@ Route::prefix('v1')->group(function () {
     });
 
     // ============ BANNIÈRES (PUBLIC) ============
-    Route::prefix('banners')->group(function () {
+    Route::prefix('banners')->middleware('throttle:60,1')->group(function () {
         Route::get('/', [BannerController::class, 'index']);
-        Route::get('/{id}', [BannerController::class, 'show']);
+        Route::get('/{id}', [BannerController::class, 'show'])->whereNumber('id');
     });
 
     // ============ BOUTIQUES PUBLIQUES ============

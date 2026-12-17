@@ -116,7 +116,10 @@ class ListingService
         }
 
         if ($listing->status !== 'published') {
-            $listing->update(['status' => 'published']);
+            $listing->update([
+                'status' => 'published',
+                'published_at' => now(),
+            ]);
         }
         $listing = $listing->refresh();
         $this->notifications->notifyListingPublished($listing);

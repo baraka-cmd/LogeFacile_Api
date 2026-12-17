@@ -51,6 +51,72 @@ class LogeFacileBannerTest extends TestCase
             ->assertJsonPath('data.0.target.key', 'listings');
     }
 
+    public function test_public_banner_index_filters_by_audience_and_keeps_shared_banners(): void
+    {
+        foreach ([
+            ['title' => 'Shared', 'audience' => 'all'],
+            ['title' => 'Tenant only', 'audience' => 'tenant'],
+            ['title' => 'Owner only', 'audience' => 'owner'],
+        ] as $item) {
+            Banner::create([
+                ...$item,
+                'position' => 'home_top',
+                'target_type' => 'none',
+                'is_active' => true,
+                'image' => 'banners/test.webp',
+            ]);
+        }
+
+        $this->getJson('/api/v1/banners?audience=tenant')
+            ->assertOk()
+            ->assertJsonCount(2, 'data')
+            ->assertJsonPath('data.0.audience', 'all')
+            ->assertJsonPath('data.1.audience', 'tenant');
+
+        $this->getJson('/api/v1/banners?audience=owner')
+            ->assertOk()
+            ->assertJsonCount(2, 'data')
+            ->assertJsonPath('data.0.audience', 'all')
+            ->assertJsonPath('data.1.audience', 'owner');
+    }
+
+    public function test_public_banners_are_visible_through_their_end_date(): void
+    {
+        Banner::create([
+            'title' => 'Visible today',
+            'position' => 'home_top',
+            'audience' => 'tenant',
+            'target_type' => 'none',
+            'is_active' => true,
+            'image' => 'banners/today.webp',
+            'start_date' => today(),
+            'end_date' => today(),
+        ]);
+        Banner::create([
+            'title' => 'Expired yesterday',
+            'position' => 'home_top',
+            'audience' => 'tenant',
+            'target_type' => 'none',
+            'is_active' => true,
+            'image' => 'banners/expired.webp',
+            'end_date' => today()->subDay(),
+        ]);
+        Banner::create([
+            'title' => 'Starts tomorrow',
+            'position' => 'home_top',
+            'audience' => 'tenant',
+            'target_type' => 'none',
+            'is_active' => true,
+            'image' => 'banners/future.webp',
+            'start_date' => today()->addDay(),
+        ]);
+
+        $this->getJson('/api/v1/banners?audience=tenant')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.title', 'Visible today');
+    }
+
     public function test_admin_can_create_banner_with_secure_destination_and_image(): void
     {
         Storage::fake('public');
