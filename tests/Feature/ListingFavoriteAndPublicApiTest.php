@@ -571,6 +571,31 @@ class ListingFavoriteAndPublicApiTest extends TestCase
     }
 
 
+    public function test_public_text_search_recognizes_property_type_labels(): void
+    {
+        $apartment = Listing::create([
+            'owner_id' => $this->owner->id,
+            'title' => 'Bien locatif lumineux',
+            'property_type' => 'apartment',
+            'neighborhood' => 'Katindo',
+            'monthly_rent' => 210,
+            'currency' => 'USD',
+            'bedrooms' => 2,
+            'description' => 'Un logement calme et bien entretenu.',
+            'status' => 'published',
+            'availability_status' => 'available',
+        ]);
+
+        $this->getJson('/api/v1/annonces?q=Appartement')
+            ->assertOk()
+            ->assertJsonPath('data.0.id', $apartment->id);
+
+        $this->getJson('/api/v1/annonces/suggestions?q=App')
+            ->assertOk()
+            ->assertJsonPath('data.property_types.0.value', 'apartment')
+            ->assertJsonPath('data.listings.0.id', $apartment->id);
+    }
+
     public function test_public_catalog_prioritizes_title_matches_for_relevance_sort(): void
     {
         $neighborhoodMatch = Listing::create([
