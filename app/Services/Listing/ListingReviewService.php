@@ -1,0 +1,309 @@
+<?php
+
+namespace App\Services\Listing;
+
+use App\Models\Listing;
+use App\Models\ListingReview;
+use App\Models\ListingReviewResponse;
+use App\Models\User;
+use App\Models\Visit;
+use Illuminate\Database\QueryException;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Symfony\Component\HttpKernel\Exception\HttpException;
+
+class ListingReviewService
+{
+    /**
+     * Eligibility is always derived from the authenticated tenant and a visit
+     * stored by the application; client-supplied visit identifiers are ignored.
+     */
+    public function eligibility(User $tenant, Listing $listing): array
+    {
+        $this->assertTenantCanReview($tenant);
+
+        if (! $listing->isPublished()) {
+            abort(404, 'Annonce introuvable.');
+        }
+
+        $alreadyReviewed = ListingReview::query()
+            ->where('listing_id', $listing->id)
+            ->where('tenant_id', $tenant->id)
+            ->exists();
+
+        $hasCompletedVisit = Visit::query()
+            ->where('listing_id', $listing->id)
+            ->where('tenant_id', $tenant->id)
+            ->where('status', 'completed')
+            ->exists();
+
+        $status = $alreadyReviewed
+            ? 'already_reviewed'
+            : ($hasCompletedVisit ? 'eligible' : 'not_eligible');
+
+        return [
+            'can_review' => $status === 'eligible',
+            'review_status' => $status,
+            'review_experience_type' => $hasCompletedVisit ? 'visit' : null,
+        ];
+    }
+
+    /**
+     * Creates one review per tenant/listing, anchored to the tenant's own
+     * completed visit. Files are removed if the database transaction fails.
+     *
+     * @param array<string, mixed> $validated
+     * @param array<int, UploadedFile> $images
+     */
+    public function createReview(
+        User $tenant,
+        Listing $listing,
+        array $validated,
+        array $images = [],
+    ): ListingReview {
+        $this->assertTenantCanReview($tenant);
+
+        if (! $listing->isPublished()) {
+            abort(404, 'Annonce introuvable.');
+        }
+
+        $storedPaths = [];
+
+        try {
+            return DB::transaction(function () use (
+                $tenant,
+                $listing,
+                $validated,
+                $images,
+                &$storedPaths,
+            ): ListingReview {
+                $alreadyReviewed = ListingReview::query()
+                    ->where('listing_id', $listing->id)
+                    ->where('tenant_id', $tenant->id)
+                    ->exists();
+
+                if ($alreadyReviewed) {
+                    throw ValidationException::withMessages([
+                        'review' => 'Vous avez déjà donné un avis sur ce logement.',
+                    ]);
+                }
+
+                $visit = Visit::query()
+                    ->where('listing_id', $listing->id)
+                    ->where('tenant_id', $tenant->id)
+                    ->where('status', 'completed')
+                    ->orderByDesc('completed_at')
+                    ->orderByDesc('id')
+                    ->lockForUpdate()
+                    ->first();
+
+                if (! $visit) {
+                    throw new HttpException(
+                        403,
+                        'Un avis est possible uniquement après une visite terminée et vérifiée.',
+                    );
+                }
+
+                $review = ListingReview::create([
+                    'listing_id' => $listing->id,
+                    'tenant_id' => $tenant->id,
+                    'visit_id' => $visit->id,
+                    'rating' => $validated['rating'],
+                    'condition_rating' => $validated['condition_rating'] ?? null,
+                    'listing_accuracy_rating' => $validated['listing_accuracy_rating'] ?? null,
+                    'location_rating' => $validated['location_rating'] ?? null,
+                    'owner_behavior_rating' => $validated['owner_behavior_rating'] ?? null,
+                    'value_rating' => $validated['value_rating'] ?? null,
+                    'title' => $validated['title'] ?? null,
+                    'content' => trim($validated['content']),
+                    'status' => 'published',
+                ]);
+
+                foreach ($images as $position => $image) {
+                    $path = $image->store('listing-reviews', 'public');
+                    if (! $path) {
+                        throw new \RuntimeException('Impossible de stocker une image de cet avis.');
+                    }
+                    $storedPaths[] = $path;
+                    $review->images()->create([
+                        'image_path' => $path,
+                        'position' => $position,
+                    ]);
+                }
+
+                return $review->load(['tenant.profile', 'images', 'response']);
+            });
+        } catch (QueryException $exception) {
+            Storage::disk('public')->delete($storedPaths);
+            if (str_contains($exception->getMessage(), 'listing_reviews_tenant_listing_unique')) {
+                throw ValidationException::withMessages([
+                    'review' => 'Vous avez déjà donné un avis sur ce logement.',
+                ]);
+            }
+            throw $exception;
+        } catch (\Throwable $exception) {
+            Storage::disk('public')->delete($storedPaths);
+            throw $exception;
+        }
+    }
+
+    /**
+     * Public review pages are always scoped to the exact listing. Statistics
+     * intentionally use the unfiltered published set, not the current filter.
+     *
+     * @param array<string, mixed> $filters
+     * @return array{reviews: LengthAwarePaginator, stats: array<string, mixed>}
+     */
+    public function getListingReviews(Listing $listing, array $filters): array
+    {
+        $baseQuery = ListingReview::query()
+            ->where('listing_id', $listing->id)
+            ->where('status', 'published');
+
+        $query = (clone $baseQuery)->with(['tenant.profile', 'images', 'response']);
+        if (isset($filters['rating'])) {
+            $query->where('rating', $filters['rating']);
+        }
+        if (($filters['with_photos'] ?? false) === true) {
+            $query->whereHas('images');
+        }
+
+        match ($filters['sort_by'] ?? 'recent') {
+            'rating_desc' => $query->orderByDesc('rating')->orderByDesc('created_at')->orderByDesc('id'),
+            'rating_asc' => $query->orderBy('rating')->orderByDesc('created_at')->orderByDesc('id'),
+            default => $query->orderByDesc('created_at')->orderByDesc('id'),
+        };
+
+        $reviews = $query->paginate(
+            (int) ($filters['per_page'] ?? 10),
+            ['*'],
+            'page',
+            (int) ($filters['page'] ?? 1),
+        );
+        $distribution = (clone $baseQuery)
+            ->selectRaw('rating, COUNT(*) as count')
+            ->groupBy('rating')
+            ->pluck('count', 'rating');
+        $total = (clone $baseQuery)->count();
+
+        return [
+            'reviews' => $reviews,
+            'stats' => [
+                'average_rating' => round((float) ((clone $baseQuery)->avg('rating') ?? 0), 2),
+                'total_reviews' => $total,
+                'rating_distribution' => collect(range(5, 1))
+                    ->mapWithKeys(fn (int $rating) => [$rating => (int) ($distribution[$rating] ?? 0)])
+                    ->all(),
+                'reviews_with_photos' => (clone $baseQuery)->whereHas('images')->count(),
+            ],
+        ];
+    }
+
+    /** @return array<string, int|float> */
+    public function getOwnerSummary(User $owner): array
+    {
+        $reviews = ListingReview::query()
+            ->whereHas('listing', fn ($query) => $query->withTrashed()->where('owner_id', $owner->id))
+            ->where('status', 'published');
+        $total = (clone $reviews)->count();
+
+        return [
+            'total_reviews' => $total,
+            'average_rating' => round((float) ((clone $reviews)->avg('rating') ?? 0), 2),
+            'published_reviews' => $total,
+            'unanswered_reviews' => (clone $reviews)->whereDoesntHave('response')->count(),
+        ];
+    }
+
+    public function getOwnerListings(User $owner)
+    {
+        return Listing::withTrashed()
+            ->where('owner_id', $owner->id)
+            ->with('image')
+            ->withCount([
+                'reviews as reviews_count' => fn ($query) => $query->where('status', 'published'),
+                'reviews as unanswered_reviews_count' => fn ($query) => $query
+                    ->where('status', 'published')
+                    ->whereDoesntHave('response'),
+            ])
+            ->withAvg([
+                'reviews as average_rating' => fn ($query) => $query->where('status', 'published'),
+            ], 'rating')
+            ->latest()
+            ->get();
+    }
+
+    /** @param array<string, mixed> $filters */
+    public function getOwnerReviews(User $owner, array $filters): LengthAwarePaginator
+    {
+        $query = ListingReview::query()
+            ->whereHas('listing', fn ($builder) => $builder->withTrashed()->where('owner_id', $owner->id))
+            ->with([
+                'listing' => fn ($builder) => $builder->withTrashed()->with('image'),
+                'tenant.profile',
+                'images',
+                'response',
+            ]);
+
+        if (isset($filters['listing_id'])) {
+            $query->where('listing_id', $filters['listing_id']);
+        }
+        if (isset($filters['rating'])) {
+            $query->where('rating', $filters['rating']);
+        }
+        if (($filters['with_photos'] ?? false) === true) {
+            $query->whereHas('images');
+        }
+        if (isset($filters['has_response'])) {
+            $filters['has_response']
+                ? $query->whereHas('response')
+                : $query->whereDoesntHave('response');
+        }
+        if (! empty($filters['search'])) {
+            $search = trim($filters['search']);
+            $query->where(fn ($builder) => $builder
+                ->where('title', 'like', "%{$search}%")
+                ->orWhere('content', 'like', "%{$search}%"));
+        }
+
+        return $query
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->paginate(
+                (int) ($filters['per_page'] ?? 15),
+                ['*'],
+                'page',
+                (int) ($filters['page'] ?? 1),
+            );
+    }
+
+    private function assertTenantCanReview(User $tenant): void
+    {
+        abort_unless(
+            $tenant->isTenant() && ! $tenant->isOwner() && ! $tenant->isSeller(),
+            403,
+            'La publication des avis est réservée aux locataires.',
+        );
+    }
+
+    public function respondToReview(User $owner, ListingReview $review, string $content): ListingReviewResponse
+    {
+        return DB::transaction(function () use ($owner, $review, $content): ListingReviewResponse {
+            ListingReview::query()
+                ->whereKey($review->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            return ListingReviewResponse::updateOrCreate(
+                ['listing_review_id' => $review->id],
+                [
+                    'owner_id' => $owner->id,
+                    'content' => trim($content),
+                ],
+            );
+        });
+    }
+}
