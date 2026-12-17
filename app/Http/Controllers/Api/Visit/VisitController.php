@@ -156,19 +156,31 @@ class VisitController extends Controller
                         $profile->where('first_name', 'like', "%{$term}%")
                             ->orWhere('last_name', 'like', "%{$term}%");
                     })
-                    ->orWhereHas('tenant', fn ($tenant) => $tenant->where('name', 'like', "%{$term}%"));
+                    ->orWhereHas('tenant', fn ($tenant) => $tenant->where('name', 'like', "%{$term}%"))
+                    ->orWhereHas('owner.profile', function ($profile) use ($term) {
+                        $profile->where('first_name', 'like', "%{$term}%")
+                            ->orWhere('last_name', 'like', "%{$term}%");
+                    })
+                    ->orWhereHas('owner', fn ($owner) => $owner->where('name', 'like', "%{$term}%"));
             });
         }
 
-        $dateColumn = ($filters['date_field'] ?? 'appointment') === 'requested'
+        $appointmentDate = "CASE
+            WHEN status IN ('confirmed', 'completed', 'no_show', 'cancelled')
+                AND scheduled_at IS NOT NULL THEN scheduled_at
+            WHEN status IN ('awaiting_tenant_confirmation', 'reschedule_pending')
+                AND proposed_for IS NOT NULL THEN proposed_for
+            ELSE requested_for
+        END";
+        $dateExpression = ($filters['date_field'] ?? 'appointment') === 'requested'
             ? 'created_at'
-            : 'requested_for';
+            : $appointmentDate;
 
         if (! empty($filters['date_from'])) {
-            $query->whereDate($dateColumn, '>=', $filters['date_from']);
+            $query->whereRaw("DATE({$dateExpression}) >= ?", [$filters['date_from']]);
         }
         if (! empty($filters['date_to'])) {
-            $query->whereDate($dateColumn, '<=', $filters['date_to']);
+            $query->whereRaw("DATE({$dateExpression}) <= ?", [$filters['date_to']]);
         }
 
         if (($filters['category'] ?? null) === 'action_required') {
@@ -200,13 +212,14 @@ class VisitController extends Controller
             $query->whereIn('status', ['rejected', 'cancelled', 'expired', 'completed', 'no_show']);
         }
 
-        $sort = ($filters['sort'] ?? 'newest') === 'appointment'
-            ? 'requested_for'
-            : 'created_at';
         $direction = ($filters['direction'] ?? 'desc') === 'asc' ? 'asc' : 'desc';
+        if (($filters['sort'] ?? 'newest') === 'appointment') {
+            $query->orderByRaw("{$appointmentDate} {$direction}");
+        } else {
+            $query->orderBy('created_at', $direction);
+        }
 
-        $visits = $query->orderBy($sort, $direction)
-            ->orderBy('id', 'desc')
+        $visits = $query->orderBy('id', 'desc')
             ->paginate(
                 (int) ($filters['per_page'] ?? 20),
                 ['*'],
