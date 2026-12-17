@@ -250,6 +250,40 @@ class ListingReviewTest extends TestCase
             ->assertJsonCount(1, 'data');
     }
 
+    public function test_archived_listing_reviews_remain_available_only_in_owner_history(): void
+    {
+        $visit = $this->completedVisit($this->tenant, $this->listing);
+        $review = ListingReview::create([
+            'listing_id' => $this->listing->id,
+            'tenant_id' => $this->tenant->id,
+            'visit_id' => $visit->id,
+            'rating' => 4,
+            'content' => 'Avis conservé dans l’historique du logement.',
+            'status' => 'published',
+        ]);
+
+        $this->listing->delete();
+
+        Sanctum::actingAs($this->owner);
+        $this->getJson('/api/v1/owner/reviews/listings')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.listing.id', $this->listing->id)
+            ->assertJsonPath('data.0.reviews_count', 1);
+
+        $this->getJson('/api/v1/owner/reviews?listing_id='.$this->listing->id)
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.listing.title', 'Maison Himbi');
+
+        $this->getJson("/api/v1/annonces/{$this->listing->id}/reviews")
+            ->assertNotFound();
+
+        $this->postJson("/api/v1/owner/reviews/{$review->id}/response", [
+            'content' => 'Merci pour votre retour, même après archivage.',
+        ])->assertOk();
+    }
+
     private function makeListing(User $owner, string $title): Listing
     {
         return Listing::create([
