@@ -41,6 +41,10 @@ class SendNotificationCampaignJob implements ShouldQueue
             ->select('user_id')
             ->where('event_key', 'platform_announcements')
             ->where('in_app_enabled', false));
+        $recipients->whereNotIn('users.id', DB::table('user_notification_preferences')
+            ->select('user_id')
+            ->where('event_key', 'all_notifications')
+            ->where('in_app_enabled', false));
         $campaign->update(['total_recipients' => (clone $recipients)->count()]);
 
         $recipients->select('users.id as id')->chunkById(200, function ($users) use ($campaign) {

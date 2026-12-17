@@ -9,6 +9,7 @@ use App\Models\Listing;
 use App\Models\ListingReview;
 use App\Models\ListingReviewResponse;
 use App\Models\Visit;
+use App\Services\NotificationService;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -18,6 +19,8 @@ use Illuminate\Validation\Rule;
 
 class ListingReviewController extends Controller
 {
+    public function __construct(private readonly NotificationService $notifications) {}
+
     public function index(Request $request, Listing $listing): JsonResponse
     {
         if (! $listing->isPublished()) {
@@ -199,6 +202,8 @@ class ListingReviewController extends Controller
             throw $exception;
         }
 
+        $this->notifications->notifyListingReviewPublished($review);
+
         return response()->json([
             'success' => true,
             'message' => 'Votre avis a été publié.',
@@ -327,6 +332,7 @@ class ListingReviewController extends Controller
             ['listing_review_id' => $review->id],
             ['owner_id' => $request->user()->id, 'content' => $validated['content']],
         );
+        $this->notifications->notifyListingReviewResponded($review, (int) $response->id);
 
         return response()->json([
             'success' => true,

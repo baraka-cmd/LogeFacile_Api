@@ -19,9 +19,12 @@ class UpdateUserPreferencesRequest extends FormRequest
             'locale' => ['sometimes', 'required', Rule::in(['fr'])],
             'notifications' => [
                 'sometimes',
-                'array:listing_updates,favorite_availability,platform_announcements',
+                'array:all_notifications,visit_updates,listing_updates,review_updates,favorite_availability,platform_announcements',
             ],
+            'notifications.all_notifications' => ['sometimes', 'boolean'],
+            'notifications.visit_updates' => ['sometimes', 'boolean'],
             'notifications.listing_updates' => ['sometimes', 'boolean'],
+            'notifications.review_updates' => ['sometimes', 'boolean'],
             'notifications.favorite_availability' => ['sometimes', 'boolean'],
             'notifications.platform_announcements' => ['sometimes', 'boolean'],
         ];
