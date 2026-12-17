@@ -194,7 +194,11 @@ class VisitService
                 $visit->status,
                 $actor,
                 $reason,
-                ['proposed_for' => $proposedFor->toISOString()],
+                [
+                    'previous_scheduled_at' => $visit->getOriginal('scheduled_at'),
+                    'previous_proposed_for' => $visit->getOriginal('proposed_for'),
+                    'proposed_for' => $proposedFor->toISOString(),
+                ],
             );
 
             $recipient = $actor->id === $visit->tenant_id
@@ -288,6 +292,7 @@ class VisitService
             'tenant.profile',
             'owner.profile',
             'histories.actor.profile',
+            'proposer.profile',
         ]);
     }
 
