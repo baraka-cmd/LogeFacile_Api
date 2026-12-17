@@ -122,7 +122,7 @@ class OwnerDashboardService
             ->get();
 
         $recentReviews = (clone $reviews)
-            ->with(['listing' => fn ($query) => $query->withTrashed(), 'listing.image', 'tenant.profile'])
+            ->with(['listing' => fn ($query) => $query->withTrashed(), 'tenant.profile'])
             ->where('status', 'published')
             ->latest('created_at')
             ->limit(5)
