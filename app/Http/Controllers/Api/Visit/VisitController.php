@@ -162,6 +162,13 @@ class VisitController extends Controller
             })
             ->count();
 
+        $statusCounts = (clone $statsQuery)
+            ->selectRaw('status, COUNT(*) as aggregate')
+            ->groupBy('status')
+            ->pluck('aggregate', 'status')
+            ->map(fn ($count) => (int) $count)
+            ->all();
+
         $counts = [
             'action_required' => $actionRequired,
             'confirmed' => (clone $statsQuery)->where('status', 'confirmed')->count(),
@@ -176,6 +183,7 @@ class VisitController extends Controller
             'completed' => (clone $statsQuery)
                 ->whereIn('status', ['completed', 'no_show'])
                 ->count(),
+            'statuses' => $statusCounts,
         ];
 
         $query = clone $scope;
