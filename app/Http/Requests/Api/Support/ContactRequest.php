@@ -30,7 +30,7 @@ class ContactRequest extends FormRequest
             'category' => [
                 'required',
                 'string',
-                'in:listing_problem,fraud_suspicion,owner_problem,account_problem,favorite_problem,technical_problem,other',
+                'in:listing_problem,fraud_suspicion,owner_problem,account_problem,favorite_problem,visit_problem,technical_problem,other',
             ],
             'message' => 'required|string|min:10|max:2000',
             'annonce_id' => 'nullable|integer|exists:annonces,id',
