@@ -520,4 +520,87 @@ class ListingFavoriteAndPublicApiTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.availability_status', 'available');
     }
+    public function test_public_text_search_and_currency_filter_only_return_matching_available_listings(): void
+    {
+        Listing::create([
+            'owner_id' => $this->owner->id,
+            'title' => 'Maison moderne à Himbi',
+            'property_type' => 'house',
+            'neighborhood' => 'Himbi',
+            'monthly_rent' => 180,
+            'currency' => 'USD',
+            'bedrooms' => 3,
+            'description' => 'Grande terrasse et jardin.',
+            'status' => 'published',
+            'availability_status' => 'available',
+        ]);
+        Listing::create([
+            'owner_id' => $this->owner->id,
+            'title' => 'Maison moderne en CDF',
+            'property_type' => 'house',
+            'neighborhood' => 'Katindo',
+            'monthly_rent' => 180000,
+            'currency' => 'CDF',
+            'bedrooms' => 3,
+            'description' => 'Maison avec terrasse.',
+            'status' => 'published',
+            'availability_status' => 'available',
+        ]);
+        Listing::create([
+            'owner_id' => $this->owner->id,
+            'title' => 'Maison moderne déjà louée',
+            'neighborhood' => 'Himbi',
+            'monthly_rent' => 150,
+            'currency' => 'USD',
+            'bedrooms' => 3,
+            'description' => 'Annonce indisponible.',
+            'status' => 'published',
+            'availability_status' => 'rented',
+        ]);
+
+        $this->getJson('/api/v1/annonces?q=moderne&currency=USD&loyer_max=200')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.title', 'Maison moderne à Himbi')
+            ->assertJsonPath('pagination.total', 1);
+
+        $this->getJson('/api/v1/annonces?q=terrasse&currency=CDF')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.currency', 'CDF');
+    }
+
+    public function test_public_suggestions_only_include_catalog_visible_listings(): void
+    {
+        Listing::create([
+            'owner_id' => $this->owner->id,
+            'title' => 'Appartement moderne à Himbi',
+            'property_type' => 'apartment',
+            'neighborhood' => 'Himbi',
+            'monthly_rent' => 220,
+            'currency' => 'USD',
+            'bedrooms' => 2,
+            'description' => 'Appartement avec balcon.',
+            'status' => 'published',
+            'availability_status' => 'available',
+        ]);
+        Listing::create([
+            'owner_id' => $this->owner->id,
+            'title' => 'Appartement moderne loué',
+            'neighborhood' => 'Himbi',
+            'monthly_rent' => 200,
+            'currency' => 'USD',
+            'bedrooms' => 2,
+            'description' => 'Appartement indisponible.',
+            'status' => 'published',
+            'availability_status' => 'rented',
+        ]);
+
+        $this->getJson('/api/v1/annonces/suggestions?q=Him')
+            ->assertOk()
+            ->assertJsonPath('data.neighborhoods.0.label', 'Himbi')
+            ->assertJsonCount(1, 'data.listings')
+            ->assertJsonPath('data.listings.0.title', 'Appartement moderne à Himbi');
+    }
+
 }
