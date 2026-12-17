@@ -8,7 +8,6 @@ use App\Models\Listing;
 use App\Models\ListingFavorite;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
 class ListingFavoriteController extends Controller
 {
