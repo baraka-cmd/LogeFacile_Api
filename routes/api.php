@@ -163,9 +163,16 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'user.active'])->group(function
     Route::prefix('me/favoris')
         ->middleware('role:tenant,client')
         ->group(function () {
-            Route::get('/', [\App\Http\Controllers\Api\Listing\ListingFavoriteController::class, 'index']);
-            Route::put('/{listing}', [\App\Http\Controllers\Api\Listing\ListingFavoriteController::class, 'store']);
-            Route::delete('/{listing}', [\App\Http\Controllers\Api\Listing\ListingFavoriteController::class, 'destroy']);
+            Route::get('/', [\App\Http\Controllers\Api\Listing\ListingFavoriteController::class, 'index'])
+                ->middleware('throttle:60,1');
+            Route::delete('/', [\App\Http\Controllers\Api\Listing\ListingFavoriteController::class, 'destroyAll'])
+                ->middleware('throttle:10,1');
+            Route::put('/{listing}', [\App\Http\Controllers\Api\Listing\ListingFavoriteController::class, 'store'])
+                ->whereNumber('listing')
+                ->middleware('throttle:30,1');
+            Route::delete('/{listing}', [\App\Http\Controllers\Api\Listing\ListingFavoriteController::class, 'destroy'])
+                ->whereNumber('listing')
+                ->middleware('throttle:30,1');
         });
 
     // ============ VISITES (LOCATAIRE) ============
