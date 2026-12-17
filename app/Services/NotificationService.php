@@ -1,12 +1,12 @@
 <?php
 
-namespace App\\Services;
+namespace App\Services;
 
-use App\\Models\\Listing;
-use App\\Models\\ListingFavorite;
-use App\\Models\\Support\\Notification;
-use App\\Models\\User\\UserNotificationPreference;
-use Illuminate\\Support\\Facades\\DB;
+use App\Models\Listing;
+use App\Models\ListingFavorite;
+use App\Models\Support\Notification;
+use App\Models\User\UserNotificationPreference;
+use Illuminate\Support\Facades\DB;
 
 class NotificationService
 {
