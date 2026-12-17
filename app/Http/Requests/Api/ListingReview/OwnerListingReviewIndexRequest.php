@@ -31,6 +31,8 @@ class OwnerListingReviewIndexRequest extends FormRequest
         return [
             'listing_id' => ['sometimes', 'integer', 'min:1'],
             'rating' => ['sometimes', 'nullable', 'integer', 'between:1,5'],
+            'rating_min' => ['sometimes', 'nullable', 'integer', 'between:1,5'],
+            'rating_max' => ['sometimes', 'nullable', 'integer', 'between:1,5', 'after_or_equal:rating_min'],
             'with_photos' => ['sometimes', 'boolean'],
             'has_response' => ['sometimes', 'nullable', 'boolean'],
             'search' => ['sometimes', 'nullable', 'string', 'max:100'],
