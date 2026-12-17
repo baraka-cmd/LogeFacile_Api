@@ -34,6 +34,7 @@ use App\Http\Controllers\Api\Listing\ListingReviewController;
 use App\Http\Controllers\Api\Listing\PublicOwnerController;
 use App\Http\Controllers\Api\Admin\AdminDashboardController;
 use App\Http\Controllers\Api\Admin\AdminListingController;
+use App\Http\Controllers\Api\Admin\AdminListingReviewController;
 use App\Http\Controllers\Api\Support\FaqController;
 use App\Http\Controllers\Api\Support\FaqCategoryController;
 use App\Http\Controllers\Api\Support\SupportTicketController;
@@ -74,6 +75,12 @@ Route::prefix('v1')->group(function () {
         ->middleware('throttle:60,1');
 
     // ============ ANNONCES IMMOBILIÈRES (PUBLIC) ============
+    Route::prefix('listing-review-reports')->group(function () {
+        Route::get('/', [AdminListingReviewController::class, 'reports']);
+        Route::post('/{report}/resolve', [AdminListingReviewController::class, 'resolve'])
+            ->whereNumber('report');
+    });
+
     Route::prefix('annonces')->group(function () {
         Route::get('/suggestions', [PublicListingController::class, 'suggestions'])
             ->middleware('throttle:30,1');
