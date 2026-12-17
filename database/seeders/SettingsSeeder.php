@@ -41,7 +41,7 @@ class SettingsSeeder extends Seeder
             'delivery_days',
             'tax_rate',
             'cash_on_delivery',
-        ])->update(['is_public' => false]);
+        ])->update(['is_public' => false, 'is_active' => false]);
 
         foreach ($settings as $setting) {
             Setting::updateOrCreate(
