@@ -24,7 +24,7 @@ class OwnerListingIndexRequest extends FormRequest
             'search' => ['nullable', 'string', 'max:150'],
             'currency' => ['nullable', 'string', Rule::in(['USD', 'CDF'])],
             'created_from' => ['nullable', 'date_format:Y-m-d'],
-            'created_to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:created_from'],
+            'created_to' => ['nullable', 'date_format:Y-m-d'],
             'page' => ['nullable', 'integer', 'min:1'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:50'],
         ];
@@ -38,6 +38,14 @@ class OwnerListingIndexRequest extends FormRequest
                 $validator->errors()->add(
                     'currency',
                     'Choisissez USD ou CDF pour trier les loyers sans mélanger les devises.',
+                );
+            }
+
+            if ($this->filled('created_from') && $this->filled('created_to')
+                && $this->input('created_from') > $this->input('created_to')) {
+                $validator->errors()->add(
+                    'created_to',
+                    'La date de fin doit être postérieure ou égale à la date de début.',
                 );
             }
         });
