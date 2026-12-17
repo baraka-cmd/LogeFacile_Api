@@ -224,7 +224,7 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'user.active'])->group(function
 
     // ============ ANNONCES IMMOBILIÈRES (PROPRIÉTAIRE) ============
     Route::prefix('owner/listings')
-        ->middleware('role:owner,seller')
+        ->middleware('role:owner')
         ->group(function () {
             Route::get('/', [\App\Http\Controllers\Api\Owner\ListingController::class, 'index']);
             Route::post('/', [\App\Http\Controllers\Api\Owner\ListingController::class, 'store']);
