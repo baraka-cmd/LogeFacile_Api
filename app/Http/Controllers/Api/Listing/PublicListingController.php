@@ -130,44 +130,47 @@ class PublicListingController extends Controller
                 ->values();
         }
 
-        // Popular discovery chips are derived from the currently visible
-        // catalogue, never from hard-coded neighborhoods or private listings.
-        $popularNeighborhoods = Listing::query()
-            ->visibleInCatalog()
-            ->select('neighborhood')
-            ->selectRaw('COUNT(*) as listings_count')
-            ->groupBy('neighborhood')
-            ->orderByDesc('listings_count')
-            ->orderBy('neighborhood')
-            ->limit(4)
-            ->get()
-            ->map(fn ($item) => [
-                'label' => 'Logements à '.$item->neighborhood,
-                'query' => $item->neighborhood,
-                'count' => (int) $item->listings_count,
-                'type' => 'neighborhood',
-            ]);
-
-        $popularTypes = Listing::query()
-            ->visibleInCatalog()
-            ->select('property_type')
-            ->selectRaw('COUNT(*) as listings_count')
-            ->groupBy('property_type')
-            ->orderByDesc('listings_count')
-            ->limit(4)
-            ->get()
-            ->map(fn ($item) => [
-                'label' => $this->propertyTypeLabel($item->property_type),
-                'query' => $this->propertyTypeLabel($item->property_type),
-                'count' => (int) $item->listings_count,
-                'type' => 'property_type',
-            ]);
-
-        $popularSearches = $popularNeighborhoods
-            ->concat($popularTypes)
-            ->sortByDesc('count')
-            ->take(6)
-            ->values();
+        $popularSearches = collect();
+        if ($term === '') {
+            // Popular discovery chips are derived from the currently visible
+            // catalogue, never from hard-coded neighborhoods or private listings.
+            $popularNeighborhoods = Listing::query()
+                ->visibleInCatalog()
+                ->select('neighborhood')
+                ->selectRaw('COUNT(*) as listings_count')
+                ->groupBy('neighborhood')
+                ->orderByDesc('listings_count')
+                ->orderBy('neighborhood')
+                ->limit(4)
+                ->get()
+                ->map(fn ($item) => [
+                    'label' => 'Logements à '.$item->neighborhood,
+                    'query' => $item->neighborhood,
+                    'count' => (int) $item->listings_count,
+                    'type' => 'neighborhood',
+                ]);
+    
+            $popularTypes = Listing::query()
+                ->visibleInCatalog()
+                ->select('property_type')
+                ->selectRaw('COUNT(*) as listings_count')
+                ->groupBy('property_type')
+                ->orderByDesc('listings_count')
+                ->limit(4)
+                ->get()
+                ->map(fn ($item) => [
+                    'label' => $this->propertyTypeLabel($item->property_type),
+                    'query' => $this->propertyTypeLabel($item->property_type),
+                    'count' => (int) $item->listings_count,
+                    'type' => 'property_type',
+                ]);
+    
+            $popularSearches = $popularNeighborhoods
+                ->concat($popularTypes)
+                ->sortByDesc('count')
+                ->take(6)
+                ->values();
+        }
 
         return response()->json([
             'success' => true,
