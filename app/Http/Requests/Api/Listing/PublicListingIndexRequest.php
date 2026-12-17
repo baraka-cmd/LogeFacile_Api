@@ -39,6 +39,7 @@ class PublicListingIndexRequest extends FormRequest
             'quartier' => ['sometimes', 'nullable', 'string', 'max:150'],
             'loyer_min' => ['sometimes', 'nullable', 'numeric', 'gt:0'],
             'loyer_max' => ['sometimes', 'nullable', 'numeric', 'gt:0'],
+            'currency' => ['sometimes', 'nullable', 'string', Rule::in(['USD', 'CDF'])],
             'chambres' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:100'],
             'property_type' => [
                 'sometimes',
@@ -56,6 +57,17 @@ class PublicListingIndexRequest extends FormRequest
         $validator->after(function (Validator $validator): void {
             $minimum = $this->input('loyer_min');
             $maximum = $this->input('loyer_max');
+
+            $sort = $this->input('sort', 'recent');
+            $requiresCurrency = $minimum !== null || $maximum !== null
+                || in_array($sort, ['rent_asc', 'rent_desc'], true);
+
+            if ($requiresCurrency && ! in_array($this->input('currency'), ['USD', 'CDF'], true)) {
+                $validator->errors()->add(
+                    'currency',
+                    'Veuillez choisir USD ou CDF pour filtrer ou trier les loyers.',
+                );
+            }
 
             if ($minimum !== null && $maximum !== null
                 && is_numeric($minimum) && is_numeric($maximum)
