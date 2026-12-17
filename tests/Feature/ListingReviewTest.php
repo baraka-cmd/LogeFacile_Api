@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Listing;
 use App\Models\ListingReview;
+use App\Models\ListingReviewImage;
 use App\Models\User;
 use App\Models\User\Role;
 use App\Models\Visit;
@@ -143,6 +144,9 @@ class ListingReviewTest extends TestCase
         ]);
 
         Sanctum::actingAs($this->owner);
+        $this->getJson("/api/v1/owner/reviews?listing_id={$this->listing->id}&has_response=0&with_photos=0")
+            ->assertOk()
+            ->assertJsonCount(1, 'data');
         $this->getJson('/api/v1/owner/reviews/listings')
             ->assertOk()
             ->assertJsonCount(1, 'data')
@@ -254,13 +258,18 @@ class ListingReviewTest extends TestCase
     {
         $firstVisit = $this->completedVisit($this->tenant, $this->listing);
         $secondVisit = $this->completedVisit($this->otherTenant, $this->listing);
-        ListingReview::create([
+        $fiveStarReview = ListingReview::create([
             'listing_id' => $this->listing->id,
             'tenant_id' => $this->tenant->id,
             'visit_id' => $firstVisit->id,
             'rating' => 5,
             'content' => 'Très bonne expérience de visite.',
             'status' => 'published',
+        ]);
+        ListingReviewImage::create([
+            'listing_review_id' => $fiveStarReview->id,
+            'image_path' => 'listing-reviews/test-photo.jpg',
+            'position' => 0,
         ]);
         ListingReview::create([
             'listing_id' => $this->listing->id,
@@ -271,7 +280,7 @@ class ListingReviewTest extends TestCase
             'status' => 'published',
         ]);
 
-        $this->getJson("/api/v1/annonces/{$this->listing->id}/reviews?rating=5")
+        $this->getJson("/api/v1/annonces/{$this->listing->id}/reviews?rating=5&with_photos=1")
             ->assertOk()
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('stats.total_reviews', 2)
