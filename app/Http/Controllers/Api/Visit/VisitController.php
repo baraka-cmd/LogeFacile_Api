@@ -133,6 +133,7 @@ class VisitController extends Controller
             'listing.image',
             'tenant.profile',
             'owner.profile',
+            'proposer.profile',
         ]);
 
         if (! empty($filters['status'])) {
@@ -186,6 +187,8 @@ class VisitController extends Controller
                         });
                 }
             });
+        } elseif (($filters['category'] ?? null) === 'confirmed') {
+            $query->where('status', 'confirmed');
         } elseif (($filters['category'] ?? null) === 'today') {
             $query->where('status', 'confirmed')
                 ->whereDate('scheduled_at', now()->toDateString());
