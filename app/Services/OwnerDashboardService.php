@@ -218,6 +218,19 @@ class OwnerDashboardService
             ->where('moderation_status', 'normal')
             ->exists();
 
+        // Si la première annonce n'est pas encore publiable, ouvrir le brouillon
+        // ou l'annonce signalée existante plutôt que créer un doublon.
+        $firstListingTarget = null;
+        if (! $published) {
+            $firstListingTarget = (clone $listings)
+                ->where(function ($query) {
+                    $query->where('status', 'draft')
+                        ->orWhere('moderation_status', 'flagged');
+                })
+                ->latest('updated_at')
+                ->first(['id']);
+        }
+
         // La qualité d'une annonce ne dépend pas de sa disponibilité :
         // un logement loué peut déjà avoir une fiche complète et de qualité.
         $qualityListing = (clone $listings)
@@ -257,7 +270,10 @@ class OwnerDashboardService
                 'id' => 'first_listing_published',
                 'title' => 'Ajoutez et publiez votre premier logement',
                 'completed' => $published,
-                'action' => 'create_listing',
+                'action' => $published
+                    ? 'manage_listings'
+                    : ($firstListingTarget !== null ? 'listing_detail' : 'create_listing'),
+                'listing_id' => $firstListingTarget?->id,
             ],
             [
                 'id' => 'availability_confirmed',
