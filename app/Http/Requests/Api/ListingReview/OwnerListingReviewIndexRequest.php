@@ -11,6 +11,21 @@ class OwnerListingReviewIndexRequest extends FormRequest
         return $this->user() !== null;
     }
 
+    protected function prepareForValidation(): void
+    {
+        $booleanFilters = [];
+
+        foreach (['with_photos', 'has_response'] as $filter) {
+            if ($this->has($filter) && $this->input($filter) !== null) {
+                $booleanFilters[$filter] = $this->boolean($filter);
+            }
+        }
+
+        if ($booleanFilters !== []) {
+            $this->merge($booleanFilters);
+        }
+    }
+
     public function rules(): array
     {
         return [
