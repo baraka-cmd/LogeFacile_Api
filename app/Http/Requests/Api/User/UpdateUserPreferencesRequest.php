@@ -18,10 +18,9 @@ class UpdateUserPreferencesRequest extends FormRequest
         $rules = [
             'theme_mode' => ['sometimes', 'required', Rule::in(['system', 'light', 'dark'])],
             'locale' => ['sometimes', 'required', Rule::in(['fr'])],
-            'notifications' => [
-                'sometimes',
-                'array:'.implode(',', $allowedKeys),
-            ],
+            'notifications' => $allowedKeys === []
+                ? ['prohibited']
+                : ['sometimes', 'array:'.implode(',', $allowedKeys)],
         ];
 
         foreach ($allowedKeys as $key) {
@@ -39,14 +38,14 @@ class UpdateUserPreferencesRequest extends FormRequest
     private function allowedNotificationKeys(): array
     {
         $user = $this->user();
-        $keys = ['support_replies', 'platform_announcements'];
+        $keys = [];
 
         if ($user?->isTenant()) {
-            $keys = [...$keys, 'visit_updates', 'favorite_availability'];
+            $keys = [...$keys, 'favorite_availability'];
         }
 
         if ($user?->isOwner() || $user?->isSeller()) {
-            $keys = [...$keys, 'visit_requests', 'visit_updates', 'listing_updates', 'review_received'];
+            $keys = [...$keys, 'listing_updates'];
         }
 
         return array_values(array_unique($keys));
