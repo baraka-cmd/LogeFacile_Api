@@ -204,6 +204,13 @@ class ListingReviewTest extends TestCase
 
     public function test_owner_cannot_publish_a_tenant_review(): void
     {
+        // Even if an owner is mistakenly assigned a tenant role as well,
+        // the owner account must not publish tenant reviews.
+        $tenantRole = Role::firstOrCreate(
+            ['name' => 'tenant'],
+            ['display_name' => 'Locataire'],
+        );
+        $this->owner->roles()->attach($tenantRole);
         $this->completedVisit($this->owner, $this->listing);
         Sanctum::actingAs($this->owner);
 
