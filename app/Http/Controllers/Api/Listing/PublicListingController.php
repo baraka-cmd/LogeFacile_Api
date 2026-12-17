@@ -299,6 +299,16 @@ class PublicListingController extends Controller
                 $remaining,
             ) ?? $remaining;
         }
+        $remaining = preg_replace(
+            '/(?:^|\\s)(?:je\\s+cherche|je\\s+recherche|je\\s+veux|je\\s+voudrais|je\\s+souhaite|trouve(?:-moi)?|cherche)(?=\\s|$)/iu',
+            ' ',
+            $remaining,
+        ) ?? $remaining;
+        $remaining = preg_replace(
+            '/(?<!\\p{L})(?:un|une|des|du|de|d|le|la|les)(?!\\p{L})/iu',
+            ' ',
+            $remaining,
+        ) ?? $remaining;
         $remaining = preg_replace('/(?<!\\p{L})(?:à|a|dans|au|aux|avec|pour|et)(?!\\p{L})/iu', ' ', $remaining) ?? $remaining;
         $remaining = trim(preg_replace('/\\s+/u', ' ', $remaining) ?? $remaining);
 
