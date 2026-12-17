@@ -172,6 +172,10 @@ class VisitController extends Controller
 
         $counts = [
             'action_required' => $actionRequired,
+            'proposals_received' => (clone $statsQuery)
+                ->where('status', 'reschedule_pending')
+                ->where('proposed_by', '!=', $request->user()->id)
+                ->count(),
             'confirmed' => (clone $statsQuery)->where('status', 'confirmed')->count(),
             'today' => (clone $statsQuery)
                 ->where('status', 'confirmed')
