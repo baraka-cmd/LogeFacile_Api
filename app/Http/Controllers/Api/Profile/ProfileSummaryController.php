@@ -15,7 +15,7 @@ class ProfileSummaryController extends Controller
     ): JsonResponse {
         return response()->json([
             'success' => true,
-            'data' => $summaryService->for($request->user()),
+            'data' => $summaryService->summarize($request->user()),
         ]);
     }
 }
