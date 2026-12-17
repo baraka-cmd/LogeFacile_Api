@@ -35,6 +35,10 @@ class PublicListingResource extends JsonResource
             'description' => $this->description,
             'status' => $this->status,
             'availability_status' => $this->availability_status,
+            'favorited_at' => $this->when(
+                $this->resource instanceof Listing && $this->resource->getAttribute('favorited_at') !== null,
+                fn () => $this->resource->getAttribute('favorited_at'),
+            ),
             'photo' => $image ? [
                 'id' => $image->id,
                 'url' => $image->url,
@@ -50,7 +54,8 @@ class PublicListingResource extends JsonResource
             'favorites_count' => (int) ($this->favorites_count ?? 0),
             'proprietaire' => $owner ? [
                 'nom' => $ownerProfile?->full_name ?: $owner->name,
-                'telephone' => $ownerProfile?->contact_phone_visible
+                'telephone' => ! $this->resource->getAttribute('hide_owner_contact')
+                    && $ownerProfile?->contact_phone_visible
                     ? $ownerProfile->public_phone
                     : null,
             ] : null,

@@ -68,19 +68,10 @@ class Listing extends Model
 
     public function isVisibleInCatalog(): bool
     {
-        return $this->status === 'published'
-            && $this->availability_status === 'available'
-            && $this->moderation_status === 'normal'
-            && $this->owner()
-                ->where('is_active', true)
-                ->where(function (Builder $query) {
-                    $query->where('account_status', 'active')
-                        ->orWhereNull('account_status');
-                })
-                ->whereHas('roles', fn (Builder $query) => $query
-                    ->where('roles.name', 'owner')
-                    ->where('roles.is_active', true))
-                ->exists();
+        return static::query()
+            ->whereKey($this->getKey())
+            ->visibleInCatalog()
+            ->exists();
     }
 
     public function isAvailable(): bool
@@ -94,10 +85,9 @@ class Listing extends Model
             ->where('moderation_status', 'normal');
     }
 
-    public function scopeVisibleInCatalog(Builder $query): Builder
+    public function scopeVisibleToPublic(Builder $query): Builder
     {
         return $query->where('status', 'published')
-            ->where('availability_status', 'available')
             ->where('moderation_status', 'normal')
             ->whereHas('owner', fn (Builder $ownerQuery) => $ownerQuery
                 ->where('is_active', true)
@@ -108,6 +98,12 @@ class Listing extends Model
                 ->whereHas('roles', fn (Builder $roleQuery) => $roleQuery
                     ->where('roles.name', 'owner')
                     ->where('roles.is_active', true)));
+    }
+
+    public function scopeVisibleInCatalog(Builder $query): Builder
+    {
+        return $query->visibleToPublic()
+            ->where('availability_status', 'available');
     }
 
     public function favorites()
