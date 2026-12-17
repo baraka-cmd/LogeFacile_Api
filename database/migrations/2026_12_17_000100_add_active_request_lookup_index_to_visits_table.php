@@ -10,8 +10,8 @@ return new class extends Migration
     {
         Schema::table('visits', function (Blueprint $table) {
             $table->index(
-                ['listing_id', 'tenant_id', 'status'],
-                'visits_listing_tenant_status_index',
+                ['listing_id', 'tenant_id', 'requested_for', 'status'],
+                'visits_listing_tenant_requested_status_index',
             );
         });
     }
