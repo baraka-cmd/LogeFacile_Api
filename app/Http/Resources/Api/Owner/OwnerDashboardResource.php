@@ -16,7 +16,7 @@ class OwnerDashboardResource extends JsonResource
 
         return [
             'proprietaire' => [
-                'nom' => $owner->name,
+                'nom' => $profile?->full_name ?: $owner->name,
                 'telephone' => $profile?->phone,
                 'avatar_url' => $profile?->avatar_url,
             ],
