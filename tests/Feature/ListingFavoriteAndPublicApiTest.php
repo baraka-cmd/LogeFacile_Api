@@ -406,9 +406,33 @@ class ListingFavoriteAndPublicApiTest extends TestCase
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['loyer_min']);
 
+        $usdListing = Listing::create([
+            'owner_id' => $this->owner->id,
+            'title' => 'Annonce USD par défaut',
+            'neighborhood' => 'Katindo',
+            'monthly_rent' => 150,
+            'currency' => 'USD',
+            'bedrooms' => 2,
+            'description' => 'Annonce de test en dollars.',
+            'status' => 'published',
+            'availability_status' => 'available',
+        ]);
+        Listing::create([
+            'owner_id' => $this->owner->id,
+            'title' => 'Annonce CDF exclue',
+            'neighborhood' => 'Katindo',
+            'monthly_rent' => 100,
+            'currency' => 'CDF',
+            'bedrooms' => 2,
+            'description' => 'Annonce de test en francs.',
+            'status' => 'published',
+            'availability_status' => 'available',
+        ]);
+
         $this->getJson('/api/v1/annonces?loyer_min=100')
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors(['currency']);
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $usdListing->id);
     }
 
     public function test_public_catalog_excludes_listings_from_inactive_owners(): void
