@@ -35,6 +35,7 @@ class SupportTicketResource extends JsonResource
 
             'resolved_at' => $this->resolved_at?->format('Y-m-d H:i:s'),
             'closed_at' => $this->closed_at?->format('Y-m-d H:i:s'),
+            'last_reply_at' => $this->last_reply_at?->format('Y-m-d H:i:s'),
 
             'unread_messages_count' => $this->when(
                 isset($this->unread_messages_count),
@@ -67,9 +68,10 @@ class SupportTicketResource extends JsonResource
                 $this->whenLoaded('messages')
             ),
 
-            'last_message' => new TicketMessageResource(
-                $this->whenLoaded('lastMessage')
-            ),
+            'last_message' => $this->whenLoaded('messages', function () {
+                $lastMessage = $this->messages->sortByDesc('created_at')->first();
+                return $lastMessage ? new TicketMessageResource($lastMessage) : null;
+            }),
 
             'created_at' => $this->created_at?->format('Y-m-d H:i:s'),
             'updated_at' => $this->updated_at?->format('Y-m-d H:i:s'),
@@ -84,7 +86,8 @@ class SupportTicketResource extends JsonResource
         return match ($this->category) {
             'listing_problem' => 'Problème avec une annonce',
             'fraud_suspicion' => 'Suspicion d’arnaque',
-            'owner_problem' => 'Problème avec un propriétaire',
+            'owner_problem' => 'Problème avec un propriétaire ou un locataire',
+            'visit_problem' => 'Problème concernant une visite',
             'account_problem' => 'Problème de compte',
             'favorite_problem' => 'Problème avec les favoris',
             'technical_problem' => 'Problème technique',
