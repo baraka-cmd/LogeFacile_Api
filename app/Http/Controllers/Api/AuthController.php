@@ -580,37 +580,40 @@ class AuthController extends Controller
      * @param Request $request
      * @return \Illuminate\Http\JsonResponse
      */
-    public function verifyEmail(Request $request)
+    public function verifyEmail(Request $request, int $id, string $hash)
     {
-        try {
-            $user = User::findOrFail($request->id);
-
-            if ($user->hasVerifiedEmail()) {
-                return response()->json([
-                    'success' => true,
-                    'message' => 'Email déjà vérifié',
-                ], 200);
-            }
-
-            if ($user->markEmailAsVerified()) {
-                return response()->json([
-                    'success' => true,
-                    'message' => 'Email vérifié avec succès',
-                ], 200);
-            }
-
+        // Email verification must come from Laravel's temporary signed URL.
+        // An arbitrary user-supplied ID is never sufficient to verify an account.
+        if (!$request->hasValidSignature()) {
             return response()->json([
                 'success' => false,
-                'message' => 'Impossible de vérifier l\'email',
-            ], 400);
-
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors de la vérification',
-                'error' => 'Une erreur interne est survenue.',
-            ], 500);
+                'message' => 'Lien de vérification invalide ou expiré.',
+            ], 403);
         }
+
+        $user = User::findOrFail($id);
+        $expectedHash = sha1($user->getEmailForVerification());
+
+        if (!hash_equals($expectedHash, $hash)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Lien de vérification invalide.',
+            ], 403);
+        }
+
+        if ($user->hasVerifiedEmail()) {
+            return response()->json([
+                'success' => true,
+                'message' => 'Adresse e-mail déjà vérifiée.',
+            ]);
+        }
+
+        $user->markEmailAsVerified();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Adresse e-mail vérifiée avec succès.',
+        ]);
     }
 
     /**
@@ -621,34 +624,28 @@ class AuthController extends Controller
      */
     public function resendVerification(Request $request)
     {
-        try {
-            $request->validate([
-                'email' => 'required|email|exists:users,email',
-            ]);
+        $user = $request->user();
 
-            $user = User::where('email', $request->email)->first();
-
-            if ($user->hasVerifiedEmail()) {
-                return response()->json([
-                    'success' => true,
-                    'message' => 'Email déjà vérifié',
-                ], 200);
-            }
-
-            $user->sendEmailVerificationNotification();
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Lien de vérification renvoyé',
-            ], 200);
-
-        } catch (\Exception $e) {
+        if (!$user) {
             return response()->json([
                 'success' => false,
-                'message' => 'Erreur lors de l\'envoi',
-                'error' => 'Une erreur interne est survenue.',
-            ], 500);
+                'message' => 'Authentification requise.',
+            ], 401);
         }
+
+        if ($user->hasVerifiedEmail()) {
+            return response()->json([
+                'success' => true,
+                'message' => 'Adresse e-mail déjà vérifiée.',
+            ]);
+        }
+
+        $user->sendEmailVerificationNotification();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Lien de vérification envoyé à votre adresse e-mail.',
+        ]);
     }
 
     /**
