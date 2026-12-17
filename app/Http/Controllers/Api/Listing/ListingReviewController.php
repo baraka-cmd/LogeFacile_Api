@@ -4,20 +4,20 @@ namespace App\Http\Controllers\Api\Listing;
 
 use App\Http\Controllers\Controller;
 use App\Http\Resources\Api\Listing\ListingResource;
+use App\Http\Requests\Api\ListingReview\StoreListingReviewRequest;
+use App\Http\Requests\Api\ListingReview\StoreListingReviewResponseRequest;
 use App\Http\Resources\Api\Listing\ListingReviewResource;
 use App\Models\Listing;
 use App\Models\ListingReview;
-use App\Models\ListingReviewResponse;
-use App\Models\Visit;
-use Illuminate\Database\QueryException;
+use App\Services\Listing\ListingReviewService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 
 class ListingReviewController extends Controller
 {
+    public function __construct(private readonly ListingReviewService $reviews) {}
+
     public function index(Request $request, Listing $listing): JsonResponse
     {
         if (! $listing->isPublished()) {
@@ -83,130 +83,25 @@ class ListingReviewController extends Controller
 
     public function eligibility(Request $request, Listing $listing): JsonResponse
     {
-        $tenant = $request->user();
-        $existing = ListingReview::query()
-            ->where('listing_id', $listing->id)
-            ->where('tenant_id', $tenant->id)
-            ->exists();
-        $completedVisit = Visit::query()
-            ->where('listing_id', $listing->id)
-            ->where('tenant_id', $tenant->id)
-            ->where('status', 'completed')
-            ->latest('completed_at')
-            ->first();
-
-        $status = $existing
-            ? 'already_reviewed'
-            : ($completedVisit ? 'eligible' : 'not_eligible');
-
         return response()->json([
             'success' => true,
-            'data' => [
-                'can_review' => $status === 'eligible',
-                'review_status' => $status,
-                'review_experience_type' => $completedVisit ? 'visit' : null,
-            ],
+            'data' => $this->reviews->eligibility($request->user(), $listing),
         ]);
     }
 
-    public function store(Request $request, Listing $listing): JsonResponse
+    public function store(StoreListingReviewRequest $request, Listing $listing): JsonResponse
     {
-        $validated = $request->validate([
-            'rating' => ['required', 'integer', 'between:1,5'],
-            'condition_rating' => ['nullable', 'integer', 'between:1,5'],
-            'listing_accuracy_rating' => ['nullable', 'integer', 'between:1,5'],
-            'location_rating' => ['nullable', 'integer', 'between:1,5'],
-            'owner_behavior_rating' => ['nullable', 'integer', 'between:1,5'],
-            'value_rating' => ['nullable', 'integer', 'between:1,5'],
-            'title' => ['nullable', 'string', 'max:120'],
-            'content' => ['required', 'string', 'min:5', 'max:2000'],
-            'images' => ['nullable', 'array', 'max:5'],
-            'images.*' => ['image', 'mimes:jpeg,jpg,png,webp', 'max:5120'],
-        ]);
-
-        if (! $listing->isPublished()) {
-            abort(404, 'Annonce introuvable.');
-        }
-
-        $tenant = $request->user();
-        $paths = [];
-        try {
-            $review = DB::transaction(function () use (
-                $validated,
-                $listing,
-                $tenant,
-                $request,
-                &$paths,
-            ) {
-                if (ListingReview::query()
-                    ->where('listing_id', $listing->id)
-                    ->where('tenant_id', $tenant->id)
-                    ->exists()) {
-                    abort(422, 'Vous avez déjà donné un avis sur ce logement.');
-                }
-
-                $visit = Visit::query()
-                    ->where('listing_id', $listing->id)
-                    ->where('tenant_id', $tenant->id)
-                    ->where('status', 'completed')
-                    ->latest('completed_at')
-                    ->first();
-                if (! $visit) {
-                    abort(403, 'Un avis est possible uniquement après une visite terminée et vérifiée.');
-                }
-
-                $review = ListingReview::create([
-                    'listing_id' => $listing->id,
-                    'tenant_id' => $tenant->id,
-                    'visit_id' => $visit->id,
-                    'rating' => $validated['rating'],
-                    'condition_rating' => $validated['condition_rating'] ?? null,
-                    'listing_accuracy_rating' => $validated['listing_accuracy_rating'] ?? null,
-                    'location_rating' => $validated['location_rating'] ?? null,
-                    'owner_behavior_rating' => $validated['owner_behavior_rating'] ?? null,
-                    'value_rating' => $validated['value_rating'] ?? null,
-                    'title' => $validated['title'] ?? null,
-                    'content' => $validated['content'],
-                    'status' => 'published',
-                ]);
-
-                foreach ($request->file('images', []) as $position => $image) {
-                    $path = $image->store('listing-reviews', 'public');
-                    $paths[] = $path;
-                    $review->images()->create([
-                        'image_path' => $path,
-                        'position' => $position,
-                    ]);
-                }
-
-                return $review;
-            });
-        } catch (QueryException $exception) {
-            foreach ($paths as $path) {
-                Storage::disk('public')->delete($path);
-            }
-            if (str_contains($exception->getMessage(), 'listing_reviews_tenant_listing_unique')) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Vous avez déjà donné un avis sur ce logement.',
-                ], 422);
-            }
-            throw $exception;
-        } catch (\Throwable $exception) {
-            foreach ($paths as $path) {
-                Storage::disk('public')->delete($path);
-            }
-            throw $exception;
-        }
+        $review = $this->reviews->createReview(
+            $request->user(),
+            $listing,
+            $request->validated(),
+            $request->file('images', []),
+        );
 
         return response()->json([
             'success' => true,
             'message' => 'Votre avis a été publié.',
-            'data' => new ListingReviewResource($review->load([
-                'tenant.profile',
-                'images',
-                'response',
-            ])),
+            'data' => new ListingReviewResource($review),
         ], 201);
     }
 
@@ -314,18 +209,16 @@ class ListingReviewController extends Controller
         ]);
     }
 
-    public function respond(Request $request, ListingReview $review): JsonResponse
-    {
-        abort_unless($review->listing()->where('owner_id', $request->user()->id)->exists(), 404);
-        abort_unless($review->status === 'published', 422, 'Seuls les avis publiés peuvent recevoir une réponse.');
+    public function respond(
+        StoreListingReviewResponseRequest $request,
+        ListingReview $review,
+    ): JsonResponse {
+        $this->authorize('respond', $review);
 
-        $validated = $request->validate([
-            'content' => ['required', 'string', 'min:3', 'max:2000'],
-        ]);
-
-        $response = ListingReviewResponse::updateOrCreate(
-            ['listing_review_id' => $review->id],
-            ['owner_id' => $request->user()->id, 'content' => $validated['content']],
+        $response = $this->reviews->respondToReview(
+            $request->user(),
+            $review,
+            $request->validated('content'),
         );
 
         return response()->json([
