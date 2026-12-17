@@ -246,6 +246,25 @@ class OwnerDashboardTest extends TestCase
         $this->getJson('/api/v1/proprietaire/dashboard')->assertForbidden();
     }
 
+
+    public function test_dashboard_does_not_advertise_an_unimplemented_owner_verification_action(): void
+    {
+        $ownerRole = Role::create([
+            'name' => 'owner',
+            'display_name' => 'Proprietaire',
+            'is_active' => true,
+        ]);
+        $owner = User::factory()->create(['email_verified_at' => null]);
+        $owner->roles()->attach($ownerRole);
+
+        Sanctum::actingAs($owner);
+
+        $this->getJson('/api/v1/proprietaire/dashboard')
+            ->assertOk()
+            ->assertJsonMissing(['id' => 'email_verified'])
+            ->assertJsonMissing(['id' => 'owner_email_unverified']);
+    }
+
     public function test_onboarding_dismissal_and_reopening_are_persisted(): void
     {
         $ownerRole = Role::create([
