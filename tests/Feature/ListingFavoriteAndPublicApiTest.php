@@ -538,6 +538,19 @@ class ListingFavoriteAndPublicApiTest extends TestCase
 
         Listing::create([
             'owner_id' => $this->owner->id,
+            'title' => 'Villa familiale à Himbi en francs',
+            'property_type' => 'villa',
+            'neighborhood' => 'Himbi',
+            'monthly_rent' => 250,
+            'currency' => 'CDF',
+            'bedrooms' => 4,
+            'description' => 'Villa familiale avec quatre chambres.',
+            'status' => 'published',
+            'availability_status' => 'available',
+        ]);
+
+        Listing::create([
+            'owner_id' => $this->owner->id,
             'title' => 'Studio économique à Himbi',
             'property_type' => 'studio',
             'neighborhood' => 'Himbi',
