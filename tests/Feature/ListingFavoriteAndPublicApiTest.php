@@ -257,7 +257,7 @@ class ListingFavoriteAndPublicApiTest extends TestCase
         $this->tenant->listingFavorites()->create(['listing_id' => $popular->id]);
         $this->otherTenant->listingFavorites()->create(['listing_id' => $popular->id]);
 
-        $this->getJson('/api/v1/annonces?sort=rent_asc')
+        $this->getJson('/api/v1/annonces?sort=rent_asc&currency=USD')
             ->assertOk()
             ->assertJsonPath('data.0.id', $affordable->id);
 
@@ -568,6 +568,38 @@ class ListingFavoriteAndPublicApiTest extends TestCase
             ->assertOk()
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.currency', 'CDF');
+    }
+
+
+    public function test_public_catalog_supports_minimum_bedroom_mode_and_requires_currency_for_rent_filters(): void
+    {
+        foreach ([2, 3, 4] as $bedrooms) {
+            Listing::create([
+                'owner_id' => $this->owner->id,
+                'title' => 'Maison '.$bedrooms.' chambres',
+                'property_type' => 'house',
+                'neighborhood' => 'Himbi',
+                'monthly_rent' => 180 + $bedrooms,
+                'currency' => 'USD',
+                'bedrooms' => $bedrooms,
+                'description' => 'Logement disponible.',
+                'status' => 'published',
+                'availability_status' => 'available',
+            ]);
+        }
+
+        $this->getJson('/api/v1/annonces?chambres=3&bedrooms_mode=minimum')
+            ->assertOk()
+            ->assertJsonCount(2, 'data')
+            ->assertJsonPath('pagination.total', 2);
+
+        $this->getJson('/api/v1/annonces?loyer_max=250')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['currency']);
+
+        $this->getJson('/api/v1/annonces?sort=rent_asc')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['currency']);
     }
 
     public function test_public_suggestions_only_include_catalog_visible_listings(): void
