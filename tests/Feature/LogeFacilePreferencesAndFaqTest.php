@@ -4,12 +4,15 @@ namespace Tests\Feature;
 
 use App\Models\Listing;
 use App\Models\ListingFavorite;
+use App\Models\ListingReview;
 use App\Models\Support\Faq;
 use App\Models\Support\FaqCategory;
 use App\Models\User;
 use App\Models\User\Role;
 use App\Models\User\UserNotificationPreference;
 use App\Services\NotificationService;
+use App\Services\VisitService;
+use App\Models\Visit;
 use Database\Seeders\FaqCategoriesSeeder;
 use Database\Seeders\FaqsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -30,17 +33,23 @@ class LogeFacilePreferencesAndFaqTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.theme_mode', 'system')
             ->assertJsonPath('data.locale', 'fr')
+            ->assertJsonPath('data.notifications.visit_updates', true)
+            ->assertJsonPath('data.notifications.review_updates', true)
             ->assertJsonPath('data.notifications.favorite_availability', true);
 
         $this->putJson('/api/v1/me/preferences', [
             'user_id' => $otherUser->id,
             'theme_mode' => 'dark',
             'notifications' => [
+                'visit_updates' => false,
+                'review_updates' => false,
                 'favorite_availability' => false,
             ],
         ])
             ->assertOk()
             ->assertJsonPath('data.theme_mode', 'dark')
+            ->assertJsonPath('data.notifications.visit_updates', false)
+            ->assertJsonPath('data.notifications.review_updates', false)
             ->assertJsonPath('data.notifications.favorite_availability', false);
 
         $this->assertDatabaseHas('user_preferences', [
@@ -53,6 +62,16 @@ class LogeFacilePreferencesAndFaqTest extends TestCase
         $this->assertDatabaseHas('user_notification_preferences', [
             'user_id' => $user->id,
             'event_key' => 'favorite_availability',
+            'in_app_enabled' => false,
+        ]);
+        $this->assertDatabaseHas('user_notification_preferences', [
+            'user_id' => $user->id,
+            'event_key' => 'visit_updates',
+            'in_app_enabled' => false,
+        ]);
+        $this->assertDatabaseHas('user_notification_preferences', [
+            'user_id' => $user->id,
+            'event_key' => 'review_updates',
             'in_app_enabled' => false,
         ]);
     }
@@ -72,6 +91,83 @@ class LogeFacilePreferencesAndFaqTest extends TestCase
         ])
             ->assertUnprocessable()
             ->assertJsonValidationErrors('notifications');
+    }
+
+    public function test_visit_and_review_notifications_respect_their_preferences(): void
+    {
+        $owner = User::factory()->create(['is_active' => true]);
+        $tenant = User::factory()->create(['is_active' => true]);
+        $listing = Listing::create([
+            'owner_id' => $owner->id,
+            'title' => 'Maison notifications',
+            'neighborhood' => 'Katindo',
+            'monthly_rent' => 250,
+            'currency' => 'USD',
+            'bedrooms' => 2,
+            'description' => 'Logement de test pour les préférences.',
+            'status' => 'published',
+            'availability_status' => 'available',
+            'moderation_status' => 'normal',
+        ]);
+
+        UserNotificationPreference::create([
+            'user_id' => $owner->id,
+            'event_key' => 'visit_updates',
+            'in_app_enabled' => false,
+        ]);
+
+        app(VisitService::class)->request($tenant, [
+            'listing_id' => $listing->id,
+            'requested_for' => now()->addDay()->toDateTimeString(),
+        ]);
+
+        $this->assertDatabaseMissing('notifications', [
+            'user_id' => $owner->id,
+            'target_type' => 'visit',
+        ]);
+
+        $completedVisit = Visit::create([
+            'reference' => 'VIS-REVIEW-PREFERENCE-001',
+            'listing_id' => $listing->id,
+            'tenant_id' => $tenant->id,
+            'owner_id' => $owner->id,
+            'requested_for' => now()->subDay(),
+            'scheduled_at' => now()->subDay(),
+            'status' => 'completed',
+            'completed_at' => now()->subDay(),
+        ]);
+        $review = ListingReview::create([
+            'listing_id' => $listing->id,
+            'tenant_id' => $tenant->id,
+            'visit_id' => $completedVisit->id,
+            'rating' => 5,
+            'content' => 'Bonne expérience.',
+            'status' => 'published',
+        ]);
+
+        UserNotificationPreference::create([
+            'user_id' => $owner->id,
+            'event_key' => 'review_updates',
+            'in_app_enabled' => false,
+        ]);
+        UserNotificationPreference::create([
+            'user_id' => $tenant->id,
+            'event_key' => 'review_updates',
+            'in_app_enabled' => false,
+        ]);
+
+        $notifications = app(NotificationService::class);
+        $notifications->notifyListingReviewPublished($review);
+        $notifications->notifyListingReviewResponded($review, 999);
+
+        $this->assertDatabaseMissing('notifications', [
+            'user_id' => $owner->id,
+            'deduplication_key' => 'review:'.$review->id.':published',
+        ]);
+        $this->assertDatabaseMissing('notifications', [
+            'user_id' => $tenant->id,
+            'deduplication_key' => 'review:'.$review->id.':response',
+        ]);
     }
 
     public function test_faq_catalog_filters_by_role_and_vote_is_unique(): void
