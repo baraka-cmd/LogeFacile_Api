@@ -223,6 +223,52 @@ class ListingApiTest extends TestCase
         ])->assertForbidden();
     }
 
+    public function test_draft_can_keep_bedrooms_unknown_but_publication_requires_an_explicit_value(): void
+    {
+        Sanctum::actingAs($this->ownerA);
+
+        $unknownBedrooms = $this->postJson('/api/v1/owner/listings', [
+            'title' => 'Studio à louer à Himbi',
+            'property_type' => 'studio',
+            'neighborhood' => 'Himbi',
+            'monthly_rent' => 150.75,
+            'currency' => 'USD',
+            'description' => 'Studio lumineux proche des commodités.',
+        ])->assertCreated()
+            ->assertJsonPath('data.bedrooms', null);
+
+        $unknownId = (int) $unknownBedrooms->json('data.id');
+
+        $this->post('/api/v1/owner/listings/'.$unknownId.'/photo', [
+            'photo' => UploadedFile::fake()->image('studio.jpg', 800, 600),
+        ])->assertCreated();
+
+        $this->postJson('/api/v1/owner/listings/'.$unknownId.'/publish')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['bedrooms']);
+
+        $zeroBedrooms = $this->postJson('/api/v1/owner/listings', [
+            'title' => 'Studio sans chambre séparée',
+            'property_type' => 'studio',
+            'neighborhood' => 'Katindo',
+            'monthly_rent' => 150.75,
+            'currency' => 'USD',
+            'bedrooms' => 0,
+            'description' => 'Studio lumineux sans chambre séparée.',
+        ])->assertCreated()
+            ->assertJsonPath('data.bedrooms', 0);
+
+        $zeroId = (int) $zeroBedrooms->json('data.id');
+
+        $this->post('/api/v1/owner/listings/'.$zeroId.'/photo', [
+            'photo' => UploadedFile::fake()->image('studio-zero.jpg', 800, 600),
+        ])->assertCreated();
+
+        $this->postJson('/api/v1/owner/listings/'.$zeroId.'/publish')
+            ->assertOk()
+            ->assertJsonPath('data.bedrooms', 0);
+    }
+
     public function test_owner_can_upload_replace_and_delete_photo(): void
     {
         Sanctum::actingAs($this->ownerA);
