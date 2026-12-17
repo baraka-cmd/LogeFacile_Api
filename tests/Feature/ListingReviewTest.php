@@ -68,6 +68,10 @@ class ListingReviewTest extends TestCase
             ->assertJsonPath('data.can_review', true)
             ->assertJsonPath('data.review_experience_type', 'visit');
 
+        // A completed visit remains reviewable even if the owner rents
+        // the listing before the tenant publishes the review.
+        $this->listing->update(['availability_status' => 'rented']);
+
         $this->postJson("/api/v1/me/annonces/{$this->listing->id}/reviews", [
             'rating' => 5,
             'condition_rating' => 4,
@@ -180,6 +184,63 @@ class ListingReviewTest extends TestCase
         Storage::disk('public')->assertExists(
             'listing-reviews/'.basename(parse_url($path, PHP_URL_PATH)),
         );
+    }
+
+    public function test_a_tenant_cannot_use_another_tenants_completed_visit(): void
+    {
+        $this->completedVisit($this->otherTenant, $this->listing);
+        Sanctum::actingAs($this->tenant);
+
+        $this->getJson("/api/v1/me/annonces/{$this->listing->id}/reviews/eligibility")
+            ->assertOk()
+            ->assertJsonPath('data.can_review', false)
+            ->assertJsonPath('data.review_status', 'not_eligible');
+
+        $this->postJson("/api/v1/me/annonces/{$this->listing->id}/reviews", [
+            'rating' => 5,
+            'content' => 'Je tente de publier sans ma propre visite.',
+        ])->assertForbidden();
+    }
+
+    public function test_owner_cannot_publish_a_tenant_review(): void
+    {
+        $this->completedVisit($this->owner, $this->listing);
+        Sanctum::actingAs($this->owner);
+
+        $this->postJson("/api/v1/me/annonces/{$this->listing->id}/reviews", [
+            'rating' => 5,
+            'content' => 'Avis publié par le propriétaire.',
+        ])->assertForbidden();
+    }
+
+    public function test_public_review_statistics_ignore_non_published_reviews(): void
+    {
+        $publishedVisit = $this->completedVisit($this->tenant, $this->listing);
+        $hiddenVisit = $this->completedVisit($this->otherTenant, $this->listing);
+        ListingReview::create([
+            'listing_id' => $this->listing->id,
+            'tenant_id' => $this->tenant->id,
+            'visit_id' => $publishedVisit->id,
+            'rating' => 5,
+            'content' => 'Avis public du logement.',
+            'status' => 'published',
+        ]);
+        // A second tenant is used because the database guarantees one review
+        // per tenant/listing, independently from the visit count.
+        ListingReview::create([
+            'listing_id' => $this->listing->id,
+            'tenant_id' => $this->otherTenant->id,
+            'visit_id' => $hiddenVisit->id,
+            'rating' => 1,
+            'content' => 'Avis masqué non visible publiquement.',
+            'status' => 'hidden',
+        ]);
+
+        $this->getJson("/api/v1/annonces/{$this->listing->id}/reviews")
+            ->assertOk()
+            ->assertJsonPath('stats.total_reviews', 1)
+            ->assertJsonPath('stats.average_rating', 5)
+            ->assertJsonCount(1, 'data');
     }
 
     private function makeListing(User $owner, string $title): Listing
