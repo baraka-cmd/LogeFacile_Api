@@ -229,13 +229,13 @@ class ListingApiTest extends TestCase
 
         $unknownBedrooms = $this->postJson('/api/v1/owner/listings', [
             'title' => 'Studio à louer à Himbi',
-            'property_type' => 'studio',
             'neighborhood' => 'Himbi',
             'monthly_rent' => 150.75,
             'currency' => 'USD',
             'description' => 'Studio lumineux proche des commodités.',
         ])->assertCreated()
-            ->assertJsonPath('data.bedrooms', null);
+            ->assertJsonPath('data.bedrooms', null)
+            ->assertJsonPath('data.property_type', null);
 
         $unknownId = (int) $unknownBedrooms->json('data.id');
 
@@ -245,7 +245,7 @@ class ListingApiTest extends TestCase
 
         $this->postJson('/api/v1/owner/listings/'.$unknownId.'/publish')
             ->assertUnprocessable()
-            ->assertJsonValidationErrors(['bedrooms']);
+            ->assertJsonValidationErrors(['bedrooms', 'property_type']);
 
         $zeroBedrooms = $this->postJson('/api/v1/owner/listings', [
             'title' => 'Studio sans chambre séparée',
