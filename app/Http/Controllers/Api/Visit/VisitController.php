@@ -189,6 +189,10 @@ class VisitController extends Controller
         $query = clone $scope;
         if (! empty($validated['status'])) {
             $query->where('status', $validated['status']);
+            if ($validated['status'] === 'reschedule_pending') {
+                // Show only proposals received from the other participant.
+                $query->where('proposed_by', '!=', $request->user()->id);
+            }
         }
         if (! empty($validated['search'])) {
             $term = trim($validated['search']);
