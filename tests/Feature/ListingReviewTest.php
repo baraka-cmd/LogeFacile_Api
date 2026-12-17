@@ -250,6 +250,36 @@ class ListingReviewTest extends TestCase
             ->assertJsonCount(1, 'data');
     }
 
+    public function test_public_filters_do_not_change_the_global_listing_summary(): void
+    {
+        $firstVisit = $this->completedVisit($this->tenant, $this->listing);
+        $secondVisit = $this->completedVisit($this->otherTenant, $this->listing);
+        ListingReview::create([
+            'listing_id' => $this->listing->id,
+            'tenant_id' => $this->tenant->id,
+            'visit_id' => $firstVisit->id,
+            'rating' => 5,
+            'content' => 'Très bonne expérience de visite.',
+            'status' => 'published',
+        ]);
+        ListingReview::create([
+            'listing_id' => $this->listing->id,
+            'tenant_id' => $this->otherTenant->id,
+            'visit_id' => $secondVisit->id,
+            'rating' => 3,
+            'content' => 'Expérience moyenne pendant la visite.',
+            'status' => 'published',
+        ]);
+
+        $this->getJson("/api/v1/annonces/{$this->listing->id}/reviews?rating=5")
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('stats.total_reviews', 2)
+            ->assertJsonPath('stats.average_rating', 4)
+            ->assertJsonPath('stats.rating_distribution.5', 1)
+            ->assertJsonPath('stats.rating_distribution.3', 1);
+    }
+
     public function test_archived_listing_reviews_remain_available_only_in_owner_history(): void
     {
         $visit = $this->completedVisit($this->tenant, $this->listing);
