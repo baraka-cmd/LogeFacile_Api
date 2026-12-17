@@ -408,6 +408,29 @@ class VisitWorkflowTest extends TestCase
         ]);
     }
 
+    public function test_no_show_records_who_was_absent_and_the_reporting_owner(): void
+    {
+        $visit = $this->requestVisit(now()->addDays(2));
+        $this->confirmVisit($visit);
+        $visit->update(['scheduled_at' => now()->subMinute()]);
+
+        Sanctum::actingAs($this->owner);
+        $this->postJson("/api/v1/owner/visits/{$visit->id}/no-show", [
+            'no_show_by' => 'tenant',
+            'reason' => 'Le locataire ne s’est pas présenté.',
+        ])->assertOk()
+            ->assertJsonPath('data.status', 'no_show')
+            ->assertJsonPath('data.no_show_by', 'tenant')
+            ->assertJsonPath('data.no_show_reason', 'Le locataire ne s’est pas présenté.')
+            ->assertJsonPath('data.no_show_reported_by', $this->owner->id);
+
+        $this->assertDatabaseHas('visit_status_histories', [
+            'visit_id' => $visit->id,
+            'action' => 'no_show',
+            'reason' => 'Le locataire ne s’est pas présenté.',
+        ]);
+    }
+
     private function requestVisit(Carbon $requestedFor): Visit
     {
         Sanctum::actingAs($this->tenant);
