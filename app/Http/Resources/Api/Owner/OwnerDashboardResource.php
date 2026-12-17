@@ -36,7 +36,7 @@ class OwnerDashboardResource extends JsonResource
             'dernieres_annonces' => ListingResource::collection(
                 $this->resource['recent_listings'],
             )->resolve($request),
-            'demandes_en_attente' => OwnerDashboardOwnerDashboardVisitResource::collection(
+            'demandes_en_attente' => OwnerDashboardVisitResource::collection(
                 $this->resource['pending_visits'],
             )->resolve($request),
             'visites_aujourdhui' => OwnerDashboardVisitResource::collection(
