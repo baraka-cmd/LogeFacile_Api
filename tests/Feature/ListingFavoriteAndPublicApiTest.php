@@ -194,7 +194,7 @@ class ListingFavoriteAndPublicApiTest extends TestCase
             'availability_status' => 'available',
         ]);
 
-        $this->getJson('/api/v1/annonces?quartier=Himbi&loyer_max=200&chambres=3&property_type=house')
+        $this->getJson('/api/v1/annonces?quartier=Himbi&loyer_max=200&currency=USD&chambres=3&property_type=house')
             ->assertOk()
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.title', 'Maison correspondant aux filtres');
@@ -214,7 +214,7 @@ class ListingFavoriteAndPublicApiTest extends TestCase
             'availability_status' => 'available',
         ]);
 
-        $this->getJson('/api/v1/annonces?neighborhood=Himbi&monthly_rent_max=200&bedrooms=3')
+        $this->getJson('/api/v1/annonces?neighborhood=Himbi&monthly_rent_max=200&currency=USD&bedrooms=3')
             ->assertOk()
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.title', 'Maison compatible');
@@ -258,7 +258,7 @@ class ListingFavoriteAndPublicApiTest extends TestCase
         $this->tenant->listingFavorites()->create(['listing_id' => $popular->id]);
         $this->otherTenant->listingFavorites()->create(['listing_id' => $popular->id]);
 
-        $this->getJson('/api/v1/annonces?sort=rent_asc')
+        $this->getJson('/api/v1/annonces?sort=rent_asc&currency=USD')
             ->assertOk()
             ->assertJsonPath('data.0.id', $affordable->id);
 
@@ -562,7 +562,7 @@ class ListingFavoriteAndPublicApiTest extends TestCase
             'availability_status' => 'available',
         ]);
 
-        $this->getJson('/api/v1/annonces?q=Villa&loyer_min=200&loyer_max=300&chambres=4&property_type=villa')
+        $this->getJson('/api/v1/annonces?q=Villa&loyer_min=200&loyer_max=300&currency=USD&chambres=4&property_type=villa')
             ->assertOk()
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.id', $matching->id)
@@ -606,9 +606,21 @@ class ListingFavoriteAndPublicApiTest extends TestCase
             ->assertJsonPath('data.1.available_listings_count', 0);
     }
 
+
+    public function test_public_catalog_requires_currency_for_rent_filters_and_sorting(): void
+    {
+        $this->getJson('/api/v1/annonces?loyer_max=200')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['currency']);
+
+        $this->getJson('/api/v1/annonces?sort=rent_asc')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['currency']);
+    }
+
     public function test_public_catalog_rejects_inverted_rent_range(): void
     {
-        $this->getJson('/api/v1/annonces?loyer_min=300&loyer_max=100')
+        $this->getJson('/api/v1/annonces?loyer_min=300&loyer_max=100&currency=USD')
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['loyer_max']);
     }
