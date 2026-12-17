@@ -27,9 +27,9 @@ class ExpirePendingVisits extends Command
             ->where('status', 'pending')
             ->where('created_at', '<=', now()->subHours($responseHours))
             ->orderBy('id')
-            ->chunkById(100, function ($candidates) use ($visits, &$expired) {
+            ->chunkById(100, function ($candidates) use ($visits, $responseHours, &$expired) {
                 foreach ($candidates as $candidate) {
-                    if ($visits->expireIfOverdue($candidate, (int) config('visits.pending_response_hours'))) {
+                    if ($visits->expireIfOverdue($candidate, $responseHours)) {
                         $expired++;
                     }
                 }
