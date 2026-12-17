@@ -298,9 +298,9 @@ class VisitService
         });
     }
 
-    public function complete(Visit $visit, User $owner, bool $noShow): Visit
+    public function complete(Visit $visit, User $owner, bool $noShow, ?array $noShowDetails = null): Visit
     {
-        return DB::transaction(function () use ($visit, $owner, $noShow) {
+        return DB::transaction(function () use ($visit, $owner, $noShow, $noShowDetails) {
             $visit = $this->lockVisit($visit, $owner);
             $this->ensure(
                 $visit->owner_id === $owner->id
@@ -313,8 +313,19 @@ class VisitService
             $visit->forceFill([
                 'status' => $newStatus,
                 'completed_at' => $noShow ? null : now(),
+                'no_show_by' => $noShow ? ($noShowDetails['no_show_by'] ?? 'unknown') : null,
+                'no_show_reason' => $noShow ? ($noShowDetails['reason'] ?? null) : null,
+                'no_show_reported_by' => $noShow ? $owner->id : null,
             ])->save();
-            $this->record($visit, $newStatus, $oldStatus, $newStatus, $owner);
+            $this->record(
+                $visit,
+                $newStatus,
+                $oldStatus,
+                $newStatus,
+                $owner,
+                $noShow ? ($noShowDetails['reason'] ?? null) : null,
+                $noShow ? ['no_show_by' => $noShowDetails['no_show_by'] ?? 'unknown'] : null,
+            );
             $this->notify(
                 $visit,
                 [$visit->tenant_id],
