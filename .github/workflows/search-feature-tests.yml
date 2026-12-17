@@ -1,4 +1,4 @@
-name: LogeFacile search API tests
+name: LogeFacile API regression tests
 
 on:
   push:
@@ -6,8 +6,11 @@ on:
   pull_request:
     branches: [logefacile-phase-1]
 
+permissions:
+  contents: read
+
 jobs:
-  listing-search:
+  api-regression:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -23,5 +26,7 @@ jobs:
         run: |
           cp .env.example .env
           php artisan key:generate
-      - name: Run public listing search feature tests
+      - name: Run profile, support, legal and preference regression tests
+        run: php artisan test tests/Feature/LogeFacilePreferencesAndFaqTest.php
+      - name: Run public listing and favorite regression tests
         run: php artisan test tests/Feature/ListingFavoriteAndPublicApiTest.php tests/Feature/ListingApiTest.php
