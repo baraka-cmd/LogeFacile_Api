@@ -193,7 +193,7 @@ class ListingFavoriteAndPublicApiTest extends TestCase
             'availability_status' => 'available',
         ]);
 
-        $this->getJson('/api/v1/annonces?quartier=Himbi&loyer_max=200&chambres=3&property_type=house')
+        $this->getJson('/api/v1/annonces?quartier=Himbi&loyer_max=200&currency=USD&chambres=3&property_type=house')
             ->assertOk()
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.title', 'Maison correspondant aux filtres');
@@ -272,7 +272,7 @@ class ListingFavoriteAndPublicApiTest extends TestCase
 
     public function test_public_catalog_rejects_invalid_filters_and_pagination(): void
     {
-        $this->getJson('/api/v1/annonces?quartier='.str_repeat('a', 151).'&loyer_max=0&chambres=0&property_type=castle&page=0&per_page=51')
+        $this->getJson('/api/v1/annonces?quartier='.str_repeat('a', 151).'&loyer_max=0&currency=USD&chambres=0&property_type=castle&page=0&per_page=51')
             ->assertUnprocessable()
             ->assertJsonValidationErrors([
                 'quartier',
