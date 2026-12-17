@@ -4,12 +4,18 @@ namespace App\Policies;
 
 use App\Models\ListingReview;
 use App\Models\User;
+use Illuminate\Auth\Access\Response;
 
 class ListingReviewPolicy
 {
-    public function respond(User $user, ListingReview $review): bool
+    public function respond(User $user, ListingReview $review): Response
     {
-        return $review->status === 'published'
-            && $review->listing()->where('owner_id', $user->id)->exists();
+        if ($review->status !== 'published') {
+            return Response::deny('Seuls les avis publiés peuvent recevoir une réponse.');
+        }
+
+        return $review->listing()->where('owner_id', $user->id)->exists()
+            ? Response::allow()
+            : Response::denyAsNotFound();
     }
 }
