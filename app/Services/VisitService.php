@@ -190,14 +190,13 @@ class VisitService
     ): Visit {
         return DB::transaction(function () use ($visit, $actor, $proposedFor, $reason) {
             $visit = $this->lockVisit($visit, $actor);
-            $this->ensure(
-                in_array($actor->id, [$visit->tenant_id, $visit->owner_id], true)
-                && in_array($visit->status, [
-                    'pending',
-                    'awaiting_tenant_confirmation',
-                    'confirmed',
-                ], true),
-            );
+            $canPropose = match ($visit->status) {
+                'pending' => $actor->id === $visit->owner_id,
+                'awaiting_tenant_confirmation' => $actor->id === $visit->tenant_id,
+                'confirmed' => in_array($actor->id, [$visit->tenant_id, $visit->owner_id], true),
+                default => false,
+            };
+            $this->ensure($canPropose);
 
             $oldStatus = $visit->status;
             $visit->forceFill([
@@ -228,6 +227,51 @@ class VisitService
                 'Nouveau créneau proposé',
                 'Une nouvelle date de visite vous est proposée. Consultez la demande pour répondre.',
                 'time_proposed',
+            );
+
+            return $this->loadDetails($visit);
+        });
+    }
+
+    public function declineProposal(Visit $visit, User $actor, ?string $reason): Visit
+    {
+        return DB::transaction(function () use ($visit, $actor, $reason) {
+            $visit = $this->lockVisit($visit, $actor);
+            $this->ensure(
+                in_array($visit->status, ['awaiting_tenant_confirmation', 'reschedule_pending'], true)
+                && $visit->proposed_by !== $actor->id
+                && in_array($actor->id, [$visit->tenant_id, $visit->owner_id], true),
+            );
+
+            $oldStatus = $visit->status;
+            $declinedFor = $visit->proposed_for;
+            $restoredStatus = $visit->scheduled_at ? 'confirmed' : 'pending';
+            $proposerId = $visit->proposed_by;
+
+            $visit->forceFill([
+                'status' => $restoredStatus,
+                'proposed_for' => null,
+                'proposed_by' => null,
+            ])->save();
+
+            $this->record(
+                $visit,
+                'proposal_declined',
+                $oldStatus,
+                $restoredStatus,
+                $actor,
+                $reason,
+                [
+                    'declined_proposed_for' => $declinedFor?->toISOString(),
+                    'restored_scheduled_at' => $visit->scheduled_at?->toISOString(),
+                ],
+            );
+            $this->notify(
+                $visit,
+                [$proposerId],
+                'Proposition de visite refusée',
+                $reason ?: 'L’autre participant ne peut pas accepter ce créneau.',
+                'proposal_declined',
             );
 
             return $this->loadDetails($visit);
