@@ -23,6 +23,10 @@ class ListingReviewService
      */
     public function eligibility(User $tenant, Listing $listing): array
     {
+        if (! $listing->isPublished()) {
+            abort(404, 'Annonce introuvable.');
+        }
+
         $alreadyReviewed = ListingReview::query()
             ->where('listing_id', $listing->id)
             ->where('tenant_id', $tenant->id)
