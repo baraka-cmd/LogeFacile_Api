@@ -79,7 +79,15 @@ class ListingReviewController extends Controller
 
     public function ownerListings(Request $request): JsonResponse
     {
-        $listings = $this->reviews->getOwnerListings($request->user());
+        $filters = $request->validate([
+            'page' => ['sometimes', 'integer', 'min:1'],
+            'per_page' => ['sometimes', 'integer', 'min:1', 'max:50'],
+        ]);
+        $listings = $this->reviews->getOwnerListings(
+            $request->user(),
+            (int) ($filters['per_page'] ?? 20),
+            (int) ($filters['page'] ?? 1),
+        );
 
         return response()->json([
             'success' => true,
