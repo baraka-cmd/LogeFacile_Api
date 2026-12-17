@@ -40,6 +40,10 @@ class PublicListingResource extends JsonResource
             'description' => $this->description,
             'status' => $this->status,
             'availability_status' => $this->availability_status,
+            'favorited_at' => $this->when(
+                $this->resource instanceof Listing && $this->resource->getAttribute('favorited_at') !== null,
+                fn () => $this->resource->getAttribute('favorited_at'),
+            ),
             'photo' => $image ? [
                 'id' => $image->id,
                 'url' => $image->url,
