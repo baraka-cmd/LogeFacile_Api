@@ -264,12 +264,16 @@ class OwnerDashboardTest extends TestCase
         Sanctum::actingAs($ownerWithoutListings);
         $this->getJson('/api/v1/proprietaire/dashboard')
             ->assertOk()
+            ->assertJsonPath('data.onboarding.steps.1.action', 'create_listing')
+            ->assertJsonPath('data.onboarding.steps.1.listing_id', null)
             ->assertJsonPath('data.onboarding.steps.3.action', 'create_listing')
             ->assertJsonPath('data.onboarding.steps.3.listing_id', null);
 
         Sanctum::actingAs($ownerWithDraft);
         $this->getJson('/api/v1/proprietaire/dashboard')
             ->assertOk()
+            ->assertJsonPath('data.onboarding.steps.1.action', 'listing_detail')
+            ->assertJsonPath('data.onboarding.steps.1.listing_id', $draft->id)
             ->assertJsonPath('data.onboarding.steps.3.action', 'listing_detail')
             ->assertJsonPath('data.onboarding.steps.3.listing_id', $draft->id);
     }
