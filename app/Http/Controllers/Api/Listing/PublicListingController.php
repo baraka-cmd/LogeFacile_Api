@@ -65,46 +65,90 @@ class PublicListingController extends Controller
     public function suggestions(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'q' => ['required', 'string', 'min:2', 'max:120'],
+            'q' => ['sometimes', 'nullable', 'string', 'min:2', 'max:120'],
         ]);
 
-        $term = trim($validated['q']);
-        $matchingTypes = $this->matchingPropertyTypes($term);
-        $pattern = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $term).'%';
+        $term = trim($validated['q'] ?? '');
+        $matches = collect();
+        $neighborhoods = collect();
+        $types = collect();
 
-        $matches = Listing::query()
-            ->visibleInCatalog()
-            ->where(function ($builder) use ($pattern, $matchingTypes) {
-                $builder->where('title', 'like', $pattern)
-                    ->orWhere('neighborhood', 'like', $pattern)
-                    ->orWhere('description', 'like', $pattern);
-                if ($matchingTypes !== []) {
-                    $builder->orWhereIn('property_type', $matchingTypes);
-                }
-            })
-            ->with('image')
-            ->withCount('favorites')
-            ->latest('id')
-            ->limit(5)
-            ->get();
+        if ($term !== '') {
+            $matchingTypes = $this->matchingPropertyTypes($term);
+            $pattern = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $term).'%';
 
-        $neighborhoods = Listing::query()
+            $matches = Listing::query()
+                ->visibleInCatalog()
+                ->where(function ($builder) use ($pattern, $matchingTypes) {
+                    $builder->where('title', 'like', $pattern)
+                        ->orWhere('neighborhood', 'like', $pattern)
+                        ->orWhere('description', 'like', $pattern);
+                    if ($matchingTypes !== []) {
+                        $builder->orWhereIn('property_type', $matchingTypes);
+                    }
+                })
+                ->with('image')
+                ->latest('id')
+                ->limit(5)
+                ->get();
+
+            $neighborhoods = Listing::query()
+                ->visibleInCatalog()
+                ->where('neighborhood', 'like', $pattern)
+                ->select('neighborhood')
+                ->distinct()
+                ->orderBy('neighborhood')
+                ->limit(5)
+                ->pluck('neighborhood')
+                ->map(fn (string $name) => ['label' => $name, 'type' => 'neighborhood'])
+                ->values();
+
+            $types = collect($matchingTypes)
+                ->map(fn (string $type) => [
+                    'label' => $this->propertyTypeLabel($type),
+                    'value' => $type,
+                    'type' => 'property_type',
+                ])
+                ->values();
+        }
+
+        // Popular discovery chips are derived from the currently visible
+        // catalogue, never from hard-coded neighborhoods or private listings.
+        $popularNeighborhoods = Listing::query()
             ->visibleInCatalog()
-            ->where('neighborhood', 'like', $pattern)
             ->select('neighborhood')
-            ->distinct()
+            ->selectRaw('COUNT(*) as listings_count')
+            ->groupBy('neighborhood')
+            ->orderByDesc('listings_count')
             ->orderBy('neighborhood')
-            ->limit(5)
-            ->pluck('neighborhood')
-            ->map(fn (string $name) => ['label' => $name, 'type' => 'neighborhood'])
-            ->values();
+            ->limit(4)
+            ->get()
+            ->map(fn ($item) => [
+                'label' => 'Logements à '.$item->neighborhood,
+                'query' => $item->neighborhood,
+                'count' => (int) $item->listings_count,
+                'type' => 'neighborhood',
+            ]);
 
-        $types = collect($matchingTypes)
-            ->map(fn (string $type) => [
-                'label' => $this->propertyTypeLabel($type),
-                'value' => $type,
+        $popularTypes = Listing::query()
+            ->visibleInCatalog()
+            ->select('property_type')
+            ->selectRaw('COUNT(*) as listings_count')
+            ->groupBy('property_type')
+            ->orderByDesc('listings_count')
+            ->limit(4)
+            ->get()
+            ->map(fn ($item) => [
+                'label' => $this->propertyTypeLabel($item->property_type),
+                'query' => $this->propertyTypeLabel($item->property_type),
+                'count' => (int) $item->listings_count,
                 'type' => 'property_type',
-            ])
+            ]);
+
+        $popularSearches = $popularNeighborhoods
+            ->concat($popularTypes)
+            ->sortByDesc('count')
+            ->take(6)
             ->values();
 
         return response()->json([
@@ -122,6 +166,7 @@ class PublicListingController extends Controller
                     'property_type' => $listing->property_type,
                     'photo' => $listing->image?->url,
                 ])->values(),
+                'popular_searches' => $popularSearches,
             ],
         ]);
     }
