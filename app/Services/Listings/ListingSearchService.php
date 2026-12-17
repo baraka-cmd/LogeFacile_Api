@@ -1,10 +1,10 @@
 <?php
 
-namespace App\\Services\\Listings;
+namespace App\Services\Listings;
 
-use App\\Models\\Listing;
-use Illuminate\\Contracts\\Pagination\\LengthAwarePaginator;
-use Illuminate\\Database\\Eloquent\\Builder;
+use App\Models\Listing;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
 
 class ListingSearchService
 {
