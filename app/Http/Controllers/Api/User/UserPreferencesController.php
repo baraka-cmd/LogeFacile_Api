@@ -1,15 +1,15 @@
 <?php
 
-namespace App\\Http\\Controllers\\Api\\User;
+namespace App\Http\Controllers\Api\User;
 
-use App\\Http\\Controllers\\Controller;
-use App\\Http\\Requests\\Api\\User\\UpdateUserPreferencesRequest;
-use App\\Models\\User\\UserNotificationPreference;
-use App\\Models\\User\\UserPreference;
-use App\\Support\\NotificationPreferenceRegistry;
-use Illuminate\\Http\\JsonResponse;
-use Illuminate\\Http\\Request;
-use Illuminate\\Support\\Facades\\DB;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\User\UpdateUserPreferencesRequest;
+use App\Models\User\UserNotificationPreference;
+use App\Models\User\UserPreference;
+use App\Support\NotificationPreferenceRegistry;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class UserPreferencesController extends Controller
 {
