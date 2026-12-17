@@ -28,8 +28,8 @@ class PublicListingController extends Controller
             $term = trim($filters['q']);
             $pattern = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $term).'%';
             $query->orderByRaw(
-                'CASE WHEN title LIKE ? THEN 0 WHEN neighborhood LIKE ? THEN 1 ELSE 2 END',
-                [$pattern, $pattern],
+                'CASE WHEN title LIKE ? THEN 0 WHEN neighborhood LIKE ? THEN 1 WHEN description LIKE ? THEN 2 ELSE 3 END',
+                [$pattern, $pattern, $pattern],
             )->latest('id');
         } else {
             match ($sort) {
@@ -69,6 +69,7 @@ class PublicListingController extends Controller
         ]);
 
         $term = trim($validated['q']);
+        $matchingTypes = $this->matchingPropertyTypes($term);
         $pattern = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $term).'%';
 
         $matches = Listing::query()
@@ -77,6 +78,9 @@ class PublicListingController extends Controller
                 $builder->where('title', 'like', $pattern)
                     ->orWhere('neighborhood', 'like', $pattern)
                     ->orWhere('description', 'like', $pattern);
+                if ($matchingTypes !== []) {
+                    $builder->orWhereIn('property_type', $matchingTypes);
+                }
             })
             ->with('image')
             ->withCount('favorites')
@@ -95,23 +99,9 @@ class PublicListingController extends Controller
             ->map(fn (string $name) => ['label' => $name, 'type' => 'neighborhood'])
             ->values();
 
-        $types = collect(Listing::PROPERTY_TYPES)
-            ->filter(fn (string $type) => Str::contains(
-                Str::lower(match ($type) {
-                    'apartment' => 'Appartement',
-                    'house' => 'Maison',
-                    'studio' => 'Studio',
-                    'villa' => 'Villa',
-                }),
-                Str::lower($term),
-            ))
+        $types = collect($matchingTypes)
             ->map(fn (string $type) => [
-                'label' => match ($type) {
-                    'apartment' => 'Appartement',
-                    'house' => 'Maison',
-                    'studio' => 'Studio',
-                    'villa' => 'Villa',
-                },
+                'label' => $this->propertyTypeLabel($type),
                 'value' => $type,
                 'type' => 'property_type',
             ])
@@ -141,10 +131,14 @@ class PublicListingController extends Controller
         if (! empty($filters['q'])) {
             $term = trim($filters['q']);
             $pattern = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $term).'%';
-            $query->where(function ($builder) use ($pattern) {
+            $matchingTypes = $this->matchingPropertyTypes($term);
+            $query->where(function ($builder) use ($pattern, $matchingTypes) {
                 $builder->where('title', 'like', $pattern)
                     ->orWhere('neighborhood', 'like', $pattern)
                     ->orWhere('description', 'like', $pattern);
+                if ($matchingTypes !== []) {
+                    $builder->orWhereIn('property_type', $matchingTypes);
+                }
             });
         }
 
@@ -169,6 +163,32 @@ class PublicListingController extends Controller
         if (! empty($filters['property_type'])) {
             $query->where('property_type', $filters['property_type']);
         }
+    }
+
+    /**
+     * Resolve only property types defined by the Listing domain.
+     *
+     * @return array<int, string>
+     */
+    private function matchingPropertyTypes(string $term): array
+    {
+        return collect(Listing::PROPERTY_TYPES)
+            ->filter(fn (string $type) => Str::contains(
+                Str::lower($this->propertyTypeLabel($type)),
+                Str::lower($term),
+            ))
+            ->values()
+            ->all();
+    }
+
+    private function propertyTypeLabel(string $type): string
+    {
+        return match ($type) {
+            'apartment' => 'Appartement',
+            'house' => 'Maison',
+            'studio' => 'Studio',
+            'villa' => 'Villa',
+        };
     }
 
     public function show(Request $request, Listing $listing): JsonResponse
