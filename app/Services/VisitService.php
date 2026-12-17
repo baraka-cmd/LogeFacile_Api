@@ -307,19 +307,16 @@ class VisitService
     private function hasScheduleConflict(Visit $visit, Carbon $start): bool
     {
         $end = $start->copy()->addMinutes(self::SLOT_MINUTES);
+        $earliestStart = $start->copy()->subMinutes(self::SLOT_MINUTES);
 
         return Visit::query()
             ->where('owner_id', $visit->owner_id)
             ->where('status', 'confirmed')
             ->whereNotNull('scheduled_at')
             ->where('id', '!=', $visit->id)
-            ->get(['scheduled_at'])
-            ->contains(function (Visit $scheduledVisit) use ($start, $end) {
-                $existingStart = $scheduledVisit->scheduled_at;
-                $existingEnd = $existingStart->copy()->addMinutes(self::SLOT_MINUTES);
-
-                return $existingStart->lt($end) && $existingEnd->gt($start);
-            });
+            ->where('scheduled_at', '<', $end)
+            ->where('scheduled_at', '>', $earliestStart)
+            ->exists();
     }
 
     private function record(
