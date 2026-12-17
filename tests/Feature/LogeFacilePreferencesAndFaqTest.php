@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Listing;
 use App\Models\ListingFavorite;
+use App\Models\Legal\LegalDocument;
 use App\Models\Support\Faq;
 use App\Models\Support\FaqCategory;
 use App\Models\User;
@@ -12,6 +13,8 @@ use App\Models\User\UserNotificationPreference;
 use App\Services\NotificationService;
 use Database\Seeders\FaqCategoriesSeeder;
 use Database\Seeders\FaqsSeeder;
+use Database\Seeders\LegalDocumentsSeeder;
+use Database\Seeders\SettingsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
