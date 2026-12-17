@@ -367,6 +367,47 @@ class VisitWorkflowTest extends TestCase
             ->assertJsonPath('counts.statuses.pending', 2);
     }
 
+    public function test_only_overdue_pending_requests_expire_when_sla_is_configured(): void
+    {
+        config()->set('visits.pending_response_hours', 2);
+
+        $pending = $this->requestVisit(now()->addDays(2));
+        $pending->forceFill(['created_at' => now()->subHours(3)])->save();
+
+        $confirmed = $this->requestVisit(now()->addDays(3));
+        $this->confirmVisit($confirmed);
+        $confirmed->forceFill(['created_at' => now()->subHours(3)])->save();
+
+        $this->artisan('visits:expire-pending')->assertExitCode(0);
+
+        $this->assertDatabaseHas('visits', [
+            'id' => $pending->id,
+            'status' => 'expired',
+        ]);
+        $this->assertDatabaseHas('visits', [
+            'id' => $confirmed->id,
+            'status' => 'confirmed',
+        ]);
+        $this->assertDatabaseHas('visit_status_histories', [
+            'visit_id' => $pending->id,
+            'action' => 'expired',
+            'new_status' => 'expired',
+            'changed_by' => null,
+        ]);
+        $this->assertDatabaseHas('notifications', [
+            'user_id' => $this->tenant->id,
+            'target_type' => 'visit',
+            'target_id' => (string) $pending->id,
+            'title' => 'Demande de visite expirée',
+        ]);
+        $this->assertDatabaseHas('notifications', [
+            'user_id' => $this->owner->id,
+            'target_type' => 'visit',
+            'target_id' => (string) $pending->id,
+            'title' => 'Demande de visite expirée',
+        ]);
+    }
+
     private function requestVisit(Carbon $requestedFor): Visit
     {
         Sanctum::actingAs($this->tenant);
