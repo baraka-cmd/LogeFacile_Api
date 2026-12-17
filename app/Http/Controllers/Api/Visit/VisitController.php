@@ -233,7 +233,7 @@ class VisitController extends Controller
             'pending_action' => (clone $query)->where('status', 'pending')->count(),
             'tenant_confirmation' => (clone $query)->where('status', 'awaiting_tenant_confirmation')->count(),
             'reschedule_action' => (clone $query)->where('status', 'reschedule_pending')
-                ->whereColumn('proposed_by', '!=', 'owner_id')
+                ->whereColumn('proposed_by', '!=', $participantColumn)
                 ->count(),
             'confirmed' => (clone $query)->where('status', 'confirmed')->count(),
             'today' => (clone $query)->where('status', 'confirmed')
