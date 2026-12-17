@@ -108,7 +108,7 @@ class OwnerDashboardService
         $recentVisits = (clone $visits)
             ->with($visitRelations)
             ->where(function ($query) use ($todayStart) {
-                $query->whereNotIn('status', ['pending', 'confirmed'])
+                $query->whereNotIn('status', ['pending', 'reschedule_pending', 'confirmed'])
                     ->orWhere(function ($confirmed) use ($todayStart) {
                         $confirmed->where('status', 'confirmed')
                             ->where('scheduled_at', '<', $todayStart);
