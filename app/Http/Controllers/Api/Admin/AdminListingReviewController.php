@@ -16,7 +16,8 @@ class AdminListingReviewController extends Controller
             ->with([
                 'owner:id,name',
                 'review:id,listing_id,tenant_id,rating,title,content,status,created_at',
-                'review.listing:id,title,neighborhood,owner_id',
+                'review.listing' => fn ($query) => $query->withTrashed()
+                    ->select(['id', 'title', 'neighborhood', 'owner_id']),
                 'review.tenant:id,name',
             ])
             ->latest()
