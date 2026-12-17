@@ -405,6 +405,10 @@ class ListingFavoriteAndPublicApiTest extends TestCase
         $this->getJson('/api/v1/annonces?loyer_min=300&loyer_max=100')
             ->assertUnprocessable()
             ->assertJsonValidationErrors(['loyer_min']);
+
+        $this->getJson('/api/v1/annonces?loyer_min=100')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['currency']);
     }
 
     public function test_public_catalog_excludes_listings_from_inactive_owners(): void
