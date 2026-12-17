@@ -8,6 +8,7 @@ use App\Models\Support\NotificationCampaign;
 use App\Models\User;
 use App\Models\User\Permission;
 use App\Models\User\Role;
+use App\Models\User\UserNotificationPreference;
 use App\Services\Notification\AdminNotificationCampaignService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
@@ -60,6 +61,19 @@ class AdminNotificationManagementTest extends TestCase
             'account_status' => 'active',
         ]);
         $client->roles()->attach($clientRole->id);
+        $optedOutClient = User::create([
+            'name' => 'Client sans notifications',
+            'email' => 'campaign-optout@shoppro.test',
+            'password' => 'password',
+            'is_active' => true,
+            'account_status' => 'active',
+        ]);
+        $optedOutClient->roles()->attach($clientRole->id);
+        UserNotificationPreference::create([
+            'user_id' => $optedOutClient->id,
+            'event_key' => 'all_notifications',
+            'in_app_enabled' => false,
+        ]);
         $campaign = NotificationCampaign::create([
             'title' => 'Information importante',
             'body' => 'Message réservé aux clients.',
@@ -77,6 +91,11 @@ class AdminNotificationManagementTest extends TestCase
             ->where('target_id', (string) $campaign->id)
             ->where('user_id', $client->id)
             ->count());
+        $this->assertDatabaseMissing('notifications', [
+            'user_id' => $optedOutClient->id,
+            'target_type' => 'notification_campaign',
+            'target_id' => (string) $campaign->id,
+        ]);
         $this->assertSame(1, $campaign->deliveries()->where('status', 'sent')->count());
         $this->assertSame('sent', $campaign->fresh()->status);
     }
