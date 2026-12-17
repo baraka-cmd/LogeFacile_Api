@@ -528,6 +528,57 @@ class ListingApiTest extends TestCase
             ->assertJsonPath('data.archived_at', null);
     }
 
+
+    public function test_owner_attention_filter_includes_flagged_and_removed_listings_only_for_that_owner(): void
+    {
+        $flagged = Listing::create([
+            'owner_id' => $this->ownerA->id,
+            'title' => 'Annonce signalée',
+            'neighborhood' => 'Himbi',
+            'monthly_rent' => 150,
+            'currency' => 'USD',
+            'bedrooms' => 2,
+            'description' => 'Annonce à vérifier.',
+            'status' => 'published',
+            'availability_status' => 'available',
+            'moderation_status' => 'flagged',
+        ]);
+        $removed = Listing::create([
+            'owner_id' => $this->ownerA->id,
+            'title' => 'Annonce retirée',
+            'neighborhood' => 'Katindo',
+            'monthly_rent' => 180,
+            'currency' => 'USD',
+            'bedrooms' => 3,
+            'description' => 'Annonce retirée par la modération.',
+            'status' => 'published',
+            'availability_status' => 'available',
+            'moderation_status' => 'removed',
+            'moderation_reason' => 'Annonce non conforme.',
+        ]);
+        $otherOwnerFlagged = Listing::create([
+            'owner_id' => $this->ownerB->id,
+            'title' => 'Annonce signalée par un autre propriétaire',
+            'neighborhood' => 'Mabanga',
+            'monthly_rent' => 100,
+            'currency' => 'USD',
+            'bedrooms' => 1,
+            'description' => 'Cette annonce ne doit pas apparaître.',
+            'status' => 'published',
+            'availability_status' => 'available',
+            'moderation_status' => 'flagged',
+        ]);
+
+        Sanctum::actingAs($this->ownerA);
+
+        $this->getJson('/api/v1/owner/listings?filter=flagged')
+            ->assertOk()
+            ->assertJsonCount(2, 'data')
+            ->assertJsonFragment(['id' => $flagged->id])
+            ->assertJsonFragment(['id' => $removed->id])
+            ->assertJsonMissing(['id' => $otherOwnerFlagged->id]);
+    }
+
     public function test_owner_can_choose_supported_listing_currency(): void
     {
         Sanctum::actingAs($this->ownerA);
