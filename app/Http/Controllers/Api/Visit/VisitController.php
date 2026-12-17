@@ -180,9 +180,7 @@ class VisitController extends Controller
                 ->where('status', 'confirmed')
                 ->where('scheduled_at', '>', now())
                 ->count(),
-            'completed' => (clone $statsQuery)
-                ->whereIn('status', ['completed', 'no_show'])
-                ->count(),
+            'completed' => (clone $statsQuery)->where('status', 'completed')->count(),
             'statuses' => $statusCounts,
         ];
 
