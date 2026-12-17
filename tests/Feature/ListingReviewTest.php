@@ -5,8 +5,10 @@ namespace Tests\Feature;
 use App\Models\Listing;
 use App\Models\ListingReview;
 use App\Models\ListingReviewImage;
+use App\Models\ListingReviewReport;
 use App\Models\User;
 use App\Models\User\Role;
+use App\Models\User\Permission;
 use App\Models\Visit;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -453,6 +455,57 @@ class ListingReviewTest extends TestCase
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.rating', 2)
             ->assertJsonPath('data.0.listing.title', 'Maison Himbi');
+    }
+
+    public function test_admin_staff_with_review_permission_can_moderate_a_report(): void
+    {
+        $visit = $this->completedVisit($this->tenant, $this->listing);
+        $review = ListingReview::create([
+            'listing_id' => $this->listing->id,
+            'tenant_id' => $this->tenant->id,
+            'visit_id' => $visit->id,
+            'rating' => 1,
+            'content' => 'Avis à examiner.',
+            'status' => 'published',
+        ]);
+        $report = ListingReviewReport::create([
+            'listing_review_id' => $review->id,
+            'owner_id' => $this->owner->id,
+            'reason' => 'unrelated_content',
+            'details' => 'Le contenu est hors sujet.',
+            'status' => 'open',
+        ]);
+
+        $permission = Permission::firstOrCreate(
+            ['name' => 'moderate-review'],
+            ['display_name' => 'Modérer un avis', 'group' => 'reviews', 'action' => 'manage'],
+        );
+        $staffRole = Role::firstOrCreate(
+            ['name' => 'admin_staff'],
+            ['display_name' => 'Personnel administratif', 'level' => 80, 'is_system' => true],
+        );
+        $staffRole->givePermissionTo($permission->name);
+        $staff = User::factory()->create(['is_active' => true]);
+        $staff->roles()->attach($staffRole);
+
+        Sanctum::actingAs($staff);
+        $this->getJson('/api/v1/admin/listing-review-reports')
+            ->assertOk()
+            ->assertJsonPath('data.0.id', $report->id);
+
+        $this->postJson("/api/v1/admin/listing-review-reports/{$report->id}/resolve", [
+            'decision' => 'hide',
+            'admin_note' => 'Le contenu ne respecte pas les règles.',
+        ])->assertOk()->assertJsonPath('data.review_status', 'hidden');
+
+        $this->assertDatabaseHas('listing_reviews', [
+            'id' => $review->id,
+            'status' => 'hidden',
+        ]);
+        $this->assertDatabaseHas('listing_review_reports', [
+            'id' => $report->id,
+            'status' => 'resolved',
+        ]);
     }
 
     public function test_owner_summary_distinguishes_all_persisted_and_public_reviews(): void
