@@ -65,7 +65,7 @@ class ListingResource extends JsonResource
                 ])
                 ->values()),
             'favorites_count' => (int) ($this->favorites_count ?? 0),
-            'visits_count' => (int) ($this->visits_count ?? 0),
+            'visits_count' => (int) ($this->visits_count ?? $this->visit_requests_count ?? 0),\n            'visit_requests_count' => (int) ($this->visit_requests_count ?? $this->visits_count ?? 0),\n            'confirmed_visits_count' => (int) ($this->confirmed_visits_count ?? 0),\n            'completed_visits_count' => (int) ($this->completed_visits_count ?? 0),
             'proprietaire' => ! $isPublicCatalog && $owner ? [
                 'nom' => $ownerName,
                 'telephone' => $ownerProfile?->contact_phone_visible
