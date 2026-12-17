@@ -292,6 +292,70 @@ class VisitWorkflowTest extends TestCase
             ->assertJsonPath('data.0.listing.title', 'Maison de test');
     }
 
+    public function test_owner_visit_index_returns_global_summary_and_pagination_metadata(): void
+    {
+        $this->requestVisit(now()->addDays(2));
+        $this->requestVisit(now()->addDays(3));
+        $this->requestVisit(now()->addDays(4));
+
+        Sanctum::actingAs($this->owner);
+        $this->getJson('/api/v1/owner/visits?per_page=1&page=1')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('pagination.total', 3)
+            ->assertJsonPath('pagination.current_page', 1)
+            ->assertJsonPath('pagination.per_page', 1)
+            ->assertJsonPath('pagination.has_more', true)
+            ->assertJsonPath('summary.pending_action', 3)
+            ->assertJsonPath('summary.confirmed', 0);
+    }
+
+    public function test_visit_resource_exposes_the_active_proposal_and_private_contact_only_to_the_counterparty(): void
+    {
+        $visit = $this->requestVisit(now()->addDays(2)->setTime(10, 0));
+        $newTime = now()->addDays(3)->setTime(15, 0);
+
+        Sanctum::actingAs($this->owner);
+        $ownerResponse = $this->postJson("/api/v1/owner/visits/{$visit->id}/propose-time", [
+            'proposed_for' => $newTime->toISOString(),
+            'reason' => 'Le logement sera accessible à cette heure.',
+        ])->assertOk()
+            ->assertJsonPath('data.status', 'reschedule_pending')
+            ->assertJsonPath('data.active_scheduled_at', $newTime->toISOString())
+            ->assertJsonPath('data.proposed_by_name', 'Jean Kambale')
+            ->assertJsonPath('data.tenant.phone', '+243810000002')
+            ->assertJsonPath('data.owner.phone', null);
+
+        Sanctum::actingAs($this->tenant);
+        $this->getJson("/api/v1/me/visits/{$visit->id}")
+            ->assertOk()
+            ->assertJsonPath('data.next_action_by', 'tenant')
+            ->assertJsonPath('data.owner.phone', '+243810000001')
+            ->assertJsonPath('data.tenant.phone', null);
+    }
+
+    public function test_action_required_category_and_summary_follow_the_current_participant(): void
+    {
+        $visit = $this->requestVisit(now()->addDays(2));
+        $proposal = now()->addDays(3);
+
+        Sanctum::actingAs($this->owner);
+        $this->postJson("/api/v1/owner/visits/{$visit->id}/propose-time", [
+            'proposed_for' => $proposal->toISOString(),
+        ])->assertOk();
+
+        $this->getJson('/api/v1/owner/visits?category=action_required')
+            ->assertOk()
+            ->assertJsonCount(0, 'data')
+            ->assertJsonPath('summary.reschedule_action', 0);
+
+        Sanctum::actingAs($this->tenant);
+        $this->getJson('/api/v1/me/visits?category=action_required')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('summary.reschedule_action', 1);
+    }
+
     private function requestVisit(Carbon $requestedFor): Visit
     {
         Sanctum::actingAs($this->tenant);
