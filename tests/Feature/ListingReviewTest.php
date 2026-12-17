@@ -415,6 +415,35 @@ class ListingReviewTest extends TestCase
         ]);
     }
 
+    public function test_owner_can_filter_reviews_by_rating_range_and_listing_search(): void
+    {
+        $firstVisit = $this->completedVisit($this->tenant, $this->listing);
+        $secondVisit = $this->completedVisit($this->otherTenant, $this->listing);
+        ListingReview::create([
+            'listing_id' => $this->listing->id,
+            'tenant_id' => $this->tenant->id,
+            'visit_id' => $firstVisit->id,
+            'rating' => 5,
+            'content' => 'Très bonne expérience.',
+            'status' => 'published',
+        ]);
+        ListingReview::create([
+            'listing_id' => $this->listing->id,
+            'tenant_id' => $this->otherTenant->id,
+            'visit_id' => $secondVisit->id,
+            'rating' => 2,
+            'content' => 'Le logement mérite des améliorations.',
+            'status' => 'published',
+        ]);
+
+        Sanctum::actingAs($this->owner);
+        $this->getJson('/api/v1/owner/reviews?rating_min=1&rating_max=2&search=Himbi')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.rating', 2)
+            ->assertJsonPath('data.0.listing.title', 'Maison Himbi');
+    }
+
     public function test_owner_summary_distinguishes_all_persisted_and_public_reviews(): void
     {
         $publishedVisit = $this->completedVisit($this->tenant, $this->listing);
