@@ -8,6 +8,7 @@ use App\Http\Requests\Api\ListingReview\StoreListingReviewRequest;
 use App\Http\Requests\Api\ListingReview\PublicListingReviewIndexRequest;
 use App\Http\Requests\Api\ListingReview\OwnerListingReviewIndexRequest;
 use App\Http\Requests\Api\ListingReview\StoreListingReviewResponseRequest;
+use App\Http\Requests\Api\ListingReview\StoreListingReviewReportRequest;
 use App\Http\Resources\Api\Listing\ListingReviewResource;
 use App\Models\Listing;
 use App\Models\ListingReview;
