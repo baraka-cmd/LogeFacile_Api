@@ -262,7 +262,7 @@ class PublicListingController extends Controller
 
         $neighborhood = null;
         if (preg_match(
-            '/\\b(?:à|dans|au|aux)\\s+([\\p{L}\\p{M}0-9’ -]+?)(?=\\s+(?:avec|pour|et)\\b|$)/iu',
+            '/\\b(?:à|dans|au|aux)\\s+([\\p{L}\\p{M}0-9 -]+?)(?=\\s+(?:avec|pour|et)\\b|$)/iu',
             $term,
             $matches,
         ) === 1) {
