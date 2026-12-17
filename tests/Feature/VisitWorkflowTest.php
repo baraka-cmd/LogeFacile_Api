@@ -327,16 +327,24 @@ class VisitWorkflowTest extends TestCase
 
     public function test_visit_resource_exposes_the_active_proposal_and_private_contact_only_to_the_counterparty(): void
     {
-        $visit = $this->requestVisit(now()->addDays(2)->setTime(10, 0));
+        $initialTime = now()->addDays(2)->setTime(10, 0);
+        $visit = $this->requestVisit($initialTime);
         $newTime = now()->addDays(3)->setTime(15, 0);
 
         Sanctum::actingAs($this->owner);
-        $ownerResponse = $this->postJson("/api/v1/owner/visits/{$visit->id}/propose-time", [
+        $this->postJson("/api/v1/owner/visits/{$visit->id}/accept")->assertOk();
+
+        Sanctum::actingAs($this->tenant);
+        $this->postJson("/api/v1/me/visits/{$visit->id}/confirm")->assertOk();
+
+        Sanctum::actingAs($this->owner);
+        $this->postJson("/api/v1/owner/visits/{$visit->id}/propose-time", [
             'proposed_for' => $newTime->toISOString(),
             'reason' => 'Le logement sera accessible à cette heure.',
         ])->assertOk()
             ->assertJsonPath('data.status', 'reschedule_pending')
             ->assertJsonPath('data.active_scheduled_at', $newTime->toISOString())
+            ->assertJsonPath('data.scheduled_at', $initialTime->toISOString())
             ->assertJsonPath('data.proposed_by_name', 'Jean Kambale')
             ->assertJsonPath('data.tenant.phone', '+243810000002')
             ->assertJsonPath('data.owner.phone', null);
