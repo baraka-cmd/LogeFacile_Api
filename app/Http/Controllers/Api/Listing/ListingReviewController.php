@@ -26,7 +26,6 @@ class ListingReviewController extends Controller
 
         $filters = $request->validate([
             'rating' => ['nullable', 'integer', 'between:1,5'],
-            'experience_type' => ['nullable', Rule::in(['visit'])],
             'with_photos' => ['nullable', 'boolean'],
             'sort_by' => ['nullable', Rule::in(['recent', 'rating_desc', 'rating_asc'])],
             'page' => ['nullable', 'integer', 'min:1'],
@@ -48,9 +47,9 @@ class ListingReviewController extends Controller
             $query->whereHas('images');
         }
         match ($filters['sort_by'] ?? 'recent') {
-            'rating_desc' => $query->orderByDesc('rating')->latest(),
-            'rating_asc' => $query->orderBy('rating')->latest(),
-            default => $query->latest(),
+            'rating_desc' => $query->orderByDesc('rating')->orderByDesc('created_at')->orderByDesc('id'),
+            'rating_asc' => $query->orderBy('rating')->orderByDesc('created_at')->orderByDesc('id'),
+            default => $query->orderByDesc('created_at')->orderByDesc('id'),
         };
 
         $perPage = (int) ($filters['per_page'] ?? 10);
