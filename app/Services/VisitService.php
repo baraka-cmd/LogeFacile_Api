@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Listing;
 use App\Models\Support\Notification;
 use App\Models\User;
+use App\Models\User\UserNotificationPreference;
 use App\Models\Visit;
 use App\Models\VisitStatusHistory;
 use Carbon\Carbon;
@@ -504,6 +505,10 @@ class VisitService
     ): void {
         $historyId = $visit->histories()->latest('id')->value('id');
         foreach (array_unique($recipientIds) as $recipientId) {
+            if (! $this->notificationsEnabled((int) $recipientId, 'visit_updates')) {
+                continue;
+            }
+
             Notification::create([
                 'user_id' => $recipientId,
                 'title' => $title,
@@ -518,6 +523,25 @@ class VisitService
                 'received_at' => now(),
             ]);
         }
+    }
+
+
+    private function notificationsEnabled(int $userId, string $eventKey): bool
+    {
+        $globalEnabled = UserNotificationPreference::query()
+            ->where('user_id', $userId)
+            ->where('event_key', 'all_notifications')
+            ->value('in_app_enabled');
+        if ($globalEnabled !== null && ! (bool) $globalEnabled) {
+            return false;
+        }
+
+        $enabled = UserNotificationPreference::query()
+            ->where('user_id', $userId)
+            ->where('event_key', $eventKey)
+            ->value('in_app_enabled');
+
+        return $enabled === null || (bool) $enabled;
     }
 
     private function ensure(bool $condition): void
