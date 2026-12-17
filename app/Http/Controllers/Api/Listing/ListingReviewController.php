@@ -14,6 +14,7 @@ use App\Models\ListingReview;
 use App\Services\Listing\ListingReviewService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 
 class ListingReviewController extends Controller
 {
@@ -113,7 +114,7 @@ class ListingReviewController extends Controller
         StoreListingReviewResponseRequest $request,
         ListingReview $review,
     ): JsonResponse {
-        $this->authorize('respond', $review);
+        Gate::authorize('respond', $review);
 
         $response = $this->reviews->respondToReview(
             $request->user(),
