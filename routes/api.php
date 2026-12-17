@@ -214,7 +214,7 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'user.active'])->group(function
             Route::post('/{visit}/propose-time', [VisitController::class, 'proposeTime'])->whereNumber('visit');
             Route::post('/{visit}/cancel', [VisitController::class, 'cancel'])->whereNumber('visit');
             Route::post('/{visit}/complete', [VisitController::class, 'complete'])->whereNumber('visit');
-            Route::post('/{visit}/no-show', [VisitController::class, 'noShow'])->whereNumber('visit');
+            Route::post('/{visit}/no-show', [VisitController::class, 'noShow'])->whereNumber('visit')->middleware('throttle:30,1');
         });
 
     // ============ ANNONCES IMMOBILIÈRES (PROPRIÉTAIRE) ============
