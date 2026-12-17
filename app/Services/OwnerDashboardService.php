@@ -147,14 +147,6 @@ class OwnerDashboardService
                 'action' => 'owner_profile',
             ];
         }
-        if (! ($onboardingSteps->get('email_verified')['completed'] ?? false)) {
-            $alerts[] = [
-                'id' => 'owner_email_unverified',
-                'title' => 'Adresse e-mail non confirmée',
-                'message' => 'Confirmez votre adresse e-mail depuis votre profil',
-                'action' => 'owner_email_verification',
-            ];
-        }
         if ($statistics['visites_en_attente'] > 0) {
             $alerts[] = [
                 'id' => 'pending_visits',
@@ -211,12 +203,11 @@ class OwnerDashboardService
         $profile = $owner->profile;
         $listings = Listing::query()->where('owner_id', $owner->id);
 
+        // Aucun parcours de vérification propriétaire actionnable n'est encore exposé.
+        // Ne pas inventer une action ni réutiliser le KYC vendeur.
         $profileCompleted = filled($profile?->first_name)
             && filled($profile?->last_name)
             && filled($profile?->phone);
-        // Aucun système KYC propriétaire distinct n'existe actuellement.
-        // Ne pas assimiler le KYC vendeur à une vérification propriétaire.
-        $emailVerified = $owner->email_verified_at !== null;
         $published = (clone $listings)
             ->where('status', 'published')
             ->where('moderation_status', 'normal')
@@ -244,12 +235,6 @@ class OwnerDashboardService
                 'id' => 'profile_completed',
                 'title' => 'Complétez votre profil',
                 'completed' => (bool) $profileCompleted,
-                'action' => 'owner_profile',
-            ],
-            [
-                'id' => 'email_verified',
-                'title' => 'Confirmez votre adresse e-mail',
-                'completed' => $emailVerified,
                 'action' => 'owner_profile',
             ],
             [
