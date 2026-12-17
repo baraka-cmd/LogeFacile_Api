@@ -7,6 +7,8 @@ use App\Models\ListingFavorite;
 use App\Models\Legal\LegalDocument;
 use App\Models\Support\Faq;
 use App\Models\Support\FaqCategory;
+use App\Models\Support\SupportTicket;
+use App\Models\Support\TicketMessage;
 use App\Models\User;
 use App\Models\User\Role;
 use App\Models\User\UserNotificationPreference;
@@ -271,6 +273,51 @@ class LogeFacilePreferencesAndFaqTest extends TestCase
             'slug' => 'politique-remboursement',
             'is_active' => false,
         ]);
+    }
+
+
+    public function test_support_ticket_list_is_private_and_returns_only_a_message_preview(): void
+    {
+        $user = User::factory()->create(['is_active' => true]);
+        $otherUser = User::factory()->create(['is_active' => true]);
+
+        $ticket = SupportTicket::create([
+            'user_id' => $user->id,
+            'subject' => 'Problème de visite',
+            'description' => 'Je souhaite obtenir de l’aide concernant une visite.',
+            'category' => 'visit_problem',
+            'status' => 'open',
+            'priority' => 'medium',
+        ]);
+        TicketMessage::create([
+            'ticket_id' => $ticket->id,
+            'user_id' => $otherUser->id,
+            'message' => 'Réponse confidentielle de support',
+            'sender_type' => 'admin',
+            'is_read' => false,
+        ]);
+
+        SupportTicket::create([
+            'user_id' => $otherUser->id,
+            'subject' => 'Autre demande',
+            'description' => 'Cette demande appartient à un autre compte.',
+            'category' => 'other',
+            'status' => 'open',
+            'priority' => 'medium',
+        ]);
+
+        Sanctum::actingAs($user);
+        $this->getJson('/api/v1/support/tickets')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $ticket->id)
+            ->assertJsonPath('data.0.last_message.message', 'Réponse confidentielle de support')
+            ->assertJsonPath('data.0.unread_messages_count', 1)
+            ->assertJsonMissingPath('data.0.messages');
+
+        $this->getJson('/api/v1/support/tickets?per_page=500')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('per_page');
     }
 
     private function createFaq(
