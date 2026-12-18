@@ -51,10 +51,20 @@ Créez d'abord la base `logefacile` dans MariaDB, puis :
 ```powershell
 php artisan migrate
 php artisan storage:link
+php artisan db:seed
 php artisan serve --host=0.0.0.0 --port=8002
 ```
 
 L'API est alors disponible sous `http://127.0.0.1:8002/api/v1`.
+
+Le seeder principal charge les rôles/permissions, les référentiels, les FAQ, les documents légaux et un jeu de démonstration propriétaire/locataire. Il refuse volontairement de s'exécuter hors de l'environnement `local`.
+
+**Comptes de démonstration locaux uniquement** (mot de passe commun : `LogeFacileDemo2026!`) :
+
+- Propriétaire : `proprietaire1@logefacile.test`
+- Locataire : `locataire1@logefacile.test`
+
+Ne réutilisez jamais ces identifiants en production.
 
 ## Planificateur et tâches asynchrones
 
