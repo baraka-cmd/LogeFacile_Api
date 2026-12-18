@@ -2,9 +2,9 @@ name: LogeFacile owner listings API quality
 
 on:
   pull_request:
-    branches: [logefacile-phase-1]
+    branches: [logefacile-phase-1, main]
   push:
-    branches: [feature/owner-listings-management]
+    branches: [feature/owner-listings-management, integration/api-owner-listings-reconcile-2026-12-18]
 
 permissions:
   contents: read
