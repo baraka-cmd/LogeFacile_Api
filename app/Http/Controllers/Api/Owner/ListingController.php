@@ -315,7 +315,7 @@ class ListingController extends Controller
     {
         Gate::authorize('update', $listing);
         $data = $request->validate([
-            'photo_ids' => ['required', 'array', 'min:1', 'max:8'],
+            'photo_ids' => ['required', 'array', 'min:1', 'max:'.Listing::MAX_PHOTOS],
             'photo_ids.*' => ['required', 'integer', 'distinct'],
         ]);
         $this->service->reorderPhotos($listing, $data['photo_ids']);

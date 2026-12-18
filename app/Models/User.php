@@ -181,6 +181,16 @@ class User extends Authenticatable
         return $this->hasMany(Visit::class, 'owner_id');
     }
 
+    public function conversationParticipants()
+    {
+        return $this->hasMany(ConversationParticipant::class);
+    }
+
+    public function sentMessages()
+    {
+        return $this->hasMany(Message::class, 'sender_id');
+    }
+
     public function preferences()
     {
         return $this->hasOne(UserPreference::class);

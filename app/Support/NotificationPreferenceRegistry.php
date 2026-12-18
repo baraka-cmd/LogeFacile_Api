@@ -20,11 +20,11 @@ final class NotificationPreferenceRegistry
         $keys = ['platform_announcements'];
 
         if ($user->isTenant()) {
-            $keys = [...$keys, 'favorite_availability', 'visit_updates'];
+            $keys = [...$keys, 'favorite_availability', 'visit_updates', 'messages'];
         }
 
         if ($user->isOwner() || $user->isSeller()) {
-            $keys = [...$keys, 'listing_updates', 'visit_requests', 'visit_updates'];
+            $keys = [...$keys, 'listing_updates', 'visit_requests', 'visit_updates', 'messages'];
         }
 
         return array_values(array_unique($keys));

@@ -20,7 +20,7 @@ class VisitIndexRequest extends FormRequest
             'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
             'status' => ['sometimes', 'string', Rule::in(Visit::STATUSES)],
             'category' => ['sometimes', 'string', Rule::in([
-                'action_required', 'confirmed', 'today', 'upcoming', 'completed', 'history',
+                'action_required', 'pending', 'confirmed', 'today', 'upcoming', 'completed', 'history',
             ])],
             'listing_id' => ['sometimes', 'integer', 'min:1'],
             'q' => ['sometimes', 'string', 'max:120'],

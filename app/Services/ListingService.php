@@ -189,20 +189,28 @@ class ListingService
 
     public function addPhoto(Listing $listing, UploadedFile $photo): AnnonceImage
     {
-        $images = $listing->images();
-        if ($images->exists()) {
-            throw ValidationException::withMessages([
-                'photo' => ['La première version de LogeFacile accepte une seule photo principale. Utilisez le remplacement pour modifier cette photo.'],
-            ]);
-        }
+        return DB::transaction(function () use ($listing, $photo): AnnonceImage {
+            $lockedListing = Listing::query()
+                ->whereKey($listing->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+            $images = $lockedListing->images();
+            $imageCount = $images->count();
 
-        $maxPosition = $images->max('position');
+            if ($imageCount >= Listing::MAX_PHOTOS) {
+                throw ValidationException::withMessages([
+                    'photo' => ['Une annonce ne peut pas contenir plus de huit photos.'],
+                ]);
+            }
 
-        return $this->storePhoto(
-            $listing,
-            $photo,
-            $maxPosition === null ? 0 : (int) $maxPosition + 1,
-        );
+            $maxPosition = $images->max('position');
+
+            return $this->storePhoto(
+                $lockedListing,
+                $photo,
+                $maxPosition === null ? 0 : (int) $maxPosition + 1,
+            );
+        });
     }
 
     public function deleteListingPhoto(Listing $listing, AnnonceImage $image): bool

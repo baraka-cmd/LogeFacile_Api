@@ -5,12 +5,45 @@ namespace App\Services;
 use App\Models\Listing;
 use App\Models\ListingFavorite;
 use App\Models\ListingReview;
+use App\Models\Message;
 use App\Models\Support\Notification;
 use App\Models\User\UserNotificationPreference;
 use Illuminate\Support\Facades\DB;
 
 class NotificationService
 {
+    public function notifyMessageReceived(Message $message): void
+    {
+        $message->loadMissing('conversation');
+        $conversation = $message->conversation;
+        if (! $conversation) {
+            return;
+        }
+
+        $recipientId = $message->sender_id === $conversation->tenant_id
+            ? $conversation->owner_id
+            : $conversation->tenant_id;
+        if (! $this->notificationsEnabled($recipientId, 'messages')) {
+            return;
+        }
+
+        $sender = $message->sender()->with('profile')->first();
+        $senderName = $sender?->profile?->full_name ?: ($sender?->name ?: 'Un membre');
+        $this->createOnce(
+            $recipientId,
+            'chat',
+            'Nouveau message',
+            'Vous avez reçu un nouveau message de '.$senderName.'.',
+            [
+                'conversation_uuid' => $conversation->uuid,
+                'message_id' => $message->id,
+            ],
+            'conversation:'.$conversation->uuid.':message:'.$message->id,
+            'conversation',
+            $conversation->uuid,
+        );
+    }
+
     public function notifyListingPublished(Listing $listing): void
     {
         if (

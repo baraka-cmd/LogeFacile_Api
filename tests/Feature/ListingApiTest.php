@@ -422,36 +422,41 @@ class ListingApiTest extends TestCase
             ->assertJsonValidationErrors(['photo']);
     }
 
-    public function test_owner_mvp_rejects_a_second_listing_photo_and_keeps_the_main_photo(): void
+    public function test_owner_can_add_up_to_eight_listing_photos_and_rejects_more(): void
     {
         Sanctum::actingAs($this->ownerA);
         $listing = Listing::create([
             'owner_id' => $this->ownerA->id,
-            'title' => 'Maison avec une photo principale',
+            'title' => 'Maison avec une galerie photos',
             'property_type' => 'house',
             'neighborhood' => 'Himbi',
             'monthly_rent' => 150,
             'currency' => 'USD',
             'bedrooms' => 3,
-            'description' => 'Maison avec une photo principale.',
+            'description' => 'Maison avec plusieurs photos.',
             'status' => 'draft',
         ]);
 
-        $firstPhotoResponse = $this->post('/api/v1/owner/listings/'.$listing->id.'/photos', [
-            'photo' => UploadedFile::fake()->image('cover.jpg', 800, 600),
-        ])->assertCreated();
-        $firstPhotoId = $firstPhotoResponse->json('data.photos.0.id');
+        $firstPhotoId = null;
+        for ($position = 0; $position < Listing::MAX_PHOTOS; $position++) {
+            $response = $this->post('/api/v1/owner/listings/'.$listing->id.'/photos', [
+                'photo' => UploadedFile::fake()->image("photo-{$position}.jpg", 800, 600),
+            ])->assertCreated();
+            $firstPhotoId ??= $response->json('data.photos.0.id');
+        }
 
         $this->post('/api/v1/owner/listings/'.$listing->id.'/photos', [
-            'photo' => UploadedFile::fake()->image('living-room.jpg', 800, 600),
+            'photo' => UploadedFile::fake()->image('ninth-photo.jpg', 800, 600),
         ])->assertUnprocessable()->assertJsonValidationErrors(['photo']);
 
         $this->getJson('/api/v1/owner/listings/'.$listing->id)
             ->assertOk()
-            ->assertJsonCount(1, 'data.photos')
-            ->assertJsonPath('data.photos.0.id', $firstPhotoId);
+            ->assertJsonCount(Listing::MAX_PHOTOS, 'data.photos')
+            ->assertJsonPath('data.photos.0.id', $firstPhotoId)
+            ->assertJsonPath('data.photos.0.position', 0)
+            ->assertJsonPath('data.photos.7.position', 7);
 
-        $this->assertDatabaseCount('annonce_images', 1);
+        $this->assertDatabaseCount('annonce_images', Listing::MAX_PHOTOS);
         $this->assertDatabaseHas('annonce_images', [
             'id' => $firstPhotoId,
             'annonce_id' => $listing->id,
