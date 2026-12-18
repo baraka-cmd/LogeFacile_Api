@@ -61,7 +61,7 @@ class PublicOwnerController extends Controller
 
     public function show(Request $request, int $owner): JsonResponse
     {
-        $owner = $this->publicOwnersQuery(requireVisibleListing: false)->findOrFail($owner);
+        $owner = $this->publicOwnersQuery()->findOrFail($owner);
         $filters = $request->validate([
             'page' => ['sometimes', 'integer', 'min:1'],
             'per_page' => ['sometimes', 'integer', 'min:1', 'max:50'],
