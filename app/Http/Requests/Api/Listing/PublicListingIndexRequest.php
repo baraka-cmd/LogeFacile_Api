@@ -48,8 +48,8 @@ class PublicListingIndexRequest extends FormRequest
             'loyer_min' => ['sometimes', 'nullable', 'numeric', 'gt:0'],
             'loyer_max' => ['sometimes', 'nullable', 'numeric', 'gt:0'],
             'currency' => ['sometimes', 'nullable', 'string', Rule::in(['USD', 'CDF'])],
-            'chambres' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:100'],
-            'bedrooms_min' => ['sometimes', 'nullable', 'integer', 'min:0', 'max:100'],
+            'chambres' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:100'],
+            'bedrooms_min' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:100'],
             'bedrooms_mode' => ['sometimes', 'string', Rule::in(['exact', 'minimum'])],
             'property_type' => [
                 'sometimes',
