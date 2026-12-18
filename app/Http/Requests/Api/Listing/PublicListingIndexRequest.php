@@ -58,7 +58,7 @@ class PublicListingIndexRequest extends FormRequest
             ],
             'page' => ['sometimes', 'integer', 'min:1'],
             'per_page' => ['sometimes', 'integer', 'min:1', 'max:50'],
-            'sort' => ['sometimes', Rule::in(['recent', 'popular', 'rent_asc', 'rent_desc', 'bedrooms_desc'])],
+            'sort' => ['sometimes', Rule::in(['recent', 'relevance', 'popular', 'rent_asc', 'rent_desc', 'bedrooms_desc'])],
         ];
     }
 
