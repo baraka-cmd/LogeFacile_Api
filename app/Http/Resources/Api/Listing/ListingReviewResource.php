@@ -36,6 +36,10 @@ class ListingReviewResource extends JsonResource
                 'title' => $this->listing->title,
                 'neighborhood' => $this->listing->neighborhood,
                 'photo_url' => $this->listing->image?->url,
+                'monthly_rent' => $this->listing->monthly_rent,
+                'currency' => $this->listing->currency,
+                'bedrooms' => $this->listing->bedrooms,
+                'city' => $this->listing->city,
             ]),
             'tenant' => [
                 'name' => $displayName,
@@ -51,6 +55,12 @@ class ListingReviewResource extends JsonResource
                 'content' => $this->response->content,
                 'created_at' => $this->response->created_at?->toISOString(),
                 'updated_at' => $this->response->updated_at?->toISOString(),
+            ] : null),
+            'visit' => $this->whenLoaded('visit', fn () => $this->visit ? [
+                'reference' => $this->visit->reference,
+                'status' => $this->visit->status,
+                'scheduled_at' => $this->visit->scheduled_at?->toISOString(),
+                'completed_at' => $this->visit->completed_at?->toISOString(),
             ] : null),
             'created_at' => $this->created_at?->toISOString(),
         ];

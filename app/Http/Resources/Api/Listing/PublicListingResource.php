@@ -29,6 +29,11 @@ class PublicListingResource extends JsonResource
             'title' => $this->title,
             'property_type' => $this->property_type,
             'neighborhood' => $this->neighborhood,
+            'province' => $this->province,
+            'city' => $this->city,
+            'territory' => $this->territory,
+            'commune' => $this->commune,
+            'published_at' => $this->published_at?->toISOString(),
             'monthly_rent' => (float) $this->monthly_rent,
             'currency' => $this->currency,
             'bedrooms' => $this->bedrooms,
@@ -52,13 +57,19 @@ class PublicListingResource extends JsonResource
                 ])
                 ->values()),
             'favorites_count' => (int) ($this->favorites_count ?? 0),
-            'proprietaire' => $owner ? [
-                'nom' => $ownerProfile?->full_name ?: $owner->name,
-                'telephone' => ! $this->resource->getAttribute('hide_owner_contact')
-                    && $ownerProfile?->contact_phone_visible
-                    ? $ownerProfile->public_phone
-                    : null,
-            ] : null,
+            'proprietaire' => $this->when(
+                ($request->route('listing') !== null
+                    || $this->getAttribute('favorited_at') !== null)
+                    && $owner instanceof User,
+                fn () => [
+                    'nom' => $ownerProfile?->full_name ?: $owner->name,
+                    'telephone' => $this->availability_status === 'available'
+                        && ! $this->getAttribute('hide_owner_contact')
+                        && $ownerProfile?->contact_phone_visible === true
+                            ? $ownerProfile->public_phone
+                            : null,
+                ],
+            ),
             'created_at' => $this->created_at?->toISOString(),
             'updated_at' => $this->updated_at?->toISOString(),
         ];

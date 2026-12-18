@@ -1,76 +1,113 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# LogeFacile API
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+API Laravel de la plateforme LogeFacile : mise en relation entre propriétaires et locataires en République démocratique du Congo.
 
-## About Laravel
+## Modules principaux
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+- Authentification, rôles, politiques et contrôle d'accès.
+- Catalogue public des logements et recherche géographique.
+- Gestion propriétaire des annonces, brouillons, publication et disponibilité.
+- Demandes de visite, propositions, confirmation, report, expiration et historique.
+- Avis locataires, réponses propriétaires et modération administrative.
+- Favoris, notifications et préférences par catégorie.
+- Profil, résumé d'activité, support et paramètres.
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+Les montants, statuts, autorisations et transitions métier sont contrôlés côté serveur. Les identifiants de propriétaire proviennent de l'utilisateur authentifié, jamais d'une valeur fournie par le client.
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+## Isolement des anciens modules SHOPPRO
 
-## Démonstration LogeFacile (local uniquement)
+Les anciennes routes de commerce (produits, commandes, vendeurs, boutiques, paiements, stocks, promotions, retours et livreurs) sont désactivées par défaut. La configuration `LOGEFACILE_LEGACY_COMMERCE_ENABLED=false` doit rester ainsi pour LogeFacile. Ne l'activez pas pour un déploiement normal.
 
-Après configuration de la base locale, les commandes suivantes créent les comptes et annonces de démonstration :
+## Prérequis
 
-```bash
+- PHP et extensions requises par Laravel 13.
+- Composer.
+- MariaDB/MySQL (ou SQLite pour un environnement de test compatible).
+- Node.js uniquement si vous devez compiler des ressources frontend Laravel.
+
+## Installation locale
+
+```powershell
+git clone https://github.com/baraka-cmd/LogeFacile_Api.git
+cd LogeFacile_Api
+composer install
+Copy-Item .env.example .env
+php artisan key:generate
+```
+
+Configurez la base dans `.env`. Exemple pour XAMPP/MariaDB :
+
+```dotenv
+APP_ENV=local
+APP_DEBUG=true
+APP_URL=http://127.0.0.1:8002
+
+DB_CONNECTION=mysql
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_DATABASE=logefacile
+DB_USERNAME=root
+DB_PASSWORD=
+```
+
+Créez d'abord la base `logefacile` dans MariaDB, puis :
+
+```powershell
 php artisan migrate
 php artisan storage:link
 php artisan db:seed
+php artisan serve --host=0.0.0.0 --port=8002
 ```
 
-Le seeder racine est volontairement limité à `APP_ENV=local`. Il crée quatre propriétaires, deux locataires, douze annonces avec quatre photos chacune, des favoris et trois bannières immobilières. Les annonces et coordonnées sont fictives et servent uniquement aux tests.
+L'API est alors disponible sous `http://127.0.0.1:8002/api/v1`.
 
-Comptes locataires : `locataire1@logefacile.test` et `locataire2@logefacile.test`.
+Le seeder principal charge les rôles/permissions, les référentiels, les FAQ, les documents légaux et un jeu de démonstration propriétaire/locataire. Il refuse volontairement de s'exécuter hors de l'environnement `local`.
 
-Comptes propriétaires : `proprietaire1@logefacile.test` à `proprietaire4@logefacile.test`.
+**Comptes de démonstration locaux uniquement** (mot de passe commun : `LogeFacileDemo2026!`) :
 
-Mot de passe de démonstration pour ces six comptes : `LogeFacileDemo2026!`.
+- Propriétaire : `proprietaire1@logefacile.test`
+- Locataire : `locataire1@logefacile.test`
 
-## Learning Laravel
+Ne réutilisez jamais ces identifiants en production.
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+## Planificateur et tâches asynchrones
 
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+Les rappels de visites et l'expiration des demandes/propositions reposent sur le planificateur Laravel. En développement local, lancez-le dans un terminal séparé :
 
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
-
-## Agentic Development
-
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
-
-```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+```powershell
+php artisan schedule:work
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+Si la configuration de queue utilise un driver asynchrone, démarrez aussi :
 
-## Contributing
+```powershell
+php artisan queue:work
+```
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
+En production, configurez le cron Laravel et un worker de queue supervisé. Ne comptez pas sur un terminal interactif pour exécuter les tâches de production.
 
-## Code of Conduct
+## Tests et vérifications
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+```powershell
+php artisan route:list --path=api/v1
+php artisan test
+```
 
-## Security Vulnerabilities
+Les tests couvrent notamment l'isolation entre utilisateurs, les autorisations propriétaire/locataire, les transitions de visites, la validation des annonces, les avis et les préférences de notification.
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+## Configuration mobile
 
-## License
+Le client Flutter utilise le port local **8002** par défaut. Pour un émulateur Android, démarrez l'application mobile avec :
 
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+```powershell
+flutter run --dart-define=LOGEFACILE_API_BASE_URL=http://10.0.2.2:8002/api/v1
+```
+
+Pour un téléphone Android physique connecté en USB, utilisez `adb reverse tcp:8002 tcp:8002` et l'URL `http://127.0.0.1:8002/api/v1`. Pour un réseau Wi-Fi, démarrez Laravel avec `--host=0.0.0.0` et utilisez l'adresse IPv4 du PC.
+
+## Sécurité et données
+
+- Ne commitez jamais le fichier `.env`, les clés, jetons ou mots de passe.
+- Utilisez des comptes et données de démonstration uniquement en environnement local.
+- N'exposez pas `APP_DEBUG=true` en production.
+- Configurez HTTPS, les tâches planifiées, le worker et les sauvegardes de base de données avant déploiement.

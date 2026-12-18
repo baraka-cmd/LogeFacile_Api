@@ -41,22 +41,31 @@ class SupportTicketController extends Controller
      */
     public function index(Request $request): JsonResponse
     {
+        $filters = $request->validate([
+                'status' => ['nullable', 'string', 'in:open,pending,in_progress,waiting_user,resolved,closed,reopened'],
+                'category' => ['nullable', 'string', 'in:listing_problem,fraud_suspicion,owner_problem,account_problem,favorite_problem,visit_problem,technical_problem,other'],
+                'per_page' => ['nullable', 'integer', 'min:1', 'max:50'],
+            ]);
+
         try {
-            $query = SupportTicket::with(['messages', 'listing.image'])
-                ->forUser(Auth::id())
+            $query = SupportTicket::query()
+                ->with(['latestMessage', 'listing.image'])
+                ->withCount('messages')
+                ->withCount(['messages as unread_admin_messages_count' => fn ($messages) => $messages
+                    ->where('sender_type', 'admin')
+                    ->where('is_read', false)])
+                ->forUser($request->user()->id)
                 ->latest();
 
-            // Filtre par statut
-            if ($request->has('status')) {
-                $query->where('status', $request->status);
+            if (! empty($filters['status'])) {
+                $query->where('status', $filters['status']);
             }
 
-            // Filtre par catégorie
-            if ($request->has('category')) {
-                $query->byCategory($request->category);
+            if (! empty($filters['category'])) {
+                $query->byCategory($filters['category']);
             }
 
-            $tickets = $query->paginate($request->per_page ?? 15);
+            $tickets = $query->paginate($filters['per_page'] ?? 15);
 
             return response()->json([
                 'success' => true,
@@ -111,7 +120,7 @@ class SupportTicketController extends Controller
             ]);
 
             // Charger les relations disponibles
-            $ticket->load(['messages', 'listing.image']);
+            $ticket->load(['latestMessage', 'listing.image']);
 
             return response()->json([
                 'success' => true,

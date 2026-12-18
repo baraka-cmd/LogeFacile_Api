@@ -34,7 +34,6 @@ class ListingPolicy
 
     public function restore(User $user, Listing $listing): bool
     {
-        return $user->isAdmin()
-            || ($user->isOwner() && $listing->owner_id === $user->id);
+        return $user->isOwner() && $listing->owner_id === $user->id;
     }
 }

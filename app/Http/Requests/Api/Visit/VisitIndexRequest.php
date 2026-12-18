@@ -24,10 +24,12 @@ class VisitIndexRequest extends FormRequest
             ])],
             'listing_id' => ['sometimes', 'integer', 'min:1'],
             'q' => ['sometimes', 'string', 'max:120'],
+            'search' => ['sometimes', 'string', 'max:120'],
+            'period' => ['sometimes', 'string', Rule::in(['today', 'upcoming', 'past'])],
             'date_field' => ['sometimes', 'string', Rule::in(['requested', 'appointment'])],
             'date_from' => ['sometimes', 'date_format:Y-m-d'],
             'date_to' => ['sometimes', 'date_format:Y-m-d', 'after_or_equal:date_from'],
-            'sort' => ['sometimes', 'string', Rule::in(['newest', 'appointment'])],
+            'sort' => ['sometimes', 'string', Rule::in(['newest', 'oldest', 'appointment', 'appointment_asc', 'appointment_desc'])],
             'direction' => ['sometimes', 'string', Rule::in(['asc', 'desc'])],
         ];
     }

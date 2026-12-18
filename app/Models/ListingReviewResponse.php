@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class ListingReviewResponse extends Model
 {
@@ -17,5 +18,11 @@ class ListingReviewResponse extends Model
     public function owner(): BelongsTo
     {
         return $this->belongsTo(User::class, 'owner_id');
+    }
+
+    public function revisions(): HasMany
+    {
+        return $this->hasMany(ListingReviewResponseRevision::class, 'listing_review_response_id')
+            ->orderByDesc('created_at');
     }
 }

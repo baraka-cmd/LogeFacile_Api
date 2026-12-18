@@ -62,6 +62,9 @@ class VisitResource extends JsonResource
             'active_scheduled_at' => $activeDate?->toISOString(),
             'next_action_by' => $nextActionBy,
             'status' => $this->status,
+            'no_show_by' => $this->no_show_by,
+            'no_show_reason' => $this->no_show_reason,
+            'no_show_reported_by' => $this->no_show_reported_by,
             'message' => $this->message,
             'rejection_reason' => $this->rejection_reason,
             'cancellation_reason' => $this->cancellation_reason,
@@ -89,7 +92,9 @@ class VisitResource extends JsonResource
                 'id' => $owner->id,
                 'name' => $owner->profile?->full_name ?: $owner->name,
                 'phone' => $isTenant
-                    ? ($owner->profile?->public_phone ?: $owner->profile?->phone)
+                    ? ($owner->profile?->contact_phone_visible === true
+                        ? $owner->profile?->public_phone
+                        : null)
                     : null,
                 'avatar_url' => $owner->profile?->avatar_url,
             ] : null,

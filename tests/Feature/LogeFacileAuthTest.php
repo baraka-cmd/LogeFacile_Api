@@ -7,6 +7,9 @@ use App\Models\User\Role;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\URL;
+use Illuminate\Auth\Notifications\VerifyEmail;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -173,4 +176,90 @@ class LogeFacileAuthTest extends TestCase
         $this->assertNotNull($user->profile->avatar);
         Storage::disk('public')->assertExists($user->profile->avatar);
     }
+    public function test_profile_update_can_clear_optional_fields_and_store_false_visibility(): void
+    {
+        $user = User::factory()->create();
+        $user->profile()->create([
+            'phone' => '+243900000001',
+            'public_phone' => '+243900000002',
+            'contact_phone_visible' => true,
+            'city' => 'Goma',
+            'address' => 'Himbi',
+        ]);
+
+        Sanctum::actingAs($user);
+
+        $this->putJson('/api/v1/auth/profile', [
+            'phone' => null,
+            'public_phone' => null,
+            'contact_phone_visible' => false,
+            'city' => null,
+            'address' => null,
+        ])
+            ->assertOk()
+            ->assertJsonPath('data.profile.phone', null)
+            ->assertJsonPath('data.profile.public_phone', null)
+            ->assertJsonPath('data.profile.contact_phone_visible', false)
+            ->assertJsonPath('data.profile.city', null)
+            ->assertJsonPath('data.profile.address', null);
+
+        $this->assertDatabaseHas('user_profiles', [
+            'user_id' => $user->id,
+            'phone' => null,
+            'public_phone' => null,
+            'contact_phone_visible' => false,
+            'city' => null,
+            'address' => null,
+        ]);
+    }
+
+    public function test_email_verification_requires_a_valid_temporary_signed_url(): void
+    {
+        $user = User::factory()->create([
+            'email' => 'verification@example.com',
+            'email_verified_at' => null,
+        ]);
+
+        $unsignedUrl = "/api/v1/auth/verify-email/{$user->id}/"
+            .sha1($user->getEmailForVerification());
+
+        $this->getJson($unsignedUrl)->assertForbidden();
+        $this->assertNull($user->fresh()->email_verified_at);
+
+        $signedUrl = URL::temporarySignedRoute(
+            'verification.verify',
+            now()->addMinutes(15),
+            [
+                'id' => $user->id,
+                'hash' => sha1($user->getEmailForVerification()),
+            ],
+        );
+
+        $this->getJson($signedUrl)
+            ->assertOk()
+            ->assertJsonPath('success', true);
+
+        $this->assertNotNull($user->fresh()->email_verified_at);
+    }
+
+    public function test_email_verification_resend_uses_the_authenticated_account(): void
+    {
+        Notification::fake();
+
+        $user = User::factory()->create([
+            'email_verified_at' => null,
+        ]);
+
+        $this->postJson('/api/v1/auth/email/verification-notification')
+            ->assertUnauthorized();
+
+        Sanctum::actingAs($user);
+
+        $this->postJson('/api/v1/auth/email/verification-notification')
+            ->assertOk()
+            ->assertJsonPath('success', true);
+
+        Notification::assertSentTo($user, VerifyEmail::class);
+    }
+
 }

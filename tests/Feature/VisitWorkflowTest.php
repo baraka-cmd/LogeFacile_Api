@@ -37,6 +37,8 @@ class VisitWorkflowTest extends TestCase
             'first_name' => 'Jean',
             'last_name' => 'Kambale',
             'phone' => '+243810000001',
+            'public_phone' => '+243810000001',
+            'contact_phone_visible' => true,
         ]);
 
         $this->tenant = User::factory()->create(['is_active' => true]);

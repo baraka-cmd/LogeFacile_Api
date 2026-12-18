@@ -14,7 +14,8 @@ return new class extends Migration
                 ALTER TABLE notifications MODIFY type ENUM(
                     'order','promotion','price_alert','stock_alert','system','chat','review',
                     'listing_published','listing_hidden','listing_restored',
-                    'favorite_listing_rented','favorite_listing_available'
+                    'favorite_listing_rented','favorite_listing_available',
+                    'listing_review_published','listing_review_responded'
                 ) NOT NULL
             ");
         }

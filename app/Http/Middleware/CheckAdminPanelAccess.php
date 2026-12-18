@@ -72,6 +72,10 @@ class CheckAdminPanelAccess
     {
         $path = trim($path, '/');
 
+        if (preg_match('#^listing-review-reports(?:/.*)?$#', $path)) {
+            return 'moderate-review';
+        }
+
         if (preg_match('#^sellers(?:/[^/]+)?$#', $path) && $method === 'GET') {
             return 'admin.sellers.view';
         }

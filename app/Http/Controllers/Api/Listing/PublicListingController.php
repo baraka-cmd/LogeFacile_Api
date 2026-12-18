@@ -7,47 +7,23 @@ use App\Http\Requests\Api\Listing\PublicListingIndexRequest;
 use App\Http\Resources\Api\Listing\PublicListingResource;
 use App\Http\Resources\Api\Listing\PublicListingSearchResource;
 use App\Models\Listing;
+use App\Services\Listings\ListingSearchService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 
 class PublicListingController extends Controller
 {
-    public function index(PublicListingIndexRequest $request): JsonResponse
-    {
-        $filters = $request->validated();
-        $query = Listing::query()
-            ->visibleInCatalog()
-            ->with(['image'])
-            ->withCount('favorites');
-
-        $this->applySearchFilters($query, $filters);
-
-        $sort = $filters['sort'] ?? 'recent';
-        if ($sort === 'relevance' && ! empty($filters['q'])) {
-            $term = trim($filters['q']);
-            $pattern = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $term).'%';
-            $query->orderByRaw(
-                'CASE WHEN title LIKE ? THEN 0 WHEN neighborhood LIKE ? THEN 1 WHEN description LIKE ? THEN 2 ELSE 3 END',
-                [$pattern, $pattern, $pattern],
-            )->latest('id');
-        } else {
-            match ($sort) {
-                'popular' => $query->orderByDesc('favorites_count')->latest('id'),
-                'rent_asc' => $query->orderBy('monthly_rent')->latest('id'),
-                'rent_desc' => $query->orderByDesc('monthly_rent')->latest('id'),
-                'bedrooms_desc' => $query->orderByDesc('bedrooms')->latest('id'),
-                default => $query->latest('id'),
-            };
-        }
-
-        $perPage = (int) ($filters['per_page'] ?? 15);
-        $listings = $query->paginate($perPage, ['*'], 'page', (int) ($filters['page'] ?? 1));
+    public function index(
+        PublicListingIndexRequest $request,
+        ListingSearchService $searchService,
+    ): JsonResponse {
+        $listings = $searchService->paginate($request->validated());
 
         return response()->json([
             'success' => true,
             'message' => 'Annonces disponibles récupérées avec succès.',
-            'data' => PublicListingSearchResource::collection($listings->items()),
+            'data' => PublicListingResource::collection($listings->items()),
             'pagination' => [
                 'total' => $listings->total(),
                 'count' => $listings->count(),
@@ -59,9 +35,15 @@ class PublicListingController extends Controller
         ]);
     }
 
-    /**
-     * Lightweight suggestions; deliberately shares the public catalogue scope.
-     */
+    public function categories(ListingSearchService $searchService): JsonResponse
+    {
+        return response()->json([
+            'success' => true,
+            'message' => 'Types de logements récupérés avec succès.',
+            'data' => $searchService->propertyTypeCounts(),
+        ]);
+    }
+
     public function suggestions(Request $request): JsonResponse
     {
         $validated = $request->validate([

@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Listing;
 use App\Models\Support\Notification;
 use App\Models\User;
+use App\Models\User\UserNotificationPreference;
 use App\Models\Visit;
 use App\Models\VisitStatusHistory;
 use Carbon\Carbon;
@@ -394,9 +395,9 @@ class VisitService
         });
     }
 
-    public function complete(Visit $visit, User $owner, bool $noShow): Visit
+    public function complete(Visit $visit, User $owner, bool $noShow, ?array $noShowDetails = null): Visit
     {
-        return DB::transaction(function () use ($visit, $owner, $noShow) {
+        return DB::transaction(function () use ($visit, $owner, $noShow, $noShowDetails) {
             $visit = $this->lockVisit($visit, $owner);
             $this->ensure(
                 $visit->owner_id === $owner->id
@@ -409,8 +410,19 @@ class VisitService
             $visit->forceFill([
                 'status' => $newStatus,
                 'completed_at' => $noShow ? null : now(),
+                'no_show_by' => $noShow ? ($noShowDetails['no_show_by'] ?? 'unknown') : null,
+                'no_show_reason' => $noShow ? ($noShowDetails['reason'] ?? null) : null,
+                'no_show_reported_by' => $noShow ? $owner->id : null,
             ])->save();
-            $this->record($visit, $newStatus, $oldStatus, $newStatus, $owner);
+            $this->record(
+                $visit,
+                $newStatus,
+                $oldStatus,
+                $newStatus,
+                $owner,
+                $noShow ? ($noShowDetails['reason'] ?? null) : null,
+                $noShow ? ['no_show_by' => $noShowDetails['no_show_by'] ?? 'unknown'] : null,
+            );
             $this->notify(
                 $visit,
                 [$visit->tenant_id],
@@ -493,6 +505,10 @@ class VisitService
     ): void {
         $historyId = $visit->histories()->latest('id')->value('id');
         foreach (array_unique($recipientIds) as $recipientId) {
+            if (! $this->notificationsEnabled((int) $recipientId, 'visit_updates')) {
+                continue;
+            }
+
             Notification::create([
                 'user_id' => $recipientId,
                 'title' => $title,
@@ -507,6 +523,25 @@ class VisitService
                 'received_at' => now(),
             ]);
         }
+    }
+
+
+    private function notificationsEnabled(int $userId, string $eventKey): bool
+    {
+        $globalEnabled = UserNotificationPreference::query()
+            ->where('user_id', $userId)
+            ->where('event_key', 'all_notifications')
+            ->value('in_app_enabled');
+        if ($globalEnabled !== null && ! (bool) $globalEnabled) {
+            return false;
+        }
+
+        $enabled = UserNotificationPreference::query()
+            ->where('user_id', $userId)
+            ->where('event_key', $eventKey)
+            ->value('in_app_enabled');
+
+        return $enabled === null || (bool) $enabled;
     }
 
     private function ensure(bool $condition): void

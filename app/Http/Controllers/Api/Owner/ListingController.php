@@ -90,7 +90,9 @@ class ListingController extends Controller
                 $query->where('availability_status', 'rented');
                 break;
             case 'flagged':
-                $query->where('moderation_status', 'flagged');
+                // Le filtre "À vérifier" regroupe les annonces signalées et
+                // celles retirées par la modération : les deux exigent un suivi.
+                $query->whereIn('moderation_status', ['flagged', 'removed']);
                 break;
         }
 

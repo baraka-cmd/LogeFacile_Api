@@ -3,6 +3,8 @@
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\Profile\ProfileSummaryController;
+use App\Http\Controllers\Api\About\AboutController;
 use App\Http\Controllers\Api\Product\ProductController;
 use App\Http\Controllers\Api\CategoryController;
 use App\Http\Controllers\Api\BrandController;
@@ -33,6 +35,7 @@ use App\Http\Controllers\Api\Listing\ListingReviewController;
 use App\Http\Controllers\Api\Listing\PublicOwnerController;
 use App\Http\Controllers\Api\Admin\AdminDashboardController;
 use App\Http\Controllers\Api\Admin\AdminListingController;
+use App\Http\Controllers\Api\Admin\AdminListingReviewController;
 use App\Http\Controllers\Api\Support\FaqController;
 use App\Http\Controllers\Api\Support\FaqCategoryController;
 use App\Http\Controllers\Api\Support\SupportTicketController;
@@ -63,6 +66,8 @@ use App\Http\Controllers\Api\Visit\VisitController;
 // 🔓 ROUTES PUBLIQUES (SANS AUTHENTIFICATION)
 // ============================================
 Route::prefix('v1')->group(function () {
+    Route::get('/app/about', [AboutController::class, 'show'])->middleware('throttle:60,1');
+
     // ============ PROPRIÉTAIRES PUBLICS ============
     Route::get('/proprietaires', [PublicOwnerController::class, 'index'])
         ->middleware('throttle:60,1');
@@ -74,6 +79,8 @@ Route::prefix('v1')->group(function () {
     Route::prefix('annonces')->group(function () {
         Route::get('/suggestions', [PublicListingController::class, 'suggestions'])
             ->middleware('throttle:30,1');
+        Route::get('/categories', [PublicListingController::class, 'categories'])
+            ->middleware('throttle:60,1');
         Route::get('/', [PublicListingController::class, 'index'])
             ->middleware('throttle:60,1');
         Route::get('/{listing}/reviews', [ListingReviewController::class, 'index'])
@@ -87,8 +94,10 @@ Route::prefix('v1')->group(function () {
     Route::prefix('auth')->group(function () {
         Route::post('/register', [AuthController::class, 'register'])
             ->middleware('throttle:auth');
-        Route::post('/register/seller', [AuthController::class, 'registerSeller'])
-            ->middleware(['throttle:5,1', 'throttle:auth']);
+if (config('legacy.commerce_enabled', false)) {
+            Route::post('/register/seller', [AuthController::class, 'registerSeller'])
+                ->middleware(['throttle:5,1', 'throttle:auth']);
+}
         Route::post('/login', [AuthController::class, 'login'])
             ->middleware('throttle:auth');
         Route::post('/forgot-password', [AuthController::class, 'forgotPassword'])
@@ -97,38 +106,48 @@ Route::prefix('v1')->group(function () {
             ->middleware('throttle:auth');
         Route::post('/refresh-token', [AuthController::class, 'refreshToken'])
             ->middleware('throttle:auth');
+        Route::get('/verify-email/{id}/{hash}', [AuthController::class, 'verifyEmail'])
+            ->whereNumber('id')
+            ->middleware(['signed', 'throttle:6,1'])
+            ->name('verification.verify');
     });
     
     // ============ PRODUITS (PUBLIC) ============
-    Route::prefix('products')->group(function () {
-        Route::get('/', [ProductController::class, 'index']);
-        Route::get('/featured', [ProductController::class, 'featured']);
-        Route::get('/popular', [ProductController::class, 'popular']);
-        Route::get('/recent', [ProductController::class, 'recent']);
-        Route::get('/on-sale', [ProductController::class, 'onSale']);
-        Route::get('/search', [ProductController::class, 'search']);
-        Route::get('/filter', [ProductController::class, 'filter']);
-        Route::get('/category/{categoryId}', [ProductController::class, 'byCategory']);
-        Route::get('/brand/{brandId}', [ProductController::class, 'byBrand']);
-        Route::get('/{id}/similar', [ProductController::class, 'similar']);
-        Route::get('/{id}/reviews', [ReviewController::class, 'index']);
-        Route::get('/{id}', [ProductController::class, 'show']);
-    });
+    if (config('legacy.commerce_enabled', false)) {
+        Route::prefix('products')->group(function () {
+            Route::get('/', [ProductController::class, 'index']);
+            Route::get('/featured', [ProductController::class, 'featured']);
+            Route::get('/popular', [ProductController::class, 'popular']);
+            Route::get('/recent', [ProductController::class, 'recent']);
+            Route::get('/on-sale', [ProductController::class, 'onSale']);
+            Route::get('/search', [ProductController::class, 'search']);
+            Route::get('/filter', [ProductController::class, 'filter']);
+            Route::get('/category/{categoryId}', [ProductController::class, 'byCategory']);
+            Route::get('/brand/{brandId}', [ProductController::class, 'byBrand']);
+            Route::get('/{id}/similar', [ProductController::class, 'similar']);
+            Route::get('/{id}/reviews', [ReviewController::class, 'index']);
+            Route::get('/{id}', [ProductController::class, 'show']);
+        });
+    }
     
     // ============ CATÉGORIES (PUBLIC) ============
-    Route::prefix('categories')->group(function () {
-        Route::get('/', [CategoryController::class, 'index']);
-        Route::get('/{id}/products', [CategoryController::class, 'products']);
-        Route::get('/{id}/subcategories', [CategoryController::class, 'subcategories']);
-        Route::get('/{id}', [CategoryController::class, 'show']);
-    });
+    if (config('legacy.commerce_enabled', false)) {
+        Route::prefix('categories')->group(function () {
+            Route::get('/', [CategoryController::class, 'index']);
+            Route::get('/{id}/products', [CategoryController::class, 'products']);
+            Route::get('/{id}/subcategories', [CategoryController::class, 'subcategories']);
+            Route::get('/{id}', [CategoryController::class, 'show']);
+        });
+    }
     
     // ============ MARQUES (PUBLIC) ============
-    Route::prefix('brands')->group(function () {
-        Route::get('/', [BrandController::class, 'index']);
-        Route::get('/{id}/products', [BrandController::class, 'products']);
-        Route::get('/{id}', [BrandController::class, 'show']);
-    });
+    if (config('legacy.commerce_enabled', false)) {
+        Route::prefix('brands')->group(function () {
+            Route::get('/', [BrandController::class, 'index']);
+            Route::get('/{id}/products', [BrandController::class, 'products']);
+            Route::get('/{id}', [BrandController::class, 'show']);
+        });
+    }
 
     // ============ BANNIÈRES (PUBLIC) ============
     Route::prefix('banners')->group(function () {
@@ -137,11 +156,13 @@ Route::prefix('v1')->group(function () {
     });
 
     // ============ BOUTIQUES PUBLIQUES ============
-    Route::prefix('stores')->group(function () {
-        Route::get('/', [StoreController::class, 'index']);
-        Route::get('/{slug}/products', [StoreController::class, 'products']);
-        Route::get('/{slug}', [StoreController::class, 'show']);
-    });
+    if (config('legacy.commerce_enabled', false)) {
+        Route::prefix('stores')->group(function () {
+            Route::get('/', [StoreController::class, 'index']);
+            Route::get('/{slug}/products', [StoreController::class, 'products']);
+            Route::get('/{slug}', [StoreController::class, 'show']);
+        });
+    }
     
     
 });
@@ -150,31 +171,27 @@ Route::prefix('v1')->group(function () {
 // 🔒 ROUTES PROTÉGÉES (AUTHENTIFICATION REQUISE)
 // ============================================
 Route::prefix('v1')->middleware(['auth:sanctum', 'user.active'])->group(function () {
+    Route::get('/me/profile-summary', ProfileSummaryController::class)
+        ->middleware('role:tenant,client,owner');
     Route::get('/me/preferences', [UserPreferencesController::class, 'show']);
     Route::put('/me/preferences', [UserPreferencesController::class, 'update']);
+    Route::post('/auth/email/verification-notification', [AuthController::class, 'resendVerification'])
+        ->middleware('throttle:6,1');
     Route::post('/proprietaire/onboarding/dismiss', [OwnerDashboardController::class, 'dismissOnboarding'])
         ->middleware('role:owner');
     Route::post('/proprietaire/onboarding/reopen', [OwnerDashboardController::class, 'reopenOnboarding'])
-        ->middleware('role:owner,seller');
-    Route::post('/proprietaire/onboarding/reopen', [OwnerDashboardController::class, 'reopenOnboarding'])
-        ->middleware('role:owner,seller');
+        ->middleware('role:owner');
     Route::get('/proprietaire/dashboard', [OwnerDashboardController::class, 'index'])
-        ->middleware('role:owner,seller');
+        ->middleware('role:owner');
 
     // ============ FAVORIS IMMOBILIERS (LOCATAIRE) ============
     Route::prefix('me/favoris')
         ->middleware('role:tenant,client')
         ->group(function () {
-            Route::get('/', [\App\Http\Controllers\Api\Listing\ListingFavoriteController::class, 'index'])
-                ->middleware('throttle:60,1');
-            Route::delete('/', [\App\Http\Controllers\Api\Listing\ListingFavoriteController::class, 'clear'])
-                ->middleware('throttle:10,1');
-            Route::put('/{listing}', [\App\Http\Controllers\Api\Listing\ListingFavoriteController::class, 'store'])
-                ->whereNumber('listing')
-                ->middleware('throttle:30,1');
-            Route::delete('/{listing}', [\App\Http\Controllers\Api\Listing\ListingFavoriteController::class, 'destroy'])
-                ->whereNumber('listing')
-                ->middleware('throttle:30,1');
+            Route::get('/', [\App\Http\Controllers\Api\Listing\ListingFavoriteController::class, 'index']);
+            Route::delete('/', [\App\Http\Controllers\Api\Listing\ListingFavoriteController::class, 'clear']);
+            Route::put('/{listing}', [\App\Http\Controllers\Api\Listing\ListingFavoriteController::class, 'store']);
+            Route::delete('/{listing}', [\App\Http\Controllers\Api\Listing\ListingFavoriteController::class, 'destroy']);
         });
 
     // ============ VISITES (LOCATAIRE) ============
@@ -201,11 +218,15 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'user.active'])->group(function
 
     // ============ AVIS DES LOGEMENTS DU PROPRIÉTAIRE ============
     Route::prefix('owner/reviews')
-        ->middleware('role:owner,seller')
+        ->middleware('role:owner')
         ->group(function () {
             Route::get('/summary', [ListingReviewController::class, 'ownerSummary']);
             Route::get('/listings', [ListingReviewController::class, 'ownerListings']);
             Route::get('/', [ListingReviewController::class, 'ownerIndex']);
+            Route::get('/{review}', [ListingReviewController::class, 'ownerShow'])->whereNumber('review');
+            Route::post('/{review}/reports', [ListingReviewController::class, 'report'])
+                ->whereNumber('review')
+                ->middleware('throttle:5,1');
             Route::post('/{review}/response', [ListingReviewController::class, 'respond'])
                 ->whereNumber('review');
             Route::put('/{review}/response', [ListingReviewController::class, 'respond'])
@@ -214,7 +235,7 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'user.active'])->group(function
 
     // ============ VISITES REÇUES (PROPRIÉTAIRE) ============
     Route::prefix('owner/visits')
-        ->middleware('role:owner,seller')
+        ->middleware('role:owner')
         ->group(function () {
             Route::get('/', [VisitController::class, 'ownerIndex']);
             Route::get('/{visit}', [VisitController::class, 'show'])->whereNumber('visit');
@@ -230,7 +251,7 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'user.active'])->group(function
 
     // ============ ANNONCES IMMOBILIÈRES (PROPRIÉTAIRE) ============
     Route::prefix('owner/listings')
-        ->middleware('role:owner,seller')
+        ->middleware('role:owner')
         ->group(function () {
             Route::get('/', [\App\Http\Controllers\Api\Owner\ListingController::class, 'index']);
             Route::post('/', [\App\Http\Controllers\Api\Owner\ListingController::class, 'store']);
@@ -269,12 +290,14 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'user.active'])->group(function
     // });
     
     // ============ AVIS (CLIENT) ============
-    Route::prefix('reviews')->group(function () {
-        Route::post('/', [ReviewController::class, 'store']);
-        Route::put('/{id}', [ReviewController::class, 'update']);
-        Route::delete('/{id}', [ReviewController::class, 'destroy']);
-        Route::post('/{id}/vote', [ReviewController::class, 'vote']); // 👈 NOUVEAU
-    });
+    if (config('legacy.commerce_enabled', false)) {
+        Route::prefix('reviews')->group(function () {
+            Route::post('/', [ReviewController::class, 'store']);
+            Route::put('/{id}', [ReviewController::class, 'update']);
+            Route::delete('/{id}', [ReviewController::class, 'destroy']);
+            Route::post('/{id}/vote', [ReviewController::class, 'vote']); // 👈 NOUVEAU
+        });
+    }
 
     Route::prefix('addresses')->group(function () {
         Route::get('/', [AddressController::class, 'index']);
@@ -286,42 +309,44 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'user.active'])->group(function
     });
 
     // ============ COMMANDES (CLIENT) ============
-    Route::prefix('orders')->group(function () {
-        // ============================================
-        // LISTE ET CRÉATION
-        // ============================================
-        Route::get('/', [OrderController::class, 'index']);
-        Route::post('/quote', [OrderController::class, 'quote']);
-        Route::post('/', [OrderController::class, 'store']);
+    if (config('legacy.commerce_enabled', false)) {
+        Route::prefix('orders')->group(function () {
+            // ============================================
+            // LISTE ET CRÉATION
+            // ============================================
+            Route::get('/', [OrderController::class, 'index']);
+            Route::post('/quote', [OrderController::class, 'quote']);
+            Route::post('/', [OrderController::class, 'store']);
 
-        // ============================================
-        // DÉTAILS
-        // ============================================
-        Route::get('/{id}', [OrderController::class, 'show']);
+            // ============================================
+            // DÉTAILS
+            // ============================================
+            Route::get('/{id}', [OrderController::class, 'show']);
 
-        // ============================================
-        // ACTIONS
-        // ============================================
-        Route::post('/{id}/cancel', [OrderController::class, 'cancel']);
-        Route::post('/{id}/items/{itemId}/cancel', [OrderController::class, 'cancelItem']);
-        Route::post('/{id}/items/{itemId}/returns', [
-            \App\Http\Controllers\Api\Order\OrderItemReturnController::class,
-            'store',
-        ]);
-        Route::get('/{id}/track', [OrderController::class, 'track']);
-        Route::get('/{id}/shipments/{shipmentId}/gps', [
-            CustomerShipmentGpsController::class,
-            'show',
-        ])->whereNumber(['id', 'shipmentId']);
+            // ============================================
+            // ACTIONS
+            // ============================================
+            Route::post('/{id}/cancel', [OrderController::class, 'cancel']);
+            Route::post('/{id}/items/{itemId}/cancel', [OrderController::class, 'cancelItem']);
+            Route::post('/{id}/items/{itemId}/returns', [
+                \App\Http\Controllers\Api\Order\OrderItemReturnController::class,
+                'store',
+            ]);
+            Route::get('/{id}/track', [OrderController::class, 'track']);
+            Route::get('/{id}/shipments/{shipmentId}/gps', [
+                CustomerShipmentGpsController::class,
+                'show',
+            ])->whereNumber(['id', 'shipmentId']);
 
 
 
-        // ============================================
-        // 🆕 FACTURE PDF
-        // ============================================
-        Route::get('/{id}/invoice', [OrderController::class, 'invoice']);
-        Route::get('/by-number/{orderNumber}/invoice', [OrderController::class, 'invoiceByNumber']);
-    });
+            // ============================================
+            // 🆕 FACTURE PDF
+            // ============================================
+            Route::get('/{id}/invoice', [OrderController::class, 'invoice']);
+            Route::get('/by-number/{orderNumber}/invoice', [OrderController::class, 'invoiceByNumber']);
+        });
+    }
 
     // ============ NOTIFICATIONS CLIENT ============
     Route::prefix('notifications')->group(function () {
@@ -346,26 +371,28 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'user.active'])->group(function
     });
 
     // ============ APPLICATION LIVREUR ============
-    Route::prefix('driver')
-        ->middleware('role:delivery_driver')
-        ->group(function () {
-            Route::get('/shipments', [
-                DriverShipmentLocationController::class,
-                'index',
-            ])->middleware('throttle:60,1');
-            Route::post('/shipments/{shipmentId}/start-delivery', [
-                DriverShipmentLocationController::class,
-                'startDelivery',
-            ])->whereNumber('shipmentId')->middleware('throttle:30,1');
-            Route::post('/shipments/{shipmentId}/location', [
-                DriverShipmentLocationController::class,
-                'store',
-            ])->whereNumber('shipmentId')->middleware('throttle:30,1');
-            Route::post('/shipments/{shipmentId}/stop-sharing', [
-                DriverShipmentLocationController::class,
-                'stopSharing',
-            ])->whereNumber('shipmentId')->middleware('throttle:30,1');
-        });
+    if (config('legacy.commerce_enabled', false)) {
+        Route::prefix('driver')
+            ->middleware('role:delivery_driver')
+            ->group(function () {
+                Route::get('/shipments', [
+                    DriverShipmentLocationController::class,
+                    'index',
+                ])->middleware('throttle:60,1');
+                Route::post('/shipments/{shipmentId}/start-delivery', [
+                    DriverShipmentLocationController::class,
+                    'startDelivery',
+                ])->whereNumber('shipmentId')->middleware('throttle:30,1');
+                Route::post('/shipments/{shipmentId}/location', [
+                    DriverShipmentLocationController::class,
+                    'store',
+                ])->whereNumber('shipmentId')->middleware('throttle:30,1');
+                Route::post('/shipments/{shipmentId}/stop-sharing', [
+                    DriverShipmentLocationController::class,
+                    'stopSharing',
+                ])->whereNumber('shipmentId')->middleware('throttle:30,1');
+            });
+    }
     
 });
 
@@ -373,6 +400,12 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'user.active'])->group(function
 // 👑 ROUTES ADMIN (RÔLE ADMIN REQUIS)
 // ============================================
 Route::prefix('v1/admin')->middleware(['auth:sanctum', 'user.active', 'admin.panel'])->group(function () {
+
+    Route::prefix('listing-review-reports')->group(function () {
+        Route::get('/', [AdminListingReviewController::class, 'reports']);
+        Route::post('/{report}/resolve', [AdminListingReviewController::class, 'resolve'])
+            ->whereNumber('report');
+    });
 
     Route::get('/dashboard', [AdminDashboardController::class, 'index']);
 
@@ -382,41 +415,49 @@ Route::prefix('v1/admin')->middleware(['auth:sanctum', 'user.active', 'admin.pan
         Route::patch('/{listing}/moderation', [AdminListingController::class, 'moderate']);
     });
 
-    Route::put('/shipments/{shipmentId}/driver', [
-        AdminShipmentDriverController::class,
-        'assign',
-    ])->whereNumber('shipmentId');
+if (config('legacy.commerce_enabled', false)) {
+        Route::put('/shipments/{shipmentId}/driver', [
+            AdminShipmentDriverController::class,
+            'assign',
+        ])->whereNumber('shipmentId');
+}
     
     // ============ GESTION DES PRODUITS ============
-    Route::prefix('products')->group(function () {
-        Route::get('/', [AdminProductController::class, 'index']);
-        Route::get('/stats', [AdminProductController::class, 'stats']);
-        Route::get('/owners', [AdminProductController::class, 'owners']);
-        Route::get('/{id}/history', [AdminProductController::class, 'history'])->whereNumber('id');
-        Route::get('/{id}', [AdminProductController::class, 'show'])->whereNumber('id');
-        Route::post('/', [AdminProductController::class, 'store']);
-        Route::put('/{id}', [AdminProductController::class, 'update'])->whereNumber('id');
-        Route::delete('/{id}', [AdminProductController::class, 'destroy'])->whereNumber('id');
-        Route::post('/{id}/restore', [AdminProductController::class, 'restore'])->whereNumber('id');
-        Route::post('/{id}/images', [ProductController::class, 'uploadImages']);
-        Route::delete('/{id}/images/{imageId}', [ProductController::class, 'deleteImage']);
-    });
+    if (config('legacy.commerce_enabled', false)) {
+        Route::prefix('products')->group(function () {
+            Route::get('/', [AdminProductController::class, 'index']);
+            Route::get('/stats', [AdminProductController::class, 'stats']);
+            Route::get('/owners', [AdminProductController::class, 'owners']);
+            Route::get('/{id}/history', [AdminProductController::class, 'history'])->whereNumber('id');
+            Route::get('/{id}', [AdminProductController::class, 'show'])->whereNumber('id');
+            Route::post('/', [AdminProductController::class, 'store']);
+            Route::put('/{id}', [AdminProductController::class, 'update'])->whereNumber('id');
+            Route::delete('/{id}', [AdminProductController::class, 'destroy'])->whereNumber('id');
+            Route::post('/{id}/restore', [AdminProductController::class, 'restore'])->whereNumber('id');
+            Route::post('/{id}/images', [ProductController::class, 'uploadImages']);
+            Route::delete('/{id}/images/{imageId}', [ProductController::class, 'deleteImage']);
+        });
+    }
     
     // ============ GESTION DES CATÉGORIES ============
-    Route::prefix('categories')->group(function () {
-        Route::get('/', [AdminCatalogController::class, 'categories']);
-        Route::post('/', [AdminCatalogController::class, 'storeCategory']);
-        Route::put('/{id}', [AdminCatalogController::class, 'updateCategory'])->whereNumber('id');
-        Route::delete('/{id}', [AdminCatalogController::class, 'destroyCategory'])->whereNumber('id');
-    });
+    if (config('legacy.commerce_enabled', false)) {
+        Route::prefix('categories')->group(function () {
+            Route::get('/', [AdminCatalogController::class, 'categories']);
+            Route::post('/', [AdminCatalogController::class, 'storeCategory']);
+            Route::put('/{id}', [AdminCatalogController::class, 'updateCategory'])->whereNumber('id');
+            Route::delete('/{id}', [AdminCatalogController::class, 'destroyCategory'])->whereNumber('id');
+        });
+    }
     
     // ============ GESTION DES MARQUES ============
-    Route::prefix('brands')->group(function () {
-        Route::get('/', [AdminCatalogController::class, 'brands']);
-        Route::post('/', [AdminCatalogController::class, 'storeBrand']);
-        Route::put('/{id}', [AdminCatalogController::class, 'updateBrand'])->whereNumber('id');
-        Route::delete('/{id}', [AdminCatalogController::class, 'destroyBrand'])->whereNumber('id');
-    });
+    if (config('legacy.commerce_enabled', false)) {
+        Route::prefix('brands')->group(function () {
+            Route::get('/', [AdminCatalogController::class, 'brands']);
+            Route::post('/', [AdminCatalogController::class, 'storeBrand']);
+            Route::put('/{id}', [AdminCatalogController::class, 'updateBrand'])->whereNumber('id');
+            Route::delete('/{id}', [AdminCatalogController::class, 'destroyBrand'])->whereNumber('id');
+        });
+    }
 
 // ============ UTILISATEURS ============
 Route::prefix('users')->group(function () {
@@ -444,34 +485,38 @@ Route::prefix('users')->group(function () {
 });
 
     // ============ VENDEURS ET BOUTIQUES ============
-    Route::prefix('sellers')->group(function () {
-        Route::get('/stats', [AdminSellerController::class, 'stats']);
-        Route::get('/', [AdminSellerController::class, 'index']);
-        Route::get('/{id}/history', [AdminSellerController::class, 'history'])->whereNumber('id');
-        Route::get('/{id}', [AdminSellerController::class, 'show'])->whereNumber('id');
-        Route::put('/{id}', [AdminSellerController::class, 'update'])->whereNumber('id');
-        Route::patch('/{id}', [AdminSellerController::class, 'update'])->whereNumber('id');
-        Route::post('/{id}/activate', [AdminSellerController::class, 'activate'])->whereNumber('id');
-        Route::post('/{id}/deactivate', [AdminSellerController::class, 'deactivate'])->whereNumber('id');
-        Route::post('/{id}/suspend', [AdminSellerController::class, 'suspend'])->whereNumber('id');
-        Route::post('/{id}/unsuspend', [AdminSellerController::class, 'unsuspend'])->whereNumber('id');
-        Route::patch('/{id}/feature', [AdminSellerController::class, 'feature'])->whereNumber('id');
-    });
+    if (config('legacy.commerce_enabled', false)) {
+        Route::prefix('sellers')->group(function () {
+            Route::get('/stats', [AdminSellerController::class, 'stats']);
+            Route::get('/', [AdminSellerController::class, 'index']);
+            Route::get('/{id}/history', [AdminSellerController::class, 'history'])->whereNumber('id');
+            Route::get('/{id}', [AdminSellerController::class, 'show'])->whereNumber('id');
+            Route::put('/{id}', [AdminSellerController::class, 'update'])->whereNumber('id');
+            Route::patch('/{id}', [AdminSellerController::class, 'update'])->whereNumber('id');
+            Route::post('/{id}/activate', [AdminSellerController::class, 'activate'])->whereNumber('id');
+            Route::post('/{id}/deactivate', [AdminSellerController::class, 'deactivate'])->whereNumber('id');
+            Route::post('/{id}/suspend', [AdminSellerController::class, 'suspend'])->whereNumber('id');
+            Route::post('/{id}/unsuspend', [AdminSellerController::class, 'unsuspend'])->whereNumber('id');
+            Route::patch('/{id}/feature', [AdminSellerController::class, 'feature'])->whereNumber('id');
+        });
+    }
 
     // ============ DOSSIERS KYC ============
-    Route::prefix('kyc')->group(function () {
-        Route::get('/stats', [AdminKycController::class, 'stats']);
-        Route::get('/', [AdminKycController::class, 'index']);
-        Route::get('/{id}/history', [AdminKycController::class, 'history'])->whereNumber('id');
-        Route::get('/{id}/identity-number', [AdminKycController::class, 'identityNumber'])->whereNumber('id');
-        Route::get('/{id}/documents/{documentId}', [AdminKycController::class, 'document'])
-            ->whereNumber(['id', 'documentId']);
-        Route::get('/{id}', [AdminKycController::class, 'show'])->whereNumber('id');
-        Route::post('/{id}/claim', [AdminKycController::class, 'claim'])->whereNumber('id');
-        Route::post('/{id}/request-correction', [AdminKycController::class, 'requestCorrection'])->whereNumber('id');
-        Route::post('/{id}/approve', [AdminKycController::class, 'approve'])->whereNumber('id');
-        Route::post('/{id}/reject', [AdminKycController::class, 'reject'])->whereNumber('id');
-    });
+    if (config('legacy.commerce_enabled', false)) {
+        Route::prefix('kyc')->group(function () {
+            Route::get('/stats', [AdminKycController::class, 'stats']);
+            Route::get('/', [AdminKycController::class, 'index']);
+            Route::get('/{id}/history', [AdminKycController::class, 'history'])->whereNumber('id');
+            Route::get('/{id}/identity-number', [AdminKycController::class, 'identityNumber'])->whereNumber('id');
+            Route::get('/{id}/documents/{documentId}', [AdminKycController::class, 'document'])
+                ->whereNumber(['id', 'documentId']);
+            Route::get('/{id}', [AdminKycController::class, 'show'])->whereNumber('id');
+            Route::post('/{id}/claim', [AdminKycController::class, 'claim'])->whereNumber('id');
+            Route::post('/{id}/request-correction', [AdminKycController::class, 'requestCorrection'])->whereNumber('id');
+            Route::post('/{id}/approve', [AdminKycController::class, 'approve'])->whereNumber('id');
+            Route::post('/{id}/reject', [AdminKycController::class, 'reject'])->whereNumber('id');
+        });
+    }
 
     // ============ PERMISSIONS DU PERSONNEL ADMINISTRATIF ============
     Route::prefix('access')->group(function () {
@@ -540,185 +585,197 @@ Route::prefix('users')->group(function () {
     });
 
     // ============ DASHBOARD ============
-    Route::prefix('reports')->group(function () {
-        Route::get('/sellers', [AdminReportController::class, 'sellers']);
-        Route::get('/products', [AdminReportController::class, 'products']);
-        Route::get('/customers', [AdminReportController::class, 'customers']);
-        Route::get('/operations', [AdminReportController::class, 'operations']);
-    });
+    if (config('legacy.commerce_enabled', false)) {
+        Route::prefix('reports')->group(function () {
+            Route::get('/sellers', [AdminReportController::class, 'sellers']);
+            Route::get('/products', [AdminReportController::class, 'products']);
+            Route::get('/customers', [AdminReportController::class, 'customers']);
+            Route::get('/operations', [AdminReportController::class, 'operations']);
+        });
+    }
 
-    Route::prefix('dashboard')->group(function () {
-        Route::get('/stats', [DashboardController::class, 'stats']);
-        Route::get('/stats/period', [DashboardController::class, 'statsByPeriod']);
-        Route::get('/sales-by-day', [DashboardController::class, 'salesByDay']);
-        Route::get('/revenue-by-month', [DashboardController::class, 'revenueByMonth']);
-        Route::get('/orders-by-status', [DashboardController::class, 'ordersByStatus']);
-        Route::get('/orders-by-hour', [DashboardController::class, 'ordersByHour']);
-        Route::get('/orders-by-day-of-week', [DashboardController::class, 'ordersByDayOfWeek']);
-        Route::get('/top-products', [DashboardController::class, 'topProducts']);
-        Route::get('/top-categories', [DashboardController::class, 'topCategories']);
-        Route::get('/top-brands', [DashboardController::class, 'topBrands']);
-        Route::get('/recent-orders', [DashboardController::class, 'recentOrders']);
-        Route::get('/recent-users', [DashboardController::class, 'recentUsers']);
-        Route::get('/low-stock-products', [DashboardController::class, 'lowStockProducts']);
-        Route::get('/pending-reviews-count', [DashboardController::class, 'pendingReviewsCount']);
-        Route::get('/pending-orders-count', [DashboardController::class, 'pendingOrdersCount']);
-        Route::get('/pending-payments-count', [DashboardController::class, 'pendingPaymentsCount']);
-        Route::get('/pending-returns-count', [DashboardController::class, 'pendingReturnsCount']);
-        Route::get('/sales-report', [DashboardController::class, 'salesReport']);
-        Route::get('/performance', [DashboardController::class, 'performance']);
-    });
+    if (config('legacy.commerce_enabled', false)) {
+        Route::prefix('dashboard')->group(function () {
+            Route::get('/stats', [DashboardController::class, 'stats']);
+            Route::get('/stats/period', [DashboardController::class, 'statsByPeriod']);
+            Route::get('/sales-by-day', [DashboardController::class, 'salesByDay']);
+            Route::get('/revenue-by-month', [DashboardController::class, 'revenueByMonth']);
+            Route::get('/orders-by-status', [DashboardController::class, 'ordersByStatus']);
+            Route::get('/orders-by-hour', [DashboardController::class, 'ordersByHour']);
+            Route::get('/orders-by-day-of-week', [DashboardController::class, 'ordersByDayOfWeek']);
+            Route::get('/top-products', [DashboardController::class, 'topProducts']);
+            Route::get('/top-categories', [DashboardController::class, 'topCategories']);
+            Route::get('/top-brands', [DashboardController::class, 'topBrands']);
+            Route::get('/recent-orders', [DashboardController::class, 'recentOrders']);
+            Route::get('/recent-users', [DashboardController::class, 'recentUsers']);
+            Route::get('/low-stock-products', [DashboardController::class, 'lowStockProducts']);
+            Route::get('/pending-reviews-count', [DashboardController::class, 'pendingReviewsCount']);
+            Route::get('/pending-orders-count', [DashboardController::class, 'pendingOrdersCount']);
+            Route::get('/pending-payments-count', [DashboardController::class, 'pendingPaymentsCount']);
+            Route::get('/pending-returns-count', [DashboardController::class, 'pendingReturnsCount']);
+            Route::get('/sales-report', [DashboardController::class, 'salesReport']);
+            Route::get('/performance', [DashboardController::class, 'performance']);
+        });
+    }
 
     // ============ COMMANDES (ADMIN) ============
-Route::prefix('orders')->group(function () {
-    // ============================================
-    // LISTE ET FILTRES
-    // ============================================
-    Route::get('/', [AdminOrderController::class, 'index']);
-    Route::get('/sellers', [AdminOrderController::class, 'sellers']);
-    Route::get('/pending', [AdminOrderController::class, 'pending']);
-    Route::get('/confirmed', [AdminOrderController::class, 'confirmed']);
-    Route::get('/processing', [AdminOrderController::class, 'processing']);
-    Route::get('/shipped', [AdminOrderController::class, 'shipped']);
-    Route::get('/delivered', [AdminOrderController::class, 'delivered']);
-    Route::get('/cancelled', [AdminOrderController::class, 'cancelled']);
+    if (config('legacy.commerce_enabled', false)) {
+    Route::prefix('orders')->group(function () {
+        // ============================================
+        // LISTE ET FILTRES
+        // ============================================
+        Route::get('/', [AdminOrderController::class, 'index']);
+        Route::get('/sellers', [AdminOrderController::class, 'sellers']);
+        Route::get('/pending', [AdminOrderController::class, 'pending']);
+        Route::get('/confirmed', [AdminOrderController::class, 'confirmed']);
+        Route::get('/processing', [AdminOrderController::class, 'processing']);
+        Route::get('/shipped', [AdminOrderController::class, 'shipped']);
+        Route::get('/delivered', [AdminOrderController::class, 'delivered']);
+        Route::get('/cancelled', [AdminOrderController::class, 'cancelled']);
 
-    // ============================================
-    // RECHERCHE ET FILTRES SPÉCIAUX
-    // ============================================
-    Route::get('/by-user/{userId}', [AdminOrderController::class, 'byUser']);
-    Route::get('/by-number/{orderNumber}', [AdminOrderController::class, 'showByNumber']);
+        // ============================================
+        // RECHERCHE ET FILTRES SPÉCIAUX
+        // ============================================
+        Route::get('/by-user/{userId}', [AdminOrderController::class, 'byUser']);
+        Route::get('/by-number/{orderNumber}', [AdminOrderController::class, 'showByNumber']);
 
-    // ============================================
-    // STATISTIQUES
-    // ============================================
-    Route::get('/stats/count', [AdminOrderController::class, 'statsCount']);
-    Route::get('/stats/by-status', [AdminOrderController::class, 'statsByStatus']);
-    Route::get('/stats/total-revenue', [AdminOrderController::class, 'statsTotalRevenue']);
+        // ============================================
+        // STATISTIQUES
+        // ============================================
+        Route::get('/stats/count', [AdminOrderController::class, 'statsCount']);
+        Route::get('/stats/by-status', [AdminOrderController::class, 'statsByStatus']);
+        Route::get('/stats/total-revenue', [AdminOrderController::class, 'statsTotalRevenue']);
 
-    // ============================================
-    // SOUS-RESSOURCES D'UNE COMMANDE
-    // ============================================
-    Route::get('/{id}/history', [AdminOrderController::class, 'history']);
-    Route::get('/{id}/tracking', [AdminOrderController::class, 'tracking']);
-    Route::get('/{id}/notes', [AdminOrderController::class, 'notes']);
+        // ============================================
+        // SOUS-RESSOURCES D'UNE COMMANDE
+        // ============================================
+        Route::get('/{id}/history', [AdminOrderController::class, 'history']);
+        Route::get('/{id}/tracking', [AdminOrderController::class, 'tracking']);
+        Route::get('/{id}/notes', [AdminOrderController::class, 'notes']);
 
-    // 🆕 FACTURE PDF
-    Route::get('/{id}/invoice', [AdminOrderController::class, 'invoice']);
-    
-    // ============================================
-    // DÉTAILS
-    // ============================================
-    Route::get('/{id}', [AdminOrderController::class, 'show']);
+        // 🆕 FACTURE PDF
+        Route::get('/{id}/invoice', [AdminOrderController::class, 'invoice']);
+        
+        // ============================================
+        // DÉTAILS
+        // ============================================
+        Route::get('/{id}', [AdminOrderController::class, 'show']);
 
-    // ============================================
-    // ACTIONS SUR LE STATUT
-    // ============================================
-    Route::post('/{id}/confirm', [AdminOrderController::class, 'confirm']);
-    Route::post('/{id}/process', [AdminOrderController::class, 'process']);
-    Route::post('/{id}/ship', [AdminOrderController::class, 'ship']);
-    Route::post('/{id}/shipments/{shipmentId}/deliver', [AdminOrderController::class, 'deliverShipment']);
-    Route::post('/{id}/deliver', [AdminOrderController::class, 'deliver']);
-    Route::post('/{id}/cancel', [AdminOrderController::class, 'cancel']);
-    Route::post('/{id}/refund', [AdminOrderController::class, 'refund']);
-    Route::post('/{id}/return', [AdminOrderController::class, 'returnOrder']);
-    Route::post('/{id}/returns/{returnId}/review', [
-        \App\Http\Controllers\Api\Order\OrderItemReturnController::class,
-        'reviewByAdmin',
-    ]);
+        // ============================================
+        // ACTIONS SUR LE STATUT
+        // ============================================
+        Route::post('/{id}/confirm', [AdminOrderController::class, 'confirm']);
+        Route::post('/{id}/process', [AdminOrderController::class, 'process']);
+        Route::post('/{id}/ship', [AdminOrderController::class, 'ship']);
+        Route::post('/{id}/shipments/{shipmentId}/deliver', [AdminOrderController::class, 'deliverShipment']);
+        Route::post('/{id}/deliver', [AdminOrderController::class, 'deliver']);
+        Route::post('/{id}/cancel', [AdminOrderController::class, 'cancel']);
+        Route::post('/{id}/refund', [AdminOrderController::class, 'refund']);
+        Route::post('/{id}/return', [AdminOrderController::class, 'returnOrder']);
+        Route::post('/{id}/returns/{returnId}/review', [
+            \App\Http\Controllers\Api\Order\OrderItemReturnController::class,
+            'reviewByAdmin',
+        ]);
 
-    // ============================================
-    // ACTIONS SUR LE PAIEMENT
-    // ============================================
-    Route::post('/{id}/payment/paid', [AdminOrderController::class, 'markPaymentAsPaid']);
-    Route::post('/{id}/payment/failed', [AdminOrderController::class, 'markPaymentAsFailed']);
-    Route::post('/{id}/payment/refunded', [AdminOrderController::class, 'markPaymentAsRefunded']);
+        // ============================================
+        // ACTIONS SUR LE PAIEMENT
+        // ============================================
+        Route::post('/{id}/payment/paid', [AdminOrderController::class, 'markPaymentAsPaid']);
+        Route::post('/{id}/payment/failed', [AdminOrderController::class, 'markPaymentAsFailed']);
+        Route::post('/{id}/payment/refunded', [AdminOrderController::class, 'markPaymentAsRefunded']);
 
-    // ============================================
-    // NOTES ADMIN
-    // ============================================
-    Route::post('/{id}/notes', [AdminOrderController::class, 'addNote']);
+        // ============================================
+        // NOTES ADMIN
+        // ============================================
+        Route::post('/{id}/notes', [AdminOrderController::class, 'addNote']);
 
-    // ============================================
-    // SOFT DELETE
-    // ============================================
-    Route::post('/{id}/restore', [AdminOrderController::class, 'restore']);
-    Route::delete('/{id}', [AdminOrderController::class, 'destroy']);
-});
-
-    Route::prefix('reviews')->group(function () {
-        Route::get('/', [AdminReviewController::class, 'index']);
-        Route::get('/pending', [AdminReviewController::class, 'pending']);
-        Route::get('/approved', [AdminReviewController::class, 'approved']);
-        Route::get('/rejected', [AdminReviewController::class, 'rejected']);
-        Route::get('/spam', [AdminReviewController::class, 'spam']);
-        Route::get('/by-product/{productId}', [AdminReviewController::class, 'byProduct']);
-        Route::get('/by-user/{userId}', [AdminReviewController::class, 'byUser']);
-        Route::get('/stats/count', [AdminReviewController::class, 'statsCount']);
-        Route::get('/stats/by-status', [AdminReviewController::class, 'statsByStatus']);
-        Route::get('/stats/by-rating', [AdminReviewController::class, 'statsByRating']);
-        Route::get('/stats/by-product', [AdminReviewController::class, 'statsByProduct']); // 🆕
-        Route::get('/stats/average-rating', [AdminReviewController::class, 'statsAverageRating']);
-
-        Route::get('/{id}', [AdminReviewController::class, 'show']);
-        Route::delete('/{id}', [AdminReviewController::class, 'destroy']);
-
-        Route::post('/{id}/approve', [AdminReviewController::class, 'approve']);
-        Route::post('/{id}/reject', [AdminReviewController::class, 'reject']);
-        Route::post('/{id}/mark-spam', [AdminReviewController::class, 'markAsSpam']);
-        Route::post('/{id}/reset', [AdminReviewController::class, 'reset']);
-        Route::post('/{id}/respond', [AdminReviewController::class, 'respond']);
-        Route::put('/{id}/respond', [AdminReviewController::class, 'updateResponse']);
-        Route::delete('/{id}/respond', [AdminReviewController::class, 'deleteResponse']);
-        Route::post('/{id}/recommend', [AdminReviewController::class, 'recommend']);
-        Route::delete('/{id}/recommend', [AdminReviewController::class, 'unrecommend']);
-        Route::post('/{id}/restore', [AdminReviewController::class, 'restore']);
-
-        Route::post('/bulk-approve', [AdminReviewController::class, 'bulkApprove']);
-        Route::post('/bulk-reject', [AdminReviewController::class, 'bulkReject']);
-        Route::post('/bulk-delete', [AdminReviewController::class, 'bulkDelete']);
+        // ============================================
+        // SOFT DELETE
+        // ============================================
+        Route::post('/{id}/restore', [AdminOrderController::class, 'restore']);
+        Route::delete('/{id}', [AdminOrderController::class, 'destroy']);
     });
+    }
+
+    if (config('legacy.commerce_enabled', false)) {
+        Route::prefix('reviews')->group(function () {
+            Route::get('/', [AdminReviewController::class, 'index']);
+            Route::get('/pending', [AdminReviewController::class, 'pending']);
+            Route::get('/approved', [AdminReviewController::class, 'approved']);
+            Route::get('/rejected', [AdminReviewController::class, 'rejected']);
+            Route::get('/spam', [AdminReviewController::class, 'spam']);
+            Route::get('/by-product/{productId}', [AdminReviewController::class, 'byProduct']);
+            Route::get('/by-user/{userId}', [AdminReviewController::class, 'byUser']);
+            Route::get('/stats/count', [AdminReviewController::class, 'statsCount']);
+            Route::get('/stats/by-status', [AdminReviewController::class, 'statsByStatus']);
+            Route::get('/stats/by-rating', [AdminReviewController::class, 'statsByRating']);
+            Route::get('/stats/by-product', [AdminReviewController::class, 'statsByProduct']); // 🆕
+            Route::get('/stats/average-rating', [AdminReviewController::class, 'statsAverageRating']);
+
+            Route::get('/{id}', [AdminReviewController::class, 'show']);
+            Route::delete('/{id}', [AdminReviewController::class, 'destroy']);
+
+            Route::post('/{id}/approve', [AdminReviewController::class, 'approve']);
+            Route::post('/{id}/reject', [AdminReviewController::class, 'reject']);
+            Route::post('/{id}/mark-spam', [AdminReviewController::class, 'markAsSpam']);
+            Route::post('/{id}/reset', [AdminReviewController::class, 'reset']);
+            Route::post('/{id}/respond', [AdminReviewController::class, 'respond']);
+            Route::put('/{id}/respond', [AdminReviewController::class, 'updateResponse']);
+            Route::delete('/{id}/respond', [AdminReviewController::class, 'deleteResponse']);
+            Route::post('/{id}/recommend', [AdminReviewController::class, 'recommend']);
+            Route::delete('/{id}/recommend', [AdminReviewController::class, 'unrecommend']);
+            Route::post('/{id}/restore', [AdminReviewController::class, 'restore']);
+
+            Route::post('/bulk-approve', [AdminReviewController::class, 'bulkApprove']);
+            Route::post('/bulk-reject', [AdminReviewController::class, 'bulkReject']);
+            Route::post('/bulk-delete', [AdminReviewController::class, 'bulkDelete']);
+        });
+    }
 
     // ============ STOCKS ============
-    Route::prefix('stocks')->group(function () {
-        Route::get('/', [AdminStockController::class, 'index']);
-        Route::get('/low', [AdminStockController::class, 'lowStock']);
-        Route::get('/out', [AdminStockController::class, 'outOfStock']);
-        Route::get('/movements', [AdminStockController::class, 'movements']);
-        Route::get('/stats', [AdminStockController::class, 'stats']);
-        Route::get('/warehouses', [AdminStockController::class, 'warehouses']);
-        Route::post('/', [AdminStockController::class, 'store']);
-        Route::get('/{id}', [AdminStockController::class, 'show']);
-        Route::post('/{id}/reserve', [AdminStockController::class, 'reserve']);
-        Route::post('/{id}/release', [AdminStockController::class, 'release']);
-        Route::post('/{id}/adjust', [AdminStockController::class, 'adjust']);
-    });
+    if (config('legacy.commerce_enabled', false)) {
+        Route::prefix('stocks')->group(function () {
+            Route::get('/', [AdminStockController::class, 'index']);
+            Route::get('/low', [AdminStockController::class, 'lowStock']);
+            Route::get('/out', [AdminStockController::class, 'outOfStock']);
+            Route::get('/movements', [AdminStockController::class, 'movements']);
+            Route::get('/stats', [AdminStockController::class, 'stats']);
+            Route::get('/warehouses', [AdminStockController::class, 'warehouses']);
+            Route::post('/', [AdminStockController::class, 'store']);
+            Route::get('/{id}', [AdminStockController::class, 'show']);
+            Route::post('/{id}/reserve', [AdminStockController::class, 'reserve']);
+            Route::post('/{id}/release', [AdminStockController::class, 'release']);
+            Route::post('/{id}/adjust', [AdminStockController::class, 'adjust']);
+        });
+    }
 
     // ============ PROMOTIONS ============
-    Route::prefix('promotions')->group(function () {
-        Route::get('/', [AdminPromotionController::class, 'index']);
-        Route::get('/active', [AdminPromotionController::class, 'active']);
-        Route::get('/upcoming', [AdminPromotionController::class, 'upcoming']);
-        Route::get('/expired', [AdminPromotionController::class, 'expired']);
-        Route::get('/featured', [AdminPromotionController::class, 'featured']);
-        Route::get('/expiring-soon', [AdminPromotionController::class, 'expiringSoon']);
-        Route::get('/check-slug/{slug}', [AdminPromotionController::class, 'checkSlug']);
-        Route::get('/stats/count', [AdminPromotionController::class, 'statsCount']);
-        Route::get('/stats/by-status', [AdminPromotionController::class, 'statsByStatus']);
-        Route::get('/by-slug/{slug}', [AdminPromotionController::class, 'showBySlug']);
-        Route::get('/{id}/stats', [AdminPromotionController::class, 'promotionStats']);
-        Route::get('/{id}', [AdminPromotionController::class, 'show']);
-        Route::post('/', [AdminPromotionController::class, 'store']);
-        Route::put('/{id}', [AdminPromotionController::class, 'update']);
-        Route::post('/{id}/activate', [AdminPromotionController::class, 'activate']);
-        Route::post('/{id}/deactivate', [AdminPromotionController::class, 'deactivate']);
-        Route::post('/{id}/pause', [AdminPromotionController::class, 'pause']);
-        Route::post('/{id}/resume', [AdminPromotionController::class, 'resume']);
-        Route::post('/{id}/cancel', [AdminPromotionController::class, 'cancel']);
-        Route::post('/{id}/feature', [AdminPromotionController::class, 'toggleFeatured']);
-        Route::post('/{id}/restore', [AdminPromotionController::class, 'restore']);
-        Route::delete('/{id}', [AdminPromotionController::class, 'destroy']);
-    });
+    if (config('legacy.commerce_enabled', false)) {
+        Route::prefix('promotions')->group(function () {
+            Route::get('/', [AdminPromotionController::class, 'index']);
+            Route::get('/active', [AdminPromotionController::class, 'active']);
+            Route::get('/upcoming', [AdminPromotionController::class, 'upcoming']);
+            Route::get('/expired', [AdminPromotionController::class, 'expired']);
+            Route::get('/featured', [AdminPromotionController::class, 'featured']);
+            Route::get('/expiring-soon', [AdminPromotionController::class, 'expiringSoon']);
+            Route::get('/check-slug/{slug}', [AdminPromotionController::class, 'checkSlug']);
+            Route::get('/stats/count', [AdminPromotionController::class, 'statsCount']);
+            Route::get('/stats/by-status', [AdminPromotionController::class, 'statsByStatus']);
+            Route::get('/by-slug/{slug}', [AdminPromotionController::class, 'showBySlug']);
+            Route::get('/{id}/stats', [AdminPromotionController::class, 'promotionStats']);
+            Route::get('/{id}', [AdminPromotionController::class, 'show']);
+            Route::post('/', [AdminPromotionController::class, 'store']);
+            Route::put('/{id}', [AdminPromotionController::class, 'update']);
+            Route::post('/{id}/activate', [AdminPromotionController::class, 'activate']);
+            Route::post('/{id}/deactivate', [AdminPromotionController::class, 'deactivate']);
+            Route::post('/{id}/pause', [AdminPromotionController::class, 'pause']);
+            Route::post('/{id}/resume', [AdminPromotionController::class, 'resume']);
+            Route::post('/{id}/cancel', [AdminPromotionController::class, 'cancel']);
+            Route::post('/{id}/feature', [AdminPromotionController::class, 'toggleFeatured']);
+            Route::post('/{id}/restore', [AdminPromotionController::class, 'restore']);
+            Route::delete('/{id}', [AdminPromotionController::class, 'destroy']);
+        });
+    }
 
     // ============ PARAMÈTRES ============
     Route::prefix('settings')->group(function () {
@@ -783,11 +840,13 @@ Route::prefix('orders')->group(function () {
 
     
     // ============ STATISTIQUES ============
-    Route::prefix('stats')->group(function () {
-        Route::get('/products', [ProductController::class, 'stats']);
-        Route::get('/categories', [CategoryController::class, 'stats']);
-        Route::get('/brands', [BrandController::class, 'stats']);
-    });
+    if (config('legacy.commerce_enabled', false)) {
+        Route::prefix('stats')->group(function () {
+            Route::get('/products', [ProductController::class, 'stats']);
+            Route::get('/categories', [CategoryController::class, 'stats']);
+            Route::get('/brands', [BrandController::class, 'stats']);
+        });
+    }
     
 });
 
@@ -938,26 +997,30 @@ Route::prefix('v1')->group(function () {
 //   - role:seller,admin  → rôle vendeur ou admin
 //   - PAS de seller.active → un vendeur pending doit pouvoir soumettre son KYC
 // ============================================
-Route::prefix('v1/seller/profile')
-    ->middleware(['auth:sanctum', 'user.active', 'role:seller,admin'])
-    ->group(function () {
-        Route::get('/', [\App\Http\Controllers\Api\Seller\SellerProfileController::class, 'show']);
-        Route::put('/', [\App\Http\Controllers\Api\Seller\SellerProfileController::class, 'update']);
-        Route::post('/logo', [\App\Http\Controllers\Api\Seller\SellerProfileController::class, 'uploadLogo']);
-        Route::post('/banner', [\App\Http\Controllers\Api\Seller\SellerProfileController::class, 'uploadBanner']);
-        Route::post('/submit-kyc', [\App\Http\Controllers\Api\Seller\SellerProfileController::class, 'submitKyc']);
-        Route::get('/kyc', [\App\Http\Controllers\Api\Seller\SellerProfileController::class, 'kycStatus']);
-    });
+if (config('legacy.commerce_enabled', false)) {
+    Route::prefix('v1/seller/profile')
+        ->middleware(['auth:sanctum', 'user.active', 'role:seller,admin'])
+        ->group(function () {
+            Route::get('/', [\App\Http\Controllers\Api\Seller\SellerProfileController::class, 'show']);
+            Route::put('/', [\App\Http\Controllers\Api\Seller\SellerProfileController::class, 'update']);
+            Route::post('/logo', [\App\Http\Controllers\Api\Seller\SellerProfileController::class, 'uploadLogo']);
+            Route::post('/banner', [\App\Http\Controllers\Api\Seller\SellerProfileController::class, 'uploadBanner']);
+            Route::post('/submit-kyc', [\App\Http\Controllers\Api\Seller\SellerProfileController::class, 'submitKyc']);
+            Route::get('/kyc', [\App\Http\Controllers\Api\Seller\SellerProfileController::class, 'kycStatus']);
+        });
+}
 
-Route::prefix('v1/seller/dashboard')
-    ->middleware(['auth:sanctum', 'user.active', 'role:seller,admin', 'seller.active:false'])
-    ->group(function () {
-        Route::get('/', [\App\Http\Controllers\Api\Seller\SellerDashboardController::class, 'index']);
-        Route::get('/sales-chart', [\App\Http\Controllers\Api\Seller\SellerDashboardController::class, 'salesChart']);
-        Route::get('/recent-orders', [\App\Http\Controllers\Api\Seller\SellerDashboardController::class, 'recentOrders']);
-        Route::get('/top-products', [\App\Http\Controllers\Api\Seller\SellerDashboardController::class, 'topProducts']);
-        Route::get('/alerts', [\App\Http\Controllers\Api\Seller\SellerDashboardController::class, 'alerts']);
-    });
+if (config('legacy.commerce_enabled', false)) {
+    Route::prefix('v1/seller/dashboard')
+        ->middleware(['auth:sanctum', 'user.active', 'role:seller,admin', 'seller.active:false'])
+        ->group(function () {
+            Route::get('/', [\App\Http\Controllers\Api\Seller\SellerDashboardController::class, 'index']);
+            Route::get('/sales-chart', [\App\Http\Controllers\Api\Seller\SellerDashboardController::class, 'salesChart']);
+            Route::get('/recent-orders', [\App\Http\Controllers\Api\Seller\SellerDashboardController::class, 'recentOrders']);
+            Route::get('/top-products', [\App\Http\Controllers\Api\Seller\SellerDashboardController::class, 'topProducts']);
+            Route::get('/alerts', [\App\Http\Controllers\Api\Seller\SellerDashboardController::class, 'alerts']);
+        });
+}
 
 // ============================================
 // 🏪 ROUTES VENDEUR (RÔLE VENDEUR OU ADMIN)
@@ -967,129 +1030,131 @@ Route::prefix('v1/seller/dashboard')
 //   2. role:seller,admin   → rôle obligatoire
 //   3. seller.active       → KYC vérifié + compte actif
 // ============================================
-Route::prefix('v1/seller')
-    ->middleware(['auth:sanctum', 'user.active', 'role:seller,admin', 'seller.active'])
-    ->group(function () {
-        // ============================================
-        // 📦 PRODUITS VENDEUR
-        // ============================================
-        Route::prefix('products')->group(function () {
-            Route::get('/', [\App\Http\Controllers\Api\Seller\SellerProductController::class, 'index']);
-            Route::post('/', [\App\Http\Controllers\Api\Seller\SellerProductController::class, 'store']);
-            Route::get('/{product}', [\App\Http\Controllers\Api\Seller\SellerProductController::class, 'show'])
-                ->middleware('ownership:product');
-            Route::put('/{product}', [\App\Http\Controllers\Api\Seller\SellerProductController::class, 'update'])
-                ->middleware('ownership:product');
-            Route::delete('/{product}', [\App\Http\Controllers\Api\Seller\SellerProductController::class, 'destroy'])
-                ->middleware('ownership:product');
-            Route::post('/{product}/publish', [\App\Http\Controllers\Api\Seller\SellerProductController::class, 'publish'])
-                ->middleware('ownership:product');
-            Route::post('/{product}/unpublish', [\App\Http\Controllers\Api\Seller\SellerProductController::class, 'unpublish'])
-                ->middleware('ownership:product');
-            Route::post('/{product}/duplicate', [\App\Http\Controllers\Api\Seller\SellerProductController::class, 'duplicate'])
-                ->middleware('ownership:product');
-            Route::get('/{product}/preview', [\App\Http\Controllers\Api\Seller\SellerProductController::class, 'preview'])
-                ->middleware('ownership:product');
-            Route::post('/{product}/images', [\App\Http\Controllers\Api\Seller\SellerProductController::class, 'uploadImages'])
-                ->middleware('ownership:product');
-            Route::delete('/{product}/images/{image}', [\App\Http\Controllers\Api\Seller\SellerProductController::class, 'deleteImage'])
-                ->middleware('ownership:product');
-            Route::post('/{product}/images/reorder', [\App\Http\Controllers\Api\Seller\SellerProductController::class, 'reorderImages'])
-                ->middleware('ownership:product');
-            Route::post('/dismiss-onboarding', [
-                \App\Http\Controllers\Api\Seller\SellerProfileController::class,
-                'dismissOnboarding',
-            ]);
+if (config('legacy.commerce_enabled', false)) {
+    Route::prefix('v1/seller')
+        ->middleware(['auth:sanctum', 'user.active', 'role:seller,admin', 'seller.active'])
+        ->group(function () {
+            // ============================================
+            // 📦 PRODUITS VENDEUR
+            // ============================================
+            Route::prefix('products')->group(function () {
+                Route::get('/', [\App\Http\Controllers\Api\Seller\SellerProductController::class, 'index']);
+                Route::post('/', [\App\Http\Controllers\Api\Seller\SellerProductController::class, 'store']);
+                Route::get('/{product}', [\App\Http\Controllers\Api\Seller\SellerProductController::class, 'show'])
+                    ->middleware('ownership:product');
+                Route::put('/{product}', [\App\Http\Controllers\Api\Seller\SellerProductController::class, 'update'])
+                    ->middleware('ownership:product');
+                Route::delete('/{product}', [\App\Http\Controllers\Api\Seller\SellerProductController::class, 'destroy'])
+                    ->middleware('ownership:product');
+                Route::post('/{product}/publish', [\App\Http\Controllers\Api\Seller\SellerProductController::class, 'publish'])
+                    ->middleware('ownership:product');
+                Route::post('/{product}/unpublish', [\App\Http\Controllers\Api\Seller\SellerProductController::class, 'unpublish'])
+                    ->middleware('ownership:product');
+                Route::post('/{product}/duplicate', [\App\Http\Controllers\Api\Seller\SellerProductController::class, 'duplicate'])
+                    ->middleware('ownership:product');
+                Route::get('/{product}/preview', [\App\Http\Controllers\Api\Seller\SellerProductController::class, 'preview'])
+                    ->middleware('ownership:product');
+                Route::post('/{product}/images', [\App\Http\Controllers\Api\Seller\SellerProductController::class, 'uploadImages'])
+                    ->middleware('ownership:product');
+                Route::delete('/{product}/images/{image}', [\App\Http\Controllers\Api\Seller\SellerProductController::class, 'deleteImage'])
+                    ->middleware('ownership:product');
+                Route::post('/{product}/images/reorder', [\App\Http\Controllers\Api\Seller\SellerProductController::class, 'reorderImages'])
+                    ->middleware('ownership:product');
+                Route::post('/dismiss-onboarding', [
+                    \App\Http\Controllers\Api\Seller\SellerProfileController::class,
+                    'dismissOnboarding',
+                ]);
+            });
+
+            // ============================================
+            // 🛒 COMMANDES VENDEUR
+            // ============================================
+            Route::prefix('orders')->group(function () {
+                Route::get('/', [\App\Http\Controllers\Api\Seller\SellerOrderController::class, 'index']);
+                Route::get('/{order}', [\App\Http\Controllers\Api\Seller\SellerOrderController::class, 'show'])
+                    ->middleware('ownership:order');
+                Route::post('/{order}/accept', [\App\Http\Controllers\Api\Seller\SellerOrderController::class, 'accept'])
+                    ->middleware('ownership:order');
+                Route::post('/{order}/prepare', [\App\Http\Controllers\Api\Seller\SellerOrderController::class, 'prepare'])
+                    ->middleware('ownership:order');
+                Route::post('/{order}/ship', [\App\Http\Controllers\Api\Seller\SellerOrderController::class, 'ship'])
+                    ->middleware('ownership:order');
+                Route::post('/{order}/cancel', [\App\Http\Controllers\Api\Seller\SellerOrderController::class, 'cancel'])
+                    ->middleware('ownership:order');
+                Route::post('/{order}/returns/{returnId}/review', [
+                    \App\Http\Controllers\Api\Order\OrderItemReturnController::class,
+                    'reviewBySeller',
+                ])->middleware('ownership:order');
+            });
+
+            // ============================================
+            // ⭐ AVIS VENDEUR
+            // ============================================
+            Route::prefix('reviews')->group(function () {
+                Route::get('/', [\App\Http\Controllers\Api\Seller\SellerReviewController::class, 'index']);
+                Route::get('/{id}', [\App\Http\Controllers\Api\Seller\SellerReviewController::class, 'show'])
+                    ->middleware('ownership:review');
+                Route::post('/{id}/respond', [\App\Http\Controllers\Api\Seller\SellerReviewController::class, 'respond'])
+                    ->middleware('ownership:review');
+                Route::put('/{id}/respond', [\App\Http\Controllers\Api\Seller\SellerReviewController::class, 'updateResponse'])
+                    ->middleware('ownership:review');
+                Route::delete('/{id}/respond', [\App\Http\Controllers\Api\Seller\SellerReviewController::class, 'deleteResponse'])
+                    ->middleware('ownership:review');
+            });
+
+            // ============================================
+            // 📦 STOCKS VENDEUR
+            // ============================================
+            Route::prefix('stocks')->group(function () {
+                Route::get('/', [\App\Http\Controllers\Api\Seller\SellerStockController::class, 'index']);
+                Route::get('/low', [\App\Http\Controllers\Api\Seller\SellerStockController::class, 'lowStock']);
+                Route::get('/out', [\App\Http\Controllers\Api\Seller\SellerStockController::class, 'outOfStock']);
+                Route::get('/movements', [\App\Http\Controllers\Api\Seller\SellerStockController::class, 'movements']);
+                Route::get('/{id}', [\App\Http\Controllers\Api\Seller\SellerStockController::class, 'show'])
+                    ->middleware('ownership:stock');
+                Route::post('/{id}/adjust', [\App\Http\Controllers\Api\Seller\SellerStockController::class, 'adjust'])
+                    ->middleware('ownership:stock');
+            });
+
+            // ============================================
+            // 📈 STATISTIQUES VENDEUR
+            // ============================================
+            Route::prefix('stats')->group(function () {
+                Route::get('/sales', [\App\Http\Controllers\Api\Seller\SellerStatsController::class, 'sales']);
+                Route::get('/products', [\App\Http\Controllers\Api\Seller\SellerStatsController::class, 'products']);
+                Route::get('/customers', [\App\Http\Controllers\Api\Seller\SellerStatsController::class, 'customers']);
+                Route::get('/export', [\App\Http\Controllers\Api\Seller\SellerStatsController::class, 'export']);
+            });
+
+            // ============================================
+            // 💰 PAYOUTS (VERSEMENTS)
+            // ============================================
+            Route::prefix('payouts')->group(function () {
+                Route::get('/', [\App\Http\Controllers\Api\Seller\SellerPayoutController::class, 'index']);
+                Route::get('/balance', [\App\Http\Controllers\Api\Seller\SellerPayoutController::class, 'balance']);
+                Route::post('/request', [\App\Http\Controllers\Api\Seller\SellerPayoutController::class, 'request']);
+                Route::get('/{id}', [\App\Http\Controllers\Api\Seller\SellerPayoutController::class, 'show'])
+                    ->middleware('ownership:payout');
+                Route::post('/{id}/cancel', [\App\Http\Controllers\Api\Seller\SellerPayoutController::class, 'cancel'])
+                    ->middleware('ownership:payout');
+            });
+
+            
+
+            // ============================================
+            // 🔔 NOTIFICATIONS VENDEUR
+            // ============================================
+            Route::prefix('notifications')->group(function () {
+                Route::get('/', [\App\Http\Controllers\Api\Seller\SellerNotificationController::class, 'index']);
+                Route::get('/unread-count', [\App\Http\Controllers\Api\Seller\SellerNotificationController::class, 'unreadCount']);
+                Route::post('/mark-all-read', [\App\Http\Controllers\Api\Seller\SellerNotificationController::class, 'markAllAsRead']);
+                Route::post('/{id}/read', [\App\Http\Controllers\Api\Seller\SellerNotificationController::class, 'markAsRead'])
+                    ->middleware('ownership:notification');
+                Route::post('/{id}/unread', [\App\Http\Controllers\Api\Seller\SellerNotificationController::class, 'markAsUnread'])
+                    ->middleware('ownership:notification');
+                Route::delete('/{id}', [\App\Http\Controllers\Api\Seller\SellerNotificationController::class, 'destroy'])
+                    ->middleware('ownership:notification');
+            });
+
         });
-
-        // ============================================
-        // 🛒 COMMANDES VENDEUR
-        // ============================================
-        Route::prefix('orders')->group(function () {
-            Route::get('/', [\App\Http\Controllers\Api\Seller\SellerOrderController::class, 'index']);
-            Route::get('/{order}', [\App\Http\Controllers\Api\Seller\SellerOrderController::class, 'show'])
-                ->middleware('ownership:order');
-            Route::post('/{order}/accept', [\App\Http\Controllers\Api\Seller\SellerOrderController::class, 'accept'])
-                ->middleware('ownership:order');
-            Route::post('/{order}/prepare', [\App\Http\Controllers\Api\Seller\SellerOrderController::class, 'prepare'])
-                ->middleware('ownership:order');
-            Route::post('/{order}/ship', [\App\Http\Controllers\Api\Seller\SellerOrderController::class, 'ship'])
-                ->middleware('ownership:order');
-            Route::post('/{order}/cancel', [\App\Http\Controllers\Api\Seller\SellerOrderController::class, 'cancel'])
-                ->middleware('ownership:order');
-            Route::post('/{order}/returns/{returnId}/review', [
-                \App\Http\Controllers\Api\Order\OrderItemReturnController::class,
-                'reviewBySeller',
-            ])->middleware('ownership:order');
-        });
-
-        // ============================================
-        // ⭐ AVIS VENDEUR
-        // ============================================
-        Route::prefix('reviews')->group(function () {
-            Route::get('/', [\App\Http\Controllers\Api\Seller\SellerReviewController::class, 'index']);
-            Route::get('/{id}', [\App\Http\Controllers\Api\Seller\SellerReviewController::class, 'show'])
-                ->middleware('ownership:review');
-            Route::post('/{id}/respond', [\App\Http\Controllers\Api\Seller\SellerReviewController::class, 'respond'])
-                ->middleware('ownership:review');
-            Route::put('/{id}/respond', [\App\Http\Controllers\Api\Seller\SellerReviewController::class, 'updateResponse'])
-                ->middleware('ownership:review');
-            Route::delete('/{id}/respond', [\App\Http\Controllers\Api\Seller\SellerReviewController::class, 'deleteResponse'])
-                ->middleware('ownership:review');
-        });
-
-        // ============================================
-        // 📦 STOCKS VENDEUR
-        // ============================================
-        Route::prefix('stocks')->group(function () {
-            Route::get('/', [\App\Http\Controllers\Api\Seller\SellerStockController::class, 'index']);
-            Route::get('/low', [\App\Http\Controllers\Api\Seller\SellerStockController::class, 'lowStock']);
-            Route::get('/out', [\App\Http\Controllers\Api\Seller\SellerStockController::class, 'outOfStock']);
-            Route::get('/movements', [\App\Http\Controllers\Api\Seller\SellerStockController::class, 'movements']);
-            Route::get('/{id}', [\App\Http\Controllers\Api\Seller\SellerStockController::class, 'show'])
-                ->middleware('ownership:stock');
-            Route::post('/{id}/adjust', [\App\Http\Controllers\Api\Seller\SellerStockController::class, 'adjust'])
-                ->middleware('ownership:stock');
-        });
-
-        // ============================================
-        // 📈 STATISTIQUES VENDEUR
-        // ============================================
-        Route::prefix('stats')->group(function () {
-            Route::get('/sales', [\App\Http\Controllers\Api\Seller\SellerStatsController::class, 'sales']);
-            Route::get('/products', [\App\Http\Controllers\Api\Seller\SellerStatsController::class, 'products']);
-            Route::get('/customers', [\App\Http\Controllers\Api\Seller\SellerStatsController::class, 'customers']);
-            Route::get('/export', [\App\Http\Controllers\Api\Seller\SellerStatsController::class, 'export']);
-        });
-
-        // ============================================
-        // 💰 PAYOUTS (VERSEMENTS)
-        // ============================================
-        Route::prefix('payouts')->group(function () {
-            Route::get('/', [\App\Http\Controllers\Api\Seller\SellerPayoutController::class, 'index']);
-            Route::get('/balance', [\App\Http\Controllers\Api\Seller\SellerPayoutController::class, 'balance']);
-            Route::post('/request', [\App\Http\Controllers\Api\Seller\SellerPayoutController::class, 'request']);
-            Route::get('/{id}', [\App\Http\Controllers\Api\Seller\SellerPayoutController::class, 'show'])
-                ->middleware('ownership:payout');
-            Route::post('/{id}/cancel', [\App\Http\Controllers\Api\Seller\SellerPayoutController::class, 'cancel'])
-                ->middleware('ownership:payout');
-        });
-
-        
-
-        // ============================================
-        // 🔔 NOTIFICATIONS VENDEUR
-        // ============================================
-        Route::prefix('notifications')->group(function () {
-            Route::get('/', [\App\Http\Controllers\Api\Seller\SellerNotificationController::class, 'index']);
-            Route::get('/unread-count', [\App\Http\Controllers\Api\Seller\SellerNotificationController::class, 'unreadCount']);
-            Route::post('/mark-all-read', [\App\Http\Controllers\Api\Seller\SellerNotificationController::class, 'markAllAsRead']);
-            Route::post('/{id}/read', [\App\Http\Controllers\Api\Seller\SellerNotificationController::class, 'markAsRead'])
-                ->middleware('ownership:notification');
-            Route::post('/{id}/unread', [\App\Http\Controllers\Api\Seller\SellerNotificationController::class, 'markAsUnread'])
-                ->middleware('ownership:notification');
-            Route::delete('/{id}', [\App\Http\Controllers\Api\Seller\SellerNotificationController::class, 'destroy'])
-                ->middleware('ownership:notification');
-        });
-
-    });
+}
