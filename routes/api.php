@@ -179,6 +179,7 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'user.active'])->group(function
         ->middleware('role:tenant,client')
         ->group(function () {
             Route::get('/', [\App\Http\Controllers\Api\Listing\ListingFavoriteController::class, 'index']);
+            Route::delete('/', [\\App\\Http\\Controllers\\Api\\Listing\\ListingFavoriteController::class, 'clear']);
             Route::put('/{listing}', [\App\Http\Controllers\Api\Listing\ListingFavoriteController::class, 'store']);
             Route::delete('/{listing}', [\App\Http\Controllers\Api\Listing\ListingFavoriteController::class, 'destroy']);
         });
