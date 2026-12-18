@@ -29,7 +29,7 @@ return new class extends Migration
             $table->foreignId('owner_id')->nullable()->constrained('users')->nullOnDelete();
             $table->text('content');
             $table->timestamp('created_at');
-            $table->index(['listing_review_response_id', 'created_at']);
+            $table->index(['listing_review_response_id', 'created_at'], 'lr_resp_revision_lookup_idx');
         });
     }
 
