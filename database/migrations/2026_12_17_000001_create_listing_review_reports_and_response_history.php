@@ -24,8 +24,11 @@ return new class extends Migration
 
         Schema::create('listing_review_response_revisions', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('listing_review_response_id')
-                ->nullable()->constrained('listing_review_responses')->nullOnDelete();
+            $table->unsignedBigInteger('listing_review_response_id')->nullable();
+            $table->foreign('listing_review_response_id', 'lrr_response_revision_fk')
+                ->references('id')
+                ->on('listing_review_responses')
+                ->nullOnDelete();
             $table->foreignId('owner_id')->nullable()->constrained('users')->nullOnDelete();
             $table->text('content');
             $table->timestamp('created_at');
