@@ -57,12 +57,18 @@ class PublicListingResource extends JsonResource
                 ])
                 ->values()),
             'favorites_count' => (int) ($this->favorites_count ?? 0),
-            'proprietaire' => $owner ? [
-                'nom' => $ownerProfile?->full_name ?: $owner->name,
-                'telephone' => $ownerProfile?->contact_phone_visible
-                    ? $ownerProfile->public_phone
-                    : null,
-            ] : null,
+            'proprietaire' => $this->when(
+                $request->route('listing') !== null
+                    && $owner instanceof User
+                    && $this->availability_status === 'available'
+                    && ! $this->getAttribute('hide_owner_contact'),
+                fn () => [
+                    'nom' => $ownerProfile?->full_name ?: $owner->name,
+                    'telephone' => $ownerProfile?->contact_phone_visible === true
+                        ? $ownerProfile->public_phone
+                        : null,
+                ],
+            ),
             'created_at' => $this->created_at?->toISOString(),
             'updated_at' => $this->updated_at?->toISOString(),
         ];
