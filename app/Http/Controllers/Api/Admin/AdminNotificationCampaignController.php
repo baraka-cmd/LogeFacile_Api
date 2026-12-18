@@ -21,7 +21,7 @@ class AdminNotificationCampaignController extends Controller
     {
         $filters = $request->validate([
             'status' => ['nullable', 'in:draft,scheduled,processing,sent,partial,failed,cancelled'],
-            'audience' => ['nullable', 'in:all,client,seller,delivery_driver'],
+            'audience' => ['nullable', 'in:all,tenant,owner,client,seller'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
         ]);
         $query = NotificationCampaign::query()->with('creator:id,name');
