@@ -52,14 +52,14 @@ class AdminNotificationManagementTest extends TestCase
             'is_active' => true,
             'is_system' => true,
         ]);
-        $client = User::create([
+        $tenant = User::create([
             'name' => 'Locataire test',
             'email' => 'campaign-tenant@logefacile.test',
             'password' => 'password',
             'is_active' => true,
             'account_status' => 'active',
         ]);
-        $client->roles()->attach($tenantRole->id);
+        $tenant->roles()->attach($tenantRole->id);
         $campaign = NotificationCampaign::create([
             'title' => 'Information importante',
             'body' => 'Message réservé aux locataires.',
@@ -75,7 +75,7 @@ class AdminNotificationManagementTest extends TestCase
         $this->assertSame(1, Notification::query()
             ->where('target_type', 'notification_campaign')
             ->where('target_id', (string) $campaign->id)
-            ->where('user_id', $client->id)
+            ->where('user_id', $tenant->id)
             ->count());
         $this->assertSame(1, $campaign->deliveries()->where('status', 'sent')->count());
         $this->assertSame('sent', $campaign->fresh()->status);
