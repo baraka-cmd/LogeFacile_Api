@@ -14,6 +14,10 @@ API Laravel de la plateforme LogeFacile : mise en relation entre propriétaires 
 
 Les montants, statuts, autorisations et transitions métier sont contrôlés côté serveur. Les identifiants de propriétaire proviennent de l'utilisateur authentifié, jamais d'une valeur fournie par le client.
 
+## Isolement des anciens modules SHOPPRO
+
+Les anciennes routes de commerce (produits, commandes, vendeurs, boutiques, paiements, stocks, promotions, retours et livreurs) sont désactivées par défaut. La configuration `LOGEFACILE_LEGACY_COMMERCE_ENABLED=false` doit rester ainsi pour LogeFacile. Ne l'activez pas pour un déploiement normal.
+
 ## Prérequis
 
 - PHP et extensions requises par Laravel 13.
