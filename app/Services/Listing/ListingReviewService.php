@@ -311,7 +311,8 @@ class ListingReviewService
                         ->where('title', 'like', "%{$search}%")
                         ->orWhere('neighborhood', 'like', "%{$search}%"))
                     ->orWhereHas('tenant.profile', fn ($profile) => $profile
-                        ->where('full_name', 'like', "%{$search}%"))
+                        ->where('first_name', 'like', "%{$search}%")
+                        ->orWhere('last_name', 'like', "%{$search}%"))
                     ->orWhereHas('tenant', fn ($tenant) => $tenant
                         ->where('name', 'like', "%{$search}%"));
             });
