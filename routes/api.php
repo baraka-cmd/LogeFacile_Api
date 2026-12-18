@@ -172,17 +172,17 @@ if (config('legacy.commerce_enabled', false)) {
 // ============================================
 Route::prefix('v1')->middleware(['auth:sanctum', 'user.active'])->group(function () {
     Route::get('/me/profile-summary', ProfileSummaryController::class)
-        ->middleware('role:tenant,client,owner,seller');
+        ->middleware('role:tenant,client,owner');
     Route::get('/me/preferences', [UserPreferencesController::class, 'show']);
     Route::put('/me/preferences', [UserPreferencesController::class, 'update']);
     Route::post('/auth/email/verification-notification', [AuthController::class, 'resendVerification'])
         ->middleware('throttle:6,1');
     Route::post('/proprietaire/onboarding/dismiss', [OwnerDashboardController::class, 'dismissOnboarding'])
-        ->middleware('role:owner,seller');
+        ->middleware('role:owner');
     Route::post('/proprietaire/onboarding/reopen', [OwnerDashboardController::class, 'reopenOnboarding'])
-        ->middleware('role:owner,seller');
+        ->middleware('role:owner');
     Route::get('/proprietaire/dashboard', [OwnerDashboardController::class, 'index'])
-        ->middleware('role:owner,seller');
+        ->middleware('role:owner');
 
     // ============ FAVORIS IMMOBILIERS (LOCATAIRE) ============
     Route::prefix('me/favoris')
@@ -218,7 +218,7 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'user.active'])->group(function
 
     // ============ AVIS DES LOGEMENTS DU PROPRIÉTAIRE ============
     Route::prefix('owner/reviews')
-        ->middleware('role:owner,seller')
+        ->middleware('role:owner')
         ->group(function () {
             Route::get('/summary', [ListingReviewController::class, 'ownerSummary']);
             Route::get('/listings', [ListingReviewController::class, 'ownerListings']);
@@ -235,7 +235,7 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'user.active'])->group(function
 
     // ============ VISITES REÇUES (PROPRIÉTAIRE) ============
     Route::prefix('owner/visits')
-        ->middleware('role:owner,seller')
+        ->middleware('role:owner')
         ->group(function () {
             Route::get('/', [VisitController::class, 'ownerIndex']);
             Route::get('/{visit}', [VisitController::class, 'show'])->whereNumber('visit');
@@ -251,7 +251,7 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'user.active'])->group(function
 
     // ============ ANNONCES IMMOBILIÈRES (PROPRIÉTAIRE) ============
     Route::prefix('owner/listings')
-        ->middleware('role:owner,seller')
+        ->middleware('role:owner')
         ->group(function () {
             Route::get('/', [\App\Http\Controllers\Api\Owner\ListingController::class, 'index']);
             Route::post('/', [\App\Http\Controllers\Api\Owner\ListingController::class, 'store']);
