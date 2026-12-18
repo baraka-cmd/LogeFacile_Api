@@ -45,9 +45,9 @@ class AdminNotificationManagementTest extends TestCase
 
     public function test_campaign_job_delivers_once_to_users_in_the_selected_audience(): void
     {
-        $clientRole = Role::create([
-            'name' => 'client',
-            'display_name' => 'Client',
+        $tenantRole = Role::create([
+            'name' => 'tenant',
+            'display_name' => 'Locataire',
             'level' => 10,
             'is_active' => true,
             'is_system' => true,
@@ -59,10 +59,10 @@ class AdminNotificationManagementTest extends TestCase
             'is_active' => true,
             'account_status' => 'active',
         ]);
-        $client->roles()->attach($clientRole->id);
+        $client->roles()->attach($tenantRole->id);
         $campaign = NotificationCampaign::create([
             'title' => 'Information importante',
-            'body' => 'Message réservé aux clients.',
+            'body' => 'Message réservé aux locataires.',
             'audience' => 'tenant',
             'channels' => ['in_app'],
             'status' => 'processing',
