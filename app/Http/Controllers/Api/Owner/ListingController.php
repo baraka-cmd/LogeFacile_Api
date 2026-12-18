@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\Owner;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\Listing\OwnerListingIndexRequest;
 use App\Http\Requests\Api\Listing\StoreListingRequest;
 use App\Http\Requests\Api\Listing\UpdateListingAvailabilityRequest;
 use App\Http\Requests\Api\Listing\UpdateListingRequest;
