@@ -637,4 +637,112 @@ class ListingApiTest extends TestCase
             'moderation_status' => 'flagged',
         ]);
     }
+    public function test_owner_can_save_an_incomplete_draft_and_publication_rejects_it(): void
+    {
+        Sanctum::actingAs($this->ownerA);
+
+        $response = $this->postJson('/api/v1/owner/listings', [
+            'title' => 'Maison en préparation',
+        ])->assertCreated()
+            ->assertJsonPath('data.status', 'draft')
+            ->assertJsonPath('data.title', 'Maison en préparation');
+
+        $listingId = $response->json('data.id');
+
+        $this->assertDatabaseHas('annonces', [
+            'id' => $listingId,
+            'owner_id' => $this->ownerA->id,
+            'status' => 'draft',
+            'neighborhood' => null,
+            'monthly_rent' => null,
+            'description' => null,
+        ]);
+
+        $this->postJson('/api/v1/owner/listings/'.$listingId.'/publish')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors([
+                'neighborhood',
+                'monthly_rent',
+                'description',
+            ]);
+    }
+
+    public function test_owner_rent_sort_requires_and_respects_currency(): void
+    {
+        Listing::create([
+            'owner_id' => $this->ownerA->id,
+            'title' => 'Maison USD',
+            'neighborhood' => 'Himbi',
+            'monthly_rent' => 200,
+            'currency' => 'USD',
+            'bedrooms' => 2,
+            'description' => 'Maison facturée en dollars américains.',
+            'status' => 'draft',
+        ]);
+        Listing::create([
+            'owner_id' => $this->ownerA->id,
+            'title' => 'Maison CDF',
+            'neighborhood' => 'Katindo',
+            'monthly_rent' => 100000,
+            'currency' => 'CDF',
+            'bedrooms' => 2,
+            'description' => 'Maison facturée en francs congolais.',
+            'status' => 'draft',
+        ]);
+
+        Sanctum::actingAs($this->ownerA);
+
+        $this->getJson('/api/v1/owner/listings?sort=rent_asc')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['currency']);
+
+        $this->getJson('/api/v1/owner/listings?sort=rent_asc&currency=USD')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.currency', 'USD')
+            ->assertJsonPath('summary.total', 2)
+            ->assertJsonPath('pagination.total', 1);
+    }
+
+    public function test_owner_listing_counters_distinguish_active_requests_confirmed_and_completed_visits(): void
+    {
+        $listing = Listing::create([
+            'owner_id' => $this->ownerA->id,
+            'title' => 'Maison avec visites',
+            'neighborhood' => 'Himbi',
+            'monthly_rent' => 250,
+            'currency' => 'USD',
+            'bedrooms' => 3,
+            'description' => 'Maison disponible pour des rendez-vous de visite.',
+            'status' => 'published',
+            'availability_status' => 'available',
+        ]);
+
+        foreach ([
+            ['pending', 'REQ-PENDING-01'],
+            ['awaiting_tenant_confirmation', 'REQ-AWAITING-01'],
+            ['confirmed', 'REQ-CONFIRMED-01'],
+            ['completed', 'REQ-COMPLETED-01'],
+            ['cancelled', 'REQ-CANCELLED-01'],
+        ] as [$status, $reference]) {
+            Visit::create([
+                'reference' => $reference,
+                'listing_id' => $listing->id,
+                'tenant_id' => $this->tenant->id,
+                'owner_id' => $this->ownerA->id,
+                'requested_for' => now()->addDay(),
+                'scheduled_at' => $status === 'confirmed' ? now()->addDay() : null,
+                'status' => $status,
+            ]);
+        }
+
+        Sanctum::actingAs($this->ownerA);
+
+        $this->getJson('/api/v1/owner/listings')
+            ->assertOk()
+            ->assertJsonPath('data.0.visit_requests_count', 2)
+            ->assertJsonPath('data.0.visits_count', 2)
+            ->assertJsonPath('data.0.confirmed_visits_count', 1)
+            ->assertJsonPath('data.0.completed_visits_count', 1);
+    }
 }
