@@ -53,8 +53,8 @@ class AdminNotificationManagementTest extends TestCase
             'is_system' => true,
         ]);
         $client = User::create([
-            'name' => 'Client test',
-            'email' => 'campaign-client@shoppro.test',
+            'name' => 'Locataire test',
+            'email' => 'campaign-tenant@logefacile.test',
             'password' => 'password',
             'is_active' => true,
             'account_status' => 'active',
@@ -63,7 +63,7 @@ class AdminNotificationManagementTest extends TestCase
         $campaign = NotificationCampaign::create([
             'title' => 'Information importante',
             'body' => 'Message réservé aux clients.',
-            'audience' => 'client',
+            'audience' => 'tenant',
             'channels' => ['in_app'],
             'status' => 'processing',
         ]);
@@ -79,6 +79,42 @@ class AdminNotificationManagementTest extends TestCase
             ->count());
         $this->assertSame(1, $campaign->deliveries()->where('status', 'sent')->count());
         $this->assertSame('sent', $campaign->fresh()->status);
+    }
+
+
+    public function test_owner_audience_delivers_to_owner_accounts(): void
+    {
+        $ownerRole = Role::create([
+            'name' => 'owner',
+            'display_name' => 'Propriétaire',
+            'level' => 20,
+            'is_active' => true,
+            'is_system' => true,
+        ]);
+        $owner = User::create([
+            'name' => 'Propriétaire test',
+            'email' => 'campaign-owner@logefacile.test',
+            'password' => 'password',
+            'is_active' => true,
+            'account_status' => 'active',
+        ]);
+        $owner->roles()->attach($ownerRole->id);
+        $campaign = NotificationCampaign::create([
+            'title' => 'Information propriétaire',
+            'body' => 'Message réservé aux propriétaires.',
+            'audience' => 'owner',
+            'channels' => ['in_app'],
+            'status' => 'processing',
+        ]);
+
+        (new SendNotificationCampaignJob($campaign->id))
+            ->handle(app(AdminNotificationCampaignService::class));
+
+        $this->assertSame(1, Notification::query()
+            ->where('target_type', 'notification_campaign')
+            ->where('target_id', (string) $campaign->id)
+            ->where('user_id', $owner->id)
+            ->count());
     }
 
     private function createStaff(array $permissionNames): User
