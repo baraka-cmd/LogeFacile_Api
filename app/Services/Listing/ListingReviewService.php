@@ -9,6 +9,7 @@ use App\Models\ListingReviewReport;
 use App\Models\ListingReviewResponseRevision;
 use App\Models\User;
 use App\Models\Visit;
+use App\Services\NotificationService;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -19,6 +20,8 @@ use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class ListingReviewService
 {
+    public function __construct(private readonly NotificationService $notifications) {}
+
     /**
      * Eligibility is always derived from the authenticated tenant and a visit
      * stored by the application; client-supplied visit identifiers are ignored.
@@ -75,7 +78,7 @@ class ListingReviewService
         $storedPaths = [];
 
         try {
-            return DB::transaction(function () use (
+            $review = DB::transaction(function () use (
                 $tenant,
                 $listing,
                 $validated,
@@ -138,6 +141,8 @@ class ListingReviewService
 
                 return $review->load(['tenant.profile', 'images', 'response']);
             });
+            $this->notifications->notifyListingReviewPublished($review);
+            return $review;
         } catch (QueryException $exception) {
             Storage::disk('public')->delete($storedPaths);
             if (str_contains($exception->getMessage(), 'listing_reviews_tenant_listing_unique')) {
@@ -306,7 +311,8 @@ class ListingReviewService
                         ->where('title', 'like', "%{$search}%")
                         ->orWhere('neighborhood', 'like', "%{$search}%"))
                     ->orWhereHas('tenant.profile', fn ($profile) => $profile
-                        ->where('full_name', 'like', "%{$search}%"))
+                        ->where('first_name', 'like', "%{$search}%")
+                        ->orWhere('last_name', 'like', "%{$search}%"))
                     ->orWhereHas('tenant', fn ($tenant) => $tenant
                         ->where('name', 'like', "%{$search}%"));
             });
@@ -370,7 +376,7 @@ class ListingReviewService
 
     public function respondToReview(User $owner, ListingReview $review, string $content): ListingReviewResponse
     {
-        return DB::transaction(function () use ($owner, $review, $content): ListingReviewResponse {
+        $response = DB::transaction(function () use ($owner, $review, $content): ListingReviewResponse {
             ListingReview::query()
                 ->whereKey($review->id)
                 ->lockForUpdate()
@@ -401,5 +407,7 @@ class ListingReviewService
                 'content' => trim($content),
             ]);
         });
+        $this->notifications->notifyListingReviewResponded($review, (int) $response->id);
+        return $response;
     }
 }

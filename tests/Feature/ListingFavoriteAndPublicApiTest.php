@@ -404,9 +404,11 @@ class ListingFavoriteAndPublicApiTest extends TestCase
 
         $this->putJson('/api/v1/me/favoris/'.$listing->id)
             ->assertOk()
-            ->assertJsonPath('data.is_favorite', true);
+            ->assertJsonPath('data.is_favorite', true)
+            ->assertJsonPath('data.created', true);
         $this->putJson('/api/v1/me/favoris/'.$listing->id)
-            ->assertOk();
+            ->assertOk()
+            ->assertJsonPath('data.created', false);
 
         $this->assertDatabaseCount('listing_favorites', 1);
 
@@ -422,10 +424,15 @@ class ListingFavoriteAndPublicApiTest extends TestCase
             ->assertOk();
 
         Sanctum::actingAs($this->tenant);
+        $this->putJson('/api/v1/me/favoris/'.$listing->id)
+            ->assertOk()
+            ->assertJsonPath('data.created', false);
         $this->getJson('/api/v1/me/favoris')
             ->assertOk()
             ->assertJsonCount(1, 'data')
-            ->assertJsonPath('data.0.availability_status', 'rented');
+            ->assertJsonPath('data.0.availability_status', 'rented')
+            ->assertJsonPath('data.0.proprietaire.telephone', null)
+            ->assertJsonFragment(['favorite_ids' => [$listing->id]]);
 
         Sanctum::actingAs($this->otherTenant);
         $this->getJson('/api/v1/me/favoris')
@@ -485,6 +492,250 @@ class ListingFavoriteAndPublicApiTest extends TestCase
 
         $this->getJson('/api/v1/me/favoris')->assertForbidden();
         $this->putJson('/api/v1/me/favoris/'.$listing->id)->assertForbidden();
+        $this->deleteJson('/api/v1/me/favoris/'.$listing->id)->assertForbidden();
+        $this->deleteJson('/api/v1/me/favoris')->assertForbidden();
+    }
+
+
+    public function test_favorites_are_paginated_and_bulk_delete_is_scoped_to_authenticated_tenant(): void
+    {
+        $first = Listing::create([
+            'owner_id' => $this->owner->id,
+            'title' => 'Premier logement',
+            'neighborhood' => 'Katindo',
+            'monthly_rent' => 180,
+            'currency' => 'USD',
+            'bedrooms' => 2,
+            'description' => 'Logement public.',
+            'status' => 'published',
+            'availability_status' => 'available',
+        ]);
+        $second = Listing::create([
+            'owner_id' => $this->owner->id,
+            'title' => 'Deuxième logement',
+            'neighborhood' => 'Himbi',
+            'monthly_rent' => 220,
+            'currency' => 'USD',
+            'bedrooms' => 3,
+            'description' => 'Autre logement public.',
+            'status' => 'published',
+            'availability_status' => 'available',
+        ]);
+        $this->tenant->listingFavorites()->create(['listing_id' => $first->id]);
+        $this->tenant->listingFavorites()->create(['listing_id' => $second->id]);
+        $this->otherTenant->listingFavorites()->create(['listing_id' => $first->id]);
+
+        Sanctum::actingAs($this->tenant);
+
+        $this->getJson('/api/v1/me/favoris?per_page=1')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('pagination.total', 2)
+            ->assertJsonPath('pagination.per_page', 1)
+            ->assertJsonPath('pagination.current_page', 1)
+            ->assertJsonPath('pagination.last_page', 2)
+            ->assertJsonPath('pagination.has_more', true)
+            ->assertJsonCount(2, 'pagination.favorite_ids')
+            ->assertJsonMissingPath('data.0.owner_id')
+            ->assertJsonMissingPath('data.0.moderation_status')
+            ->assertJsonMissingPath('data.0.moderation_reason')
+            ->assertJsonMissingPath('data.0.archived_at')
+            ->assertJsonStructure(['data' => [['favorited_at']]]);
+
+        $this->getJson('/api/v1/me/favoris?page=0')
+            ->assertOk()
+            ->assertJsonPath('pagination.current_page', 1);
+
+        $this->deleteJson('/api/v1/me/favoris')
+            ->assertOk()
+            ->assertJsonPath('data.deleted_count', 2);
+
+        $this->assertDatabaseCount('listing_favorites', 1);
+        $this->assertDatabaseHas('listing_favorites', [
+            'user_id' => $this->otherTenant->id,
+            'listing_id' => $first->id,
+        ]);
+    }
+
+
+    public function test_favorites_support_server_side_status_filters_sorting_and_counts(): void
+    {
+        $expensive = Listing::create([
+            'owner_id' => $this->owner->id,
+            'title' => 'Logement cher',
+            'neighborhood' => 'Himbi',
+            'monthly_rent' => 300,
+            'currency' => 'USD',
+            'bedrooms' => 3,
+            'description' => 'Logement disponible.',
+            'status' => 'published',
+            'availability_status' => 'available',
+        ]);
+        $affordable = Listing::create([
+            'owner_id' => $this->owner->id,
+            'title' => 'Logement abordable',
+            'neighborhood' => 'Katindo',
+            'monthly_rent' => 100,
+            'currency' => 'USD',
+            'bedrooms' => 2,
+            'description' => 'Logement disponible.',
+            'status' => 'published',
+            'availability_status' => 'available',
+        ]);
+        $cdf = Listing::create([
+            'owner_id' => $this->owner->id,
+            'title' => 'Logement en francs congolais',
+            'neighborhood' => 'Katindo',
+            'monthly_rent' => 500000,
+            'currency' => 'CDF',
+            'bedrooms' => 2,
+            'description' => 'Logement avec loyer en francs congolais.',
+            'status' => 'published',
+            'availability_status' => 'available',
+        ]);
+        $rented = Listing::create([
+            'owner_id' => $this->owner->id,
+            'title' => 'Logement loué',
+            'neighborhood' => 'Mabanga',
+            'monthly_rent' => 200,
+            'currency' => 'USD',
+            'bedrooms' => 2,
+            'description' => 'Logement déjà loué.',
+            'status' => 'published',
+            'availability_status' => 'rented',
+        ]);
+
+        foreach ([$expensive, $affordable, $rented, $cdf] as $listing) {
+            $this->tenant->listingFavorites()->create(['listing_id' => $listing->id]);
+        }
+
+        Sanctum::actingAs($this->tenant);
+
+        $this->getJson('/api/v1/me/favoris?sort=rent_asc')
+            ->assertOk()
+            ->assertJsonPath('data.0.id', $cdf->id)
+            ->assertJsonPath('data.1.id', $affordable->id);
+
+        $this->getJson('/api/v1/me/favoris?sort=rent_desc')
+            ->assertOk()
+            ->assertJsonPath('data.0.id', $cdf->id)
+            ->assertJsonPath('data.1.id', $expensive->id);
+
+        $this->getJson('/api/v1/me/favoris?availability_status=rented')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $rented->id)
+            ->assertJsonPath('pagination.filter_counts.all', 4)
+            ->assertJsonPath('pagination.filter_counts.available', 3)
+            ->assertJsonPath('pagination.filter_counts.rented', 1);
+
+        $this->getJson('/api/v1/me/favoris?sort=unknown')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['sort']);
+    }
+
+    public function test_favorite_addition_rejects_hidden_or_inactive_owner_listings(): void
+    {
+        $listing = Listing::create([
+            'owner_id' => $this->owner->id,
+            'title' => 'Annonce en modération',
+            'neighborhood' => 'Katindo',
+            'monthly_rent' => 180,
+            'currency' => 'USD',
+            'bedrooms' => 2,
+            'description' => 'Annonce non visible.',
+            'status' => 'published',
+            'availability_status' => 'available',
+            'moderation_status' => 'pending',
+        ]);
+
+        Sanctum::actingAs($this->tenant);
+
+        $this->putJson('/api/v1/me/favoris/'.$listing->id)
+            ->assertUnprocessable();
+        $this->assertDatabaseCount('listing_favorites', 0);
+
+        $listing->update(['moderation_status' => 'normal']);
+        $this->owner->update(['is_active' => false]);
+
+        $this->putJson('/api/v1/me/favoris/'.$listing->id)
+            ->assertUnprocessable();
+        $this->assertDatabaseCount('listing_favorites', 0);
+
+        $this->owner->update(['is_active' => true]);
+        $rentedListing = Listing::create([
+            'owner_id' => $this->owner->id,
+            'title' => 'Logement déjà loué',
+            'neighborhood' => 'Himbi',
+            'monthly_rent' => 220,
+            'currency' => 'USD',
+            'bedrooms' => 2,
+            'description' => 'Annonce déjà louée.',
+            'status' => 'published',
+            'availability_status' => 'rented',
+        ]);
+
+        $this->putJson('/api/v1/me/favoris/'.$rentedListing->id)
+            ->assertUnprocessable();
+        $this->assertDatabaseCount('listing_favorites', 0);
+    }
+
+
+    public function test_hidden_existing_favorite_is_not_exposed_but_can_be_removed_after_soft_delete(): void
+    {
+        $listing = Listing::create([
+            'owner_id' => $this->owner->id,
+            'title' => 'Logement devenu privé',
+            'neighborhood' => 'Katindo',
+            'monthly_rent' => 180,
+            'currency' => 'USD',
+            'bedrooms' => 2,
+            'description' => 'Annonce retirée.',
+            'status' => 'published',
+            'availability_status' => 'available',
+        ]);
+        $this->tenant->listingFavorites()->create(['listing_id' => $listing->id]);
+
+        $this->owner->update(['is_active' => false]);
+        Sanctum::actingAs($this->tenant);
+
+        $this->getJson('/api/v1/me/favoris')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.is_unavailable', true)
+            ->assertJsonPath('data.0.title', 'Annonce momentanément indisponible')
+            ->assertJsonPath('pagination.favorite_ids', [])
+            ->assertJsonPath('pagination.filter_counts.all', 1)
+            ->assertJsonPath('pagination.filter_counts.available', 0)
+            ->assertJsonPath('pagination.filter_counts.rented', 0)
+            ->assertJsonMissingPath('data.0.owner_id')
+            ->assertJsonMissingPath('data.0.moderation_reason');
+        $this->assertDatabaseHas('listing_favorites', [
+            'user_id' => $this->tenant->id,
+            'listing_id' => $listing->id,
+        ]);
+
+        $this->owner->update(['is_active' => true]);
+        $listing->delete();
+
+        $this->getJson('/api/v1/me/favoris')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.is_unavailable', true);
+
+        $this->deleteJson('/api/v1/me/favoris/'.$listing->id)
+            ->assertOk()
+            ->assertJsonPath('data.is_favorite', false);
+        $this->assertDatabaseMissing('listing_favorites', [
+            'user_id' => $this->tenant->id,
+            'listing_id' => $listing->id,
+        ]);
+    }
+
+    public function test_favorites_endpoint_rejects_unauthenticated_requests(): void
+    {
+        $this->getJson('/api/v1/me/favoris')->assertUnauthorized();
+        $this->deleteJson('/api/v1/me/favoris')->assertUnauthorized();
     }
 
     public function test_owner_can_change_only_its_listing_availability(): void

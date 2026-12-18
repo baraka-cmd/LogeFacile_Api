@@ -45,12 +45,26 @@ class VisitPolicy
 
     public function proposeTime(User $user, Visit $visit): bool
     {
+        if ($visit->status === 'pending') {
+            return $user->id === $visit->owner_id;
+        }
+
+        if ($visit->status === 'awaiting_tenant_confirmation') {
+            return $user->id === $visit->tenant_id;
+        }
+
+        return $visit->status === 'confirmed'
+            && $this->isParticipant($user, $visit);
+    }
+
+    public function declineProposal(User $user, Visit $visit): bool
+    {
         return $this->isParticipant($user, $visit)
             && in_array($visit->status, [
-                'pending',
                 'awaiting_tenant_confirmation',
-                'confirmed',
-            ], true);
+                'reschedule_pending',
+            ], true)
+            && $visit->proposed_by !== $user->id;
     }
 
     public function cancel(User $user, Visit $visit): bool

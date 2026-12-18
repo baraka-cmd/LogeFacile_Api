@@ -43,7 +43,9 @@ return new class extends Migration
                 'listing_hidden',
                 'listing_restored',
                 'favorite_listing_rented',
-                'favorite_listing_available'
+                'favorite_listing_available',
+                'listing_review_published',
+                'listing_review_responded'
             ])->comment("Type de notification");
             
             // 🔗 Données liées

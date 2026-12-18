@@ -25,12 +25,16 @@ class BannerController extends Controller
             'position' => ['nullable', 'string', Rule::in([
                 'home', 'home_top', 'home_middle', 'home_bottom',
             ])],
+            'audience' => ['nullable', 'string', Rule::in(['all', 'tenant', 'owner'])],
             'target_type' => ['nullable', 'string', Rule::in([
                 'none', 'internal_route', 'external_url',
             ])],
         ]);
 
         $query = Banner::query()->visible()->ordered();
+        if (! empty($filters['audience'])) {
+            $query->whereIn('audience', ['all', $filters['audience']]);
+        }
         if (! empty($filters['position'])) {
             $position = $filters['position'] === 'home'
                 ? ['home_top', 'home_middle', 'home_bottom']
@@ -135,7 +139,10 @@ class BannerController extends Controller
     {
         $banner = Banner::withTrashed()->findOrFail($id);
         $validated = $this->validateBanner($request, true);
-        $this->validateDestination($validated);
+        $this->validateDestination(array_merge(
+            $banner->only(['target_type', 'target_key', 'external_url', 'audience']),
+            $validated,
+        ));
 
         if ($request->hasFile('image')) {
             $old = $banner->image;
@@ -188,6 +195,7 @@ class BannerController extends Controller
             'target_key' => ['nullable', 'string', 'max:100', Rule::in(self::INTERNAL_ROUTES)],
             'target_id' => ['prohibited'],
             'external_url' => ['nullable', 'string', 'max:2048'],
+            'audience' => ['sometimes', 'required', 'string', Rule::in(['all', 'tenant', 'owner'])],
             'position' => [$required, 'string', Rule::in([
                 'home', 'home_top', 'home_middle', 'home_bottom',
             ])],
@@ -207,6 +215,16 @@ class BannerController extends Controller
             if (! in_array($key, self::INTERNAL_ROUTES, true)) {
                 throw ValidationException::withMessages([
                     'target_key' => 'Cette destination interne n’est pas autorisée.',
+                ]);
+            }
+            if ($key === 'owner_dashboard' && ($validated['audience'] ?? null) !== 'owner') {
+                throw ValidationException::withMessages([
+                    'audience' => 'Le tableau de bord propriétaire doit cibler les propriétaires.',
+                ]);
+            }
+            if ($key === 'owner_registration' && ($validated['audience'] ?? null) === 'owner') {
+                throw ValidationException::withMessages([
+                    'audience' => 'Une invitation à devenir propriétaire ne doit pas cibler les propriétaires déjà inscrits.',
                 ]);
             }
         }
@@ -255,6 +273,7 @@ class BannerController extends Controller
                     : null,
             ],
             'position' => $banner->position,
+            'audience' => $banner->audience ?? 'all',
             'sort_order' => $banner->sort_order,
         ];
     }

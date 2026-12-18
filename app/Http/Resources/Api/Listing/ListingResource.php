@@ -36,7 +36,12 @@ class ListingResource extends JsonResource
             'title' => $this->title,
             'property_type' => $this->property_type,
             'neighborhood' => $this->neighborhood,
-            'monthly_rent' => (float) $this->monthly_rent,
+            'province' => $this->province,
+            'city' => $this->city,
+            'territory' => $this->territory,
+            'commune' => $this->commune,
+            'published_at' => $this->published_at?->toISOString(),
+            'monthly_rent' => $this->monthly_rent !== null ? (float) $this->monthly_rent : null,
             'currency' => $this->currency,
             'bedrooms' => $this->bedrooms,
             'description' => $this->description,
@@ -65,7 +70,10 @@ class ListingResource extends JsonResource
                 ])
                 ->values()),
             'favorites_count' => (int) ($this->favorites_count ?? 0),
-            'visits_count' => (int) ($this->visits_count ?? 0),
+            'visits_count' => (int) ($this->visit_requests_count ?? $this->visits_count ?? 0),
+            'visit_requests_count' => (int) ($this->visit_requests_count ?? $this->visits_count ?? 0),
+            'confirmed_visits_count' => (int) ($this->confirmed_visits_count ?? 0),
+            'completed_visits_count' => (int) ($this->completed_visits_count ?? 0),
             'proprietaire' => ! $isPublicCatalog && $owner ? [
                 'nom' => $ownerName,
                 'telephone' => $ownerProfile?->contact_phone_visible

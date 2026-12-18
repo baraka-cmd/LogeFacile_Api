@@ -30,6 +30,9 @@ class Visit extends Model
         'proposed_by',
         'scheduled_at',
         'status',
+        'no_show_by',
+        'no_show_reason',
+        'no_show_reported_by',
         'message',
         'rejection_reason',
         'cancellation_reason',
@@ -39,6 +42,11 @@ class Visit extends Model
     ];
 
     protected $casts = [
+        'listing_id' => 'integer',
+        'tenant_id' => 'integer',
+        'owner_id' => 'integer',
+        'proposed_by' => 'integer',
+        'no_show_reported_by' => 'integer',
         'requested_for' => 'datetime',
         'proposed_for' => 'datetime',
         'scheduled_at' => 'datetime',
