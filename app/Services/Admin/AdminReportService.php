@@ -296,7 +296,7 @@ class AdminReportService
             'series' => $this->series($created, 'created_at', $start, $end, $tz, $group),
             'breakdown' => [
                 'ratings' => $ratingRows,
-                'current_statuses' => ListingReview::query()->when(!empty($f['listing_id']), fn ($q) => $q->where('listing_id', (int) $f['listing_id']))
+                'current_statuses' => (clone $currentReviews)
                     ->selectRaw('status as label, COUNT(*) as value')->groupBy('status')->orderByDesc('value')->get()
                     ->map(fn ($r) => ['label' => (string) $r->label, 'value' => (int) $r->value])->all(),
                 'report_statuses' => collect($reportStatuses)->map(fn ($v, $k) => ['label' => (string) $k, 'value' => (int) $v])->values()->all(),
