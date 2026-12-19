@@ -135,7 +135,14 @@ class AdminOwnerVerificationController extends Controller
     {
         $this->assertCaseVisible($request->user(), $case);
         Gate::authorize('view', $case);
-        $case->load(['owner.profile', 'assignedAgent', 'documents.reviewer', 'requests.requester', 'requests.document']);
+        $case->load([
+            'owner' => fn ($owner) => $owner->withCount('listings'),
+            'owner.profile',
+            'assignedAgent',
+            'documents.reviewer',
+            'requests.requester',
+            'requests.document',
+        ]);
         $case->loadMax('events', 'created_at');
 
         return response()->json(['success' => true, 'data' => $this->formatCase($case, true)]);
