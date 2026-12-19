@@ -13,6 +13,7 @@ use App\Services\VisitDisputeService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Support\Facades\Gate;
 
 class AdminVisitDisputeController extends Controller
 {
@@ -20,6 +21,7 @@ class AdminVisitDisputeController extends Controller
 
     public function index(Request $request): JsonResponse
     {
+        Gate::authorize('viewAny', VisitDispute::class);
         $filters = $request->validate([
             'status' => ['nullable', Rule::in(VisitDispute::STATUSES)],
             'category' => ['nullable', Rule::in(VisitDispute::CATEGORIES)],
@@ -54,8 +56,10 @@ class AdminVisitDisputeController extends Controller
         ]);
     }
 
-    public function forVisit(\App\Models\Visit $visit): JsonResponse
+    public function forVisit(Visit $visit): JsonResponse
     {
+        Gate::authorize('adminView', $visit);
+        Gate::authorize('viewAny', VisitDispute::class);
         $rows = $visit->disputes()->with(['opener', 'assignee'])->latest()->paginate(20);
         return response()->json([
             'success' => true,
@@ -68,8 +72,9 @@ class AdminVisitDisputeController extends Controller
         ]);
     }
 
-    public function open(Request $request, \App\Models\Visit $visit): JsonResponse
+    public function open(Request $request, Visit $visit): JsonResponse
     {
+        Gate::authorize('open', VisitDispute::class);
         $data = $request->validate([
             'category' => ['required', Rule::in(VisitDispute::CATEGORIES)],
             'description' => ['required', 'string', 'min:20', 'max:3000'],
@@ -83,6 +88,7 @@ class AdminVisitDisputeController extends Controller
 
     public function show(VisitDispute $dispute): JsonResponse
     {
+        Gate::authorize('view', $dispute);
         $dispute->load([
             'visit.listing', 'visit.tenant.profile', 'visit.owner.profile',
             'visit.histories.actor.profile', 'visit.disputes',
@@ -130,6 +136,7 @@ class AdminVisitDisputeController extends Controller
 
     public function assign(Request $request, VisitDispute $dispute): JsonResponse
     {
+        Gate::authorize('assign', $dispute);
         $data = $request->validate(['assigned_to' => ['nullable', 'integer', 'exists:users,id']]);
         $assignee = isset($data['assigned_to']) ? User::findOrFail($data['assigned_to']) : null;
         $result = $this->disputes->assign($dispute, $request->user(), $assignee);
@@ -138,6 +145,7 @@ class AdminVisitDisputeController extends Controller
 
     public function requestExplanation(Request $request, VisitDispute $dispute): JsonResponse
     {
+        Gate::authorize('requestInformation', $dispute);
         $data = $request->validate([
             'recipient_id' => ['required', 'integer', 'exists:users,id'],
             'body' => ['required', 'string', 'min:10', 'max:3000'],
@@ -163,6 +171,7 @@ class AdminVisitDisputeController extends Controller
 
     public function requestEvidence(Request $request, VisitDispute $dispute): JsonResponse
     {
+        Gate::authorize('requestInformation', $dispute);
         $data = $request->validate([
             'recipient_id' => ['required', 'integer', 'exists:users,id'],
             'body' => ['required', 'string', 'min:10', 'max:3000'],
@@ -177,12 +186,14 @@ class AdminVisitDisputeController extends Controller
 
     public function dismiss(Request $request, VisitDispute $dispute): JsonResponse
     {
+        Gate::authorize('resolve', $dispute);
         $data = $request->validate(['reason' => ['required', 'string', 'min:20', 'max:3000']]);
         return response()->json(['success' => true, 'data' => $this->disputes->dismiss($dispute, $request->user(), $data['reason'])]);
     }
 
     public function resolve(ResolveVisitDisputeRequest $request, VisitDispute $dispute): JsonResponse
     {
+        Gate::authorize('resolve', $dispute);
         $data = $request->validated();
         $result = $this->disputes->resolve($dispute, $request->user(), $data['resolution'], $data['reason']);
         return response()->json(['success' => true, 'message' => 'La décision a été enregistrée.', 'data' => $result]);
@@ -190,6 +201,7 @@ class AdminVisitDisputeController extends Controller
 
     public function escalate(Request $request, VisitDispute $dispute): JsonResponse
     {
+        Gate::authorize('escalate', $dispute);
         $data = $request->validate([
             'reason' => ['required', 'string', 'min:10', 'max:2000'],
             'recipient_id' => ['nullable', 'integer', 'exists:users,id'],
@@ -200,6 +212,7 @@ class AdminVisitDisputeController extends Controller
 
     public function downloadEvidence(VisitDispute $dispute, VisitDisputeEvidence $evidence)
     {
+        Gate::authorize('viewEvidence', $dispute);
         abort_unless($evidence->dispute_id === $dispute->id, 404);
         SecurityEvent::create([
             'user_id' => request()->user()->id, 'event_type' => 'admin_visit_dispute_evidence_downloaded',
