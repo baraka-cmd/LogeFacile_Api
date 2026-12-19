@@ -324,24 +324,48 @@ class AdminNotificationCampaignController extends Controller
     public function recipients(Request $request, int $id): JsonResponse
     {
         $this->requireCampaignView($request);
+        $campaign = NotificationCampaign::query()->findOrFail($id);
+        Gate::forUser($request->user())->authorize('viewRecipients', $campaign);
+
         $filters = $request->validate([
             'status' => ['nullable', 'in:pending,processing,sent,failed,skipped'],
+            'channel' => ['nullable', 'in:in_app'],
+            'search' => ['nullable', 'string', 'max:120'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
         ]);
-        $campaign = NotificationCampaign::query()->findOrFail($id);
+
         $query = NotificationCampaignDelivery::query()
             ->where('campaign_id', $campaign->id)
             ->with('user:id,name');
-        if (isset($filters['status'])) $query->where('status', $filters['status']);
+
+        if (isset($filters['status'])) {
+            $query->where('status', $filters['status']);
+        }
+        if (! empty($filters['search'])) {
+            $term = '%'.addcslashes($filters['search'], '%_\\\\').'%';
+            $query->whereHas('user', fn ($userQuery) => $userQuery
+                ->where('name', 'like', $term)
+                ->orWhere('email', 'like', $term));
+        }
+
+        $campaignChannels = $campaign->channels ?? ['in_app'];
+        if (isset($filters['channel']) && ! in_array($filters['channel'], $campaignChannels, true)) {
+            $query->whereRaw('1 = 0');
+        }
+
         $deliveries = $query->orderBy('id')->paginate($filters['per_page'] ?? 25);
         $this->logChange($request, 'view_notification_campaign_recipients', $campaign, null, [
             'status_filter' => $filters['status'] ?? null,
+            'channel_filter' => $filters['channel'] ?? null,
+            'search_used' => ! empty($filters['search']),
             'page' => $deliveries->currentPage(),
             'per_page' => $deliveries->perPage(),
         ]);
+        $channel = $campaignChannels[0] ?? 'in_app';
         $deliveries->getCollection()->transform(fn ($delivery) => [
             'id' => $delivery->id,
             'user' => $delivery->user ? ['id' => $delivery->user->id, 'name' => $delivery->user->name] : null,
+            'channel' => $channel,
             'status' => $delivery->status,
             'attempts' => $delivery->attempts,
             'error_code' => $delivery->error_code,
@@ -349,6 +373,7 @@ class AdminNotificationCampaignController extends Controller
             'processed_at' => $delivery->processed_at?->toIso8601String(),
             'delivered_at' => $delivery->delivered_at?->toIso8601String(),
         ]);
+
         return response()->json(['success' => true, 'data' => $deliveries]);
     }
 
