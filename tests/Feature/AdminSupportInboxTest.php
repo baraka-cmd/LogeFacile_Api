@@ -214,6 +214,11 @@ class AdminSupportInboxTest extends TestCase
             'assigned_to' => $secondAgent->id,
             'priority' => 'high',
         ]);
+        $this->assertDatabaseHas('notifications', [
+            'user_id' => $this->tenant->id,
+            'target_type' => 'support_ticket',
+            'target_id' => $this->ticket->id,
+        ]);
         $this->assertDatabaseHas('admin_logs', [
             'user_id' => $this->staff->id,
             'action' => 'assign_support_ticket',
@@ -329,6 +334,12 @@ class AdminSupportInboxTest extends TestCase
         $this->getJson('/api/v1/admin/support/tickets/'.$this->ticket->id)
             ->assertOk()
             ->assertJsonFragment(['action' => 'change_support_ticket_status']);
+
+        $this->assertDatabaseHas('notifications', [
+            'user_id' => $this->tenant->id,
+            'target_type' => 'support_ticket',
+            'target_id' => $this->ticket->id,
+        ]);
     }
 
     public function test_sensitive_contact_requires_the_dedicated_permission_and_is_audited(): void
