@@ -340,6 +340,9 @@ class AdminReportService
             ->where('created_at', '>=', $from)->where('created_at', '<', $to);
         if (($f['role'] ?? null) === 'owner') $query->whereHas('roles', fn (Builder $q) => $q->where('roles.name', 'owner')->where('roles.is_active', true));
         if (($f['role'] ?? null) === 'tenant') $query->whereHas('roles', fn (Builder $q) => $q->where('roles.name', 'tenant')->where('roles.is_active', true));
+        if (($f['status'] ?? null) === 'active') $query->where('is_active', true)->where(fn (Builder $q) => $q->where('account_status', 'active')->orWhereNull('account_status'));
+        if (($f['status'] ?? null) === 'suspended') $query->where(fn (Builder $q) => $q->where('account_status', 'suspended')->orWhereNotNull('suspended_at'));
+        if (($f['status'] ?? null) === 'banned') $query->where(fn (Builder $q) => $q->where('account_status', 'banned')->orWhereNotNull('banned_at'));
 
         return $query->orderByDesc('created_at')->paginate($perPage, ['*'], 'page', $page)
             ->through(fn (User $user) => [
