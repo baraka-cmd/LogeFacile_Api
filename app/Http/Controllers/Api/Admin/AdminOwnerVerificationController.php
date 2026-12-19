@@ -31,7 +31,10 @@ class AdminOwnerVerificationController extends Controller
             'identity_status' => ['nullable', Rule::in(['pending', 'verified', 'not_established'])],
             'authority_status' => ['nullable', Rule::in(['pending', 'verified', 'not_established'])],
             'assigned_to' => ['nullable', 'integer', 'min:1'],
-            'per_page' => ['nullable', 'integer', 'min:1', 'max:50'],
+            'unassigned' => ['nullable', 'boolean'],
+            'submitted_from' => ['nullable', 'date'],
+            'submitted_to' => ['nullable', 'date', 'after_or_equal:submitted_from'],
+            'per_page => ['nullable', 'integer', 'min:1', 'max:50'],
             'page' => ['nullable', 'integer', 'min:1'],
         ]);
 
@@ -53,6 +56,9 @@ class AdminOwnerVerificationController extends Controller
             ->when($filters['identity_status'] ?? null, fn (Builder $q, $v) => $q->where('identity_status', $v))
             ->when($filters['authority_status'] ?? null, fn (Builder $q, $v) => $q->where('authority_status', $v))
             ->when($filters['assigned_to'] ?? null, fn (Builder $q, $v) => $q->where('assigned_to', $v))
+            ->when(($filters['unassigned'] ?? false) === true, fn (Builder $q) => $q->whereNull('assigned_to'))
+            ->when($filters['submitted_from'] ?? null, fn (Builder $q, $v) => $q->whereDate('submitted_at', '>=', $v))
+            ->when($filters['submitted_to'] ?? null, fn (Builder $q, $v) => $q->whereDate('submitted_at', '<=', $v))
             ->when($filters['search'] ?? null, function (Builder $q, string $search) {
                 $q->where(function (Builder $nested) use ($search) {
                     $nested->where('reference', 'like', "%{$search}%")
@@ -83,7 +89,7 @@ class AdminOwnerVerificationController extends Controller
 
     public function agents()
     {
-        Gate::authorize('assign', OwnerVerificationCase::class);
+        Gate::authorize('viewAny', OwnerVerificationCase::class);
         $agents = User::query()
             ->where('is_active', true)
             ->whereHas('roles', fn ($q) => $q
