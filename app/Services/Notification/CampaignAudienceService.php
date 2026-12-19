@@ -13,9 +13,9 @@ class CampaignAudienceService
     public function query(string $audience): Builder
     {
         $roles = match ($audience) {
-            'all' => ['tenant', 'owner', 'client', 'seller'],
-            'tenant', 'client' => ['tenant', 'client'],
-            'owner', 'seller' => ['owner', 'seller'],
+            'all' => ['tenant', 'owner'],
+            'tenant' => ['tenant'],
+            'owner' => ['owner'],
             default => throw ValidationException::withMessages([
                 'audience' => 'Le public sélectionné n’est pas autorisé.',
             ]),
@@ -46,9 +46,9 @@ class CampaignAudienceService
         $eligible = (clone $query)->whereNotIn('users.id', $excludedByPreference)->count();
 
         $tenantCount = (clone $query)->whereHas('roles', fn ($roles) => $roles
-            ->whereIn('roles.name', ['tenant', 'client'])->where('roles.is_active', true))->count();
+            ->where('roles.name', 'tenant')->where('roles.is_active', true))->count();
         $ownerCount = (clone $query)->whereHas('roles', fn ($roles) => $roles
-            ->whereIn('roles.name', ['owner', 'seller'])->where('roles.is_active', true))->count();
+            ->where('roles.name', 'owner')->where('roles.is_active', true))->count();
 
         return [
             'audience_count' => $matching,
