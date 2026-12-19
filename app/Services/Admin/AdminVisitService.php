@@ -58,7 +58,8 @@ class AdminVisitService
             $query->whereHas('listing', fn (Builder $q) => $q->where('neighborhood', 'like', '%'.$filters['neighborhood'].'%'));
         }
         if (array_key_exists('has_dispute', $filters)) {
-            if ($filters['has_dispute']) {
+            $hasDispute = filter_var($filters['has_dispute'], FILTER_VALIDATE_BOOLEAN);
+            if ($hasDispute) {
                 $query->whereHas('disputes');
             } else {
                 $query->whereDoesntHave('disputes');
