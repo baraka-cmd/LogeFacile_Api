@@ -52,6 +52,21 @@ return new class extends Migration
             ]);
         }
 
+        // Keep legacy ShopPro commerce settings inert without deleting their stored values.
+        DB::table('settings')
+            ->whereIn('key', [
+                'free_shipping_threshold',
+                'default_shipping_fee',
+                'delivery_days',
+                'tax_rate',
+                'cash_on_delivery',
+            ])
+            ->update([
+                'is_public' => false,
+                'is_active' => false,
+                'updated_at' => $now,
+            ]);
+
         if (Schema::hasTable('visits') && ! Schema::hasColumn('visits', 'expires_at')) {
             Schema::table('visits', function (Blueprint $table) {
                 $table->dateTime('expires_at')->nullable()->after('requested_for');
