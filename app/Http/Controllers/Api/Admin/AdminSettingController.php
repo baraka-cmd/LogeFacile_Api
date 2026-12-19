@@ -29,52 +29,31 @@ class AdminSettingController extends Controller
      */
     public function index(Request $request)
     {
-        try {
-            $request->validate([
-                'group' => ['nullable', 'string', 'max:100'],
-                'is_public' => ['nullable', 'boolean'],
-                'is_active' => ['nullable', 'boolean'],
-            ]);
-            $query = Setting::query()->whereIn('key', array_keys(PlatformSettingRegistry::definitions()));
+        $validated = $request->validate([
+            'group' => ['nullable', 'string', 'max:100'],
+            'is_public' => ['nullable', 'boolean'],
+            'is_active' => ['nullable', 'boolean'],
+        ]);
 
-            // Filtres
-            if ($request->has('group') && !empty($request->query('group'))) {
-                $groupKeys = array_keys(array_filter(
-                    PlatformSettingRegistry::definitions(),
-                    fn (array $definition) => ($definition['domain'] ?? null) === $request->query('group'),
-                ));
-                $query->whereIn('key', $groupKeys);
-            }
-
-            if ($request->has('is_public')) {
-                $query->where('is_public', $request->boolean('is_public'));
-            }
-
-            if ($request->has('is_active')) {
-                $query->where('is_active', $request->boolean('is_active'));
-            }
-
-            $settings = $query
-                ->orderBy('group')
-                ->orderBy('key')
-                ->get()
-                ->reject(fn (Setting $setting) => $this->isSecretKey($setting->key) || ! $this->canViewSetting($setting));
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Paramètres récupérés avec succès',
-                'data' => $settings->map(function ($setting) {
-                    return $this->formatSetting($setting);
-                }),
-            ], 200);
-
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors de la récupération des paramètres',
-                'code' => 'SETTINGS_OPERATION_FAILED',
-            ], 500);
+        $filters = [];
+        if (array_key_exists('is_public', $validated)) {
+            $filters['is_public'] = $request->boolean('is_public');
         }
+        if (array_key_exists('is_active', $validated)) {
+            $filters['is_active'] = $request->boolean('is_active');
+        }
+
+        $settings = app(SettingManagementService::class)->visibleSettings(
+            $request->user(),
+            $validated['group'] ?? null,
+            $filters,
+        );
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Paramètres récupérés avec succès',
+            'data' => $settings->map(fn (Setting $setting) => $this->formatSetting($setting)),
+        ]);
     }
 
     /**
@@ -82,35 +61,21 @@ class AdminSettingController extends Controller
      *
      * Endpoint : GET /api/v1/admin/settings/grouped
      */
-    public function grouped()
+    public function grouped(Request $request)
     {
-        try {
-            $settings = Setting::query()
-                ->whereIn('key', array_keys(PlatformSettingRegistry::definitions()))
-                ->orderBy('group')
-                ->orderBy('key')
-                ->get()
-                ->reject(fn (Setting $setting) => $this->isSecretKey($setting->key) || ! $this->canViewSetting($setting));
+        $settings = app(SettingManagementService::class)->visibleSettings($request->user());
+        $grouped = [];
 
-            $grouped = [];
-            foreach ($settings as $setting) {
-                $formatted = $this->formatSetting($setting);
-                $grouped[$formatted['group']][] = $formatted;
-            }
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Paramètres groupés récupérés',
-                'data' => $grouped,
-            ], 200);
-
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors de la récupération des paramètres groupés',
-                'error' => $e->getMessage(),
-            ], 500);
+        foreach ($settings as $setting) {
+            $formatted = $this->formatSetting($setting);
+            $grouped[$formatted['group']][] = $formatted;
         }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Paramètres groupés récupérés',
+            'data' => $grouped,
+        ]);
     }
 
     /**
@@ -118,44 +83,22 @@ class AdminSettingController extends Controller
      *
      * Endpoint : GET /api/v1/admin/settings/{key}
      */
-    public function show($key)
+    public function show(string $key)
     {
-        try {
-            $setting = Setting::where('key', $key)->first();
+        $setting = app(SettingManagementService::class)->findVisibleSetting(request()->user(), $key);
 
-            if (!$setting) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Paramètre introuvable',
-                ], 404);
-            }
-            if ($this->isSecretKey($setting->key) || ! PlatformSettingRegistry::isEditable($setting->key)) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Paramètre introuvable',
-                ], 404);
-            }
-            if (! $this->canViewSetting($setting)) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Vous ne disposez pas de la permission nécessaire.',
-                    'code' => 'FORBIDDEN',
-                ], 403);
-            }
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Paramètre récupéré avec succès',
-                'data' => $this->formatSetting($setting),
-            ], 200);
-
-        } catch (\Exception $e) {
+        if ($setting === null) {
             return response()->json([
                 'success' => false,
-                'message' => 'Erreur lors de la récupération du paramètre',
-                'error' => $e->getMessage(),
-            ], 500);
+                'message' => 'Paramètre introuvable',
+            ], 404);
         }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Paramètre récupéré avec succès',
+            'data' => $this->formatSetting($setting),
+        ]);
     }
 
     /**
@@ -163,33 +106,15 @@ class AdminSettingController extends Controller
      *
      * Endpoint : GET /api/v1/admin/settings/group/{group}
      */
-    public function byGroup($group)
+    public function byGroup(string $group)
     {
-        try {
-            $groupKeys = array_keys(array_filter(
-                PlatformSettingRegistry::definitions(),
-                fn (array $definition) => ($definition['domain'] ?? null) === $group,
-            ));
-            $settings = Setting::whereIn('key', $groupKeys)
-                ->orderBy('key')
-                ->get()
-                ->reject(fn (Setting $setting) => $this->isSecretKey($setting->key) || ! $this->canViewSetting($setting));
+        $settings = app(SettingManagementService::class)->visibleSettings(request()->user(), $group);
 
-            return response()->json([
-                'success' => true,
-                'message' => 'Paramètres du groupe récupérés',
-                'data' => $settings->map(function ($setting) {
-                    return $this->formatSetting($setting);
-                }),
-            ], 200);
-
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors de la récupération des paramètres du groupe',
-                'error' => $e->getMessage(),
-            ], 500);
-        }
+        return response()->json([
+            'success' => true,
+            'message' => 'Paramètres du groupe récupérés',
+            'data' => $settings->map(fn (Setting $setting) => $this->formatSetting($setting)),
+        ]);
     }
 
     /**
@@ -251,36 +176,15 @@ class AdminSettingController extends Controller
      *
      * Endpoint : GET /api/v1/admin/settings/public
      */
-    public function publicSettings()
+    public function publicSettings(Request $request)
     {
-        try {
-            $publicKeys = array_keys(array_filter(
-                PlatformSettingRegistry::definitions(),
-                fn (array $definition) => ($definition['public'] ?? false) === true,
-            ));
-            $settings = Setting::whereIn('key', $publicKeys)
-                ->where('is_public', true)
-                ->where('is_active', true)
-                ->orderBy('group')
-                ->orderBy('key')
-                ->get()
-                ->reject(fn (Setting $setting) => $this->isSecretKey($setting->key) || ! $this->canViewSetting($setting));
+        $settings = app(SettingManagementService::class)->publicSettings($request->user());
 
-            return response()->json([
-                'success' => true,
-                'message' => 'Paramètres publics récupérés',
-                'data' => $settings->map(function ($setting) {
-                    return $this->formatSetting($setting);
-                }),
-            ], 200);
-
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors de la récupération des paramètres publics',
-                'error' => $e->getMessage(),
-            ], 500);
-        }
+        return response()->json([
+            'success' => true,
+            'message' => 'Paramètres publics récupérés',
+            'data' => $settings->map(fn (Setting $setting) => $this->formatSetting($setting)),
+        ]);
     }
 
     /**
@@ -326,7 +230,7 @@ class AdminSettingController extends Controller
             $this->validateTypedValue($setting, $validated['value']);
             if (!empty($validated['effective_at']) && !$this->isFinancialSetting($setting)) {
                 throw ValidationException::withMessages([
-                    'effective_at' => 'Une date d’effet est réservée aux paramètres financiers.',
+                    'effective_at' => 'La programmation des paramètres n’est pas activée dans LogeFacile.',
                 ]);
             }
 
@@ -477,20 +381,19 @@ class AdminSettingController extends Controller
 
     public function history(string $key)
     {
-        $setting = Setting::query()->where('key', $key)->firstOrFail();
         $user = request()->user();
-        abort_unless($user && ($user->isAdmin() || $user->hasAnyPermission(['admin.settings.history.view', 'admin.settings.view'])), 403);
-        abort_unless($this->canViewSetting($setting), 403);
-        abort_unless(PlatformSettingRegistry::isEditable($setting->key), 404);
+        abort_unless($user && ($user->isAdmin() || $user->hasAnyPermission([
+            'admin.settings.history.view',
+            'admin.settings.view',
+        ])), 403);
+
+        $setting = app(SettingManagementService::class)->findVisibleSetting($user, $key);
+        abort_if($setting === null, 404);
 
         return response()->json([
             'success' => true,
-            'data' => SettingHistory::query()
-                ->with('changedBy:id,name,email')
-                ->where('setting_key', $key)
-                ->orderByDesc('created_at')
-                ->limit(100)
-                ->get()
+            'data' => app(SettingManagementService::class)
+                ->history($setting, self::MAX_HISTORY_ITEMS)
                 ->map(fn (SettingHistory $history) => [
                     'old_value' => $history->old_value,
                     'new_value' => $history->new_value,
@@ -610,7 +513,7 @@ class AdminSettingController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de la vérification de la clé',
-                'error' => $e->getMessage(),
+                'code' => 'SETTINGS_OPERATION_FAILED',
             ], 500);
         }
     }
@@ -622,34 +525,18 @@ class AdminSettingController extends Controller
      */
     public function statsCount()
     {
-        try {
-            $visible = Setting::query()
-                ->whereIn('key', array_keys(PlatformSettingRegistry::definitions()))
-                ->get()
-                ->filter(fn (Setting $setting) => $this->canViewSetting($setting));
-            $total = $visible->count();
-            $public = $visible->where('is_public', true)->count();
-            $private = $visible->where('is_public', false)->count();
-            $active = $visible->where('is_active', true)->count();
+        $stats = app(SettingManagementService::class)->statistics(request()->user());
 
-            return response()->json([
-                'success' => true,
-                'message' => 'Statistiques récupérées',
-                'data' => [
-                    'total' => (int) $total,
-                    'public' => (int) $public,
-                    'private' => (int) $private,
-                    'active' => (int) $active,
-                ],
-            ], 200);
-
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors de la récupération des statistiques',
-                'error' => $e->getMessage(),
-            ], 500);
-        }
+        return response()->json([
+            'success' => true,
+            'message' => 'Statistiques récupérées',
+            'data' => [
+                'total' => (int) $stats['total'],
+                'public' => (int) $stats['public'],
+                'private' => (int) $stats['private'],
+                'active' => (int) $stats['active'],
+            ],
+        ]);
     }
 
     /**
@@ -659,28 +546,13 @@ class AdminSettingController extends Controller
      */
     public function statsByGroup()
     {
-        try {
-            $groups = Setting::query()
-                ->whereIn('key', array_keys(PlatformSettingRegistry::definitions()))
-                ->get()
-                ->filter(fn (Setting $setting) => $this->canViewSetting($setting))
-                ->groupBy(fn (Setting $setting) => PlatformSettingRegistry::definition($setting->key)['domain'])
-                ->map(fn ($items) => $items->count())
-                ->toArray();
+        $stats = app(SettingManagementService::class)->statistics(request()->user());
 
-            return response()->json([
-                'success' => true,
-                'message' => 'Paramètres par groupe récupérés',
-                'data' => $groups,
-            ], 200);
-
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors de la récupération des paramètres par groupe',
-                'error' => $e->getMessage(),
-            ], 500);
-        }
+        return response()->json([
+            'success' => true,
+            'message' => 'Paramètres par groupe récupérés',
+            'data' => $stats['groups'],
+        ]);
     }
 
     /**
@@ -693,7 +565,10 @@ class AdminSettingController extends Controller
         try {
             Cache::forget('settings_all');
 
-            $settings = Setting::where('is_active', true)->get();
+            $settings = Setting::query()
+                ->whereIn('key', array_keys(PlatformSettingRegistry::definitions()))
+                ->where('is_active', true)
+                ->get();
             Cache::put('settings_all', $settings, now()->addHours(1));
 
             return response()->json([
