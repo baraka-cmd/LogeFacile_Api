@@ -159,6 +159,37 @@ class AdminFaqController extends Controller
         return response()->json(['success' => true, 'message' => 'FAQ archivée.']);
     }
 
+    public function reorder(Request $request)
+    {
+        $items = $request->validate([
+            'items' => ['required', 'array', 'min:1', 'max:100'],
+            'items.*.id' => ['required', 'integer', 'distinct', 'exists:faqs,id'],
+            'items.*.sort_order' => ['required', 'integer', 'min:0', 'max:100000'],
+        ])['items'];
+
+        DB::transaction(function () use ($items, $request) {
+            foreach ($items as $item) {
+                $faq = Faq::query()->lockForUpdate()->findOrFail($item['id']);
+                $oldOrder = (int) $faq->sort_order;
+                $newOrder = (int) $item['sort_order'];
+                if ($oldOrder === $newOrder) {
+                    continue;
+                }
+                $faq->update(['sort_order' => $newOrder]);
+                $this->logChange($request, 'reorder_faq', $faq, [
+                    'sort_order' => $oldOrder,
+                ], [
+                    'sort_order' => $newOrder,
+                ]);
+            }
+        });
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Ordre des questions mis à jour.',
+        ]);
+    }
+
     public function stats()
     {
         $popular = Faq::query()
