@@ -74,8 +74,11 @@ class AdminAccessController extends Controller
 
         $oldNames = $role->permissions()->pluck('permissions.name')->all();
         $preservedPermissionIds = $role->permissions()
-            ->whereNotIn('permissions.name', AdminPermissionCatalog::assignableNames())
-            ->pluck('permissions.id');
+                ->where(function ($query) {
+                    $query->whereNotIn('permissions.name', AdminPermissionCatalog::assignableNames())
+                        ->orWhere('permissions.is_active', false);
+                })
+                ->pluck('permissions.id');
 
         DB::transaction(function () use ($role, $permissionIds, $preservedPermissionIds, $oldNames, $request) {
             $syncPermissionIds = $permissionIds
@@ -187,7 +190,10 @@ class AdminAccessController extends Controller
 
         DB::transaction(function () use ($role, $data, $permissions, $request, $oldData) {
             $preservedPermissionIds = $role->permissions()
-                ->whereNotIn('permissions.name', AdminPermissionCatalog::assignableNames())
+                ->where(function ($query) {
+                    $query->whereNotIn('permissions.name', AdminPermissionCatalog::assignableNames())
+                        ->orWhere('permissions.is_active', false);
+                })
                 ->pluck('permissions.id');
 
             $role->update([
