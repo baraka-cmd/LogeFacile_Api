@@ -61,7 +61,7 @@ Le logo ne peut pas être modifié par l'envoi d'un chemin arbitraire. Laravel v
 
 L'échéance d'une demande est enregistrée dans `visits.expires_at` lors de sa création. Une modification ultérieure du paramètre ne recalcule pas les demandes déjà ouvertes. Les anciennes visites sans échéance conservent le mécanisme de repli historique basé sur la configuration serveur.
 
-Les règles de disponibilité et de modération ne sont pas déplacées dans le registre : les transitions restent sous l'autorité des services métier des annonces et des visites.
+Le délai indicatif de réponse est utilisé uniquement pour compter les demandes en attente dont la date de création dépasse le seuil dans les statistiques de supervision. Il ne confirme, ne refuse et n'expire jamais une visite. Les règles de disponibilité et de modération ne sont pas déplacées dans le registre : les transitions restent sous l'autorité des services métier des annonces et des visites.
 
 ### Communication
 
