@@ -438,8 +438,18 @@ class AdminSettingController extends Controller
                 ], 404);
             }
 
+            $validated = $request->validate([
+                'expected_updated_at' => ['nullable', 'date'],
+                'expected_version' => ['nullable', 'integer', 'min:1'],
+            ]);
             $this->assertEditable($setting);
-            $setting = app(SettingManagementService::class)->setActive($request, $setting, true);
+            $setting = app(SettingManagementService::class)->setActive(
+                $request,
+                $setting,
+                true,
+                $validated['expected_updated_at'] ?? null,
+                isset($validated['expected_version']) ? (int) $validated['expected_version'] : null,
+            );
 
             return response()->json([
                 'success' => true,
@@ -447,6 +457,8 @@ class AdminSettingController extends Controller
                 'data' => $this->formatSetting($setting),
             ], 200);
 
+        } catch (ValidationException $exception) {
+            throw $exception;
         } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
             throw $e;
         } catch (\Exception $e) {
@@ -474,8 +486,18 @@ class AdminSettingController extends Controller
                 ], 404);
             }
 
+            $validated = $request->validate([
+                'expected_updated_at' => ['nullable', 'date'],
+                'expected_version' => ['nullable', 'integer', 'min:1'],
+            ]);
             $this->assertEditable($setting);
-            $setting = app(SettingManagementService::class)->setActive($request, $setting, false);
+            $setting = app(SettingManagementService::class)->setActive(
+                $request,
+                $setting,
+                false,
+                $validated['expected_updated_at'] ?? null,
+                isset($validated['expected_version']) ? (int) $validated['expected_version'] : null,
+            );
 
             return response()->json([
                 'success' => true,
@@ -483,6 +505,8 @@ class AdminSettingController extends Controller
                 'data' => $this->formatSetting($setting),
             ], 200);
 
+        } catch (ValidationException $exception) {
+            throw $exception;
         } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
             throw $e;
         } catch (\Exception $e) {
