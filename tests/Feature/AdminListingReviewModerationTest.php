@@ -191,7 +191,7 @@ class AdminListingReviewModerationTest extends TestCase
             'action' => 'hide',
             'reason_code' => 'insulting_content',
             'admin_note' => 'Motif de test suffisamment long.',
-        ])->assertForbidden();
+        ])->assertNotFound();
 
         $this->assertDatabaseHas('listing_reviews', [
             'id' => $this->review->id,
