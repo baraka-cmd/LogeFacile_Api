@@ -477,15 +477,6 @@ class AdminNotificationManagementTest extends TestCase
 
     private function createStaff(array $permissionNames): User
     {
-        $staffRole = Role::firstOrCreate(
-            ['name' => 'admin_staff'],
-            [
-                'display_name' => 'Personnel administratif',
-                'level' => 80,
-                'is_active' => true,
-                'is_system' => true,
-            ]
-        );
         $permissionIds = collect($permissionNames)->map(function (string $name) {
             $permission = Permission::firstOrCreate(
                 ['name' => $name],
@@ -500,8 +491,7 @@ class AdminNotificationManagementTest extends TestCase
 
             return $permission->id;
         });
-        // Keep the system admin_staff role shared, but isolate each fixture's
-        // permissions so creating another staff member cannot mutate the first one.
+        // Each fixture gets only its own explicit permissions.
         $permissionRole = Role::create([
             'name' => 'admin_staff_test_' . uniqid(),
             'display_name' => 'Personnel test permissions',
@@ -517,7 +507,7 @@ class AdminNotificationManagementTest extends TestCase
             'is_active' => true,
             'account_status' => 'active',
         ]);
-        $staff->roles()->attach([$staffRole->id, $permissionRole->id]);
+        $staff->roles()->attach($permissionRole->id);
 
         return $staff;
     }
