@@ -407,6 +407,36 @@ Route::prefix('v1/admin')->middleware(['auth:sanctum', 'user.active', 'admin.pan
             ->whereNumber('report');
     });
 
+    Route::get('/listing-reviews', [AdminListingReviewController::class, 'index']);
+
+    Route::prefix('owners')->group(function () {
+        Route::get('/', [AdminOwnerController::class, 'index']);
+        Route::get('/{owner}', [AdminOwnerController::class, 'show'])->whereNumber('owner');
+    });
+
+    Route::prefix('visits')->group(function () {
+        Route::get('/stats', [AdminVisitController::class, 'stats']);
+        Route::get('/', [AdminVisitController::class, 'index']);
+        Route::get('/{visit}/history', [AdminVisitController::class, 'history'])->whereNumber('visit');
+        Route::get('/{visit}', [AdminVisitController::class, 'show'])->whereNumber('visit');
+    });
+
+    Route::prefix('support/tickets')->group(function () {
+        Route::get('/stats', [AdminSupportController::class, 'stats']);
+        Route::get('/', [AdminSupportController::class, 'index']);
+        Route::get('/{ticket}/attachment', [AdminSupportController::class, 'attachment'])->whereNumber('ticket');
+        Route::get('/{ticket}/messages/{message}/attachment', [AdminSupportController::class, 'messageAttachment'])
+            ->whereNumber(['ticket', 'message']);
+        Route::get('/{ticket}', [AdminSupportController::class, 'show'])->whereNumber('ticket');
+        Route::post('/{ticket}/messages', [AdminSupportController::class, 'reply'])->whereNumber('ticket');
+        Route::patch('/{ticket}/status', [AdminSupportController::class, 'updateStatus'])->whereNumber('ticket');
+    });
+
+    Route::prefix('reports/properties')->group(function () {
+        Route::get('/', [AdminPropertyReportController::class, 'index']);
+        Route::get('/export', [AdminPropertyReportController::class, 'export']);
+    });
+
     Route::get('/dashboard', [AdminDashboardController::class, 'index']);
 
     Route::prefix('annonces')->group(function () {
