@@ -10,7 +10,7 @@ class ListingReviewPolicy
 {
     public function viewOwner(User $user, ListingReview $review): Response
     {
-        return $review->listing()->withTrashed()->where('owner_id', $user->id)->exists()
+        return (int) $review->owner_id === (int) $user->id
             ? Response::allow()
             : Response::denyAsNotFound();
     }
@@ -74,7 +74,7 @@ class ListingReviewPolicy
             return Response::deny('Seuls les avis publiés peuvent recevoir une réponse.');
         }
 
-        return $review->listing()->withTrashed()->where('owner_id', $user->id)->exists()
+        return (int) $review->owner_id === (int) $user->id
             ? Response::allow()
             : Response::denyAsNotFound();
     }
