@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Listing;
+use App\Models\OwnerVerification\OwnerVerificationCase;
 use App\Models\User;
 use App\Models\Visit;
 use App\Models\User\Role;
@@ -276,7 +277,9 @@ class ListingApiTest extends TestCase
             'bedrooms' => 3,
             'description' => 'Maison prête à être publiée.',
             'status' => 'draft',
+            'moderation_status' => 'compliant',
         ]);
+        $this->approveOwnerVerification($this->ownerA);
 
         $this->postJson('/api/v1/owner/listings/' . $listing->id . '/publish')
             ->assertUnprocessable()
@@ -627,6 +630,7 @@ class ListingApiTest extends TestCase
             'status' => 'draft',
             'moderation_status' => 'flagged',
         ]);
+        $this->approveOwnerVerification($this->ownerA);
 
         $this->postJson('/api/v1/owner/listings/' . $listing->id . '/publish')
             ->assertUnprocessable()
@@ -649,6 +653,8 @@ class ListingApiTest extends TestCase
             ->assertJsonPath('data.title', 'Maison en préparation');
 
         $listingId = $response->json('data.id');
+        $this->approveOwnerVerification($this->ownerA);
+        Listing::query()->whereKey($listingId)->update(['moderation_status' => 'compliant']);
 
         $this->assertDatabaseHas('annonces', [
             'id' => $listingId,
