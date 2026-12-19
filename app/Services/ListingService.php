@@ -6,6 +6,7 @@ use App\Models\AnnonceImage;
 use App\Models\Listing;
 use App\Models\ListingModerationEvent;
 use App\Models\Visit;
+use App\Models\User;
 use App\Models\OwnerVerification\OwnerVerificationCase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
