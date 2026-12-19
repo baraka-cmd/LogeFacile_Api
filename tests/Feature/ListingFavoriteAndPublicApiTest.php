@@ -85,6 +85,37 @@ class ListingFavoriteAndPublicApiTest extends TestCase
             ->assertJsonPath('pagination.has_more', false);
     }
 
+
+    public function test_legacy_seller_role_is_treated_as_owner_for_public_listing_visibility(): void
+    {
+        $sellerRole = Role::firstOrCreate(
+            ['name' => 'seller'],
+            ['display_name' => 'Propriétaire historique', 'is_active' => true],
+        );
+        $legacyOwner = User::factory()->create([
+            'is_active' => true,
+            'account_status' => 'active',
+        ]);
+        $legacyOwner->roles()->attach($sellerRole);
+
+        Listing::create([
+            'owner_id' => $legacyOwner->id,
+            'title' => 'Maison propriétaire historique',
+            'neighborhood' => 'Himbi',
+            'monthly_rent' => 180,
+            'currency' => 'USD',
+            'bedrooms' => 2,
+            'description' => 'Annonce d’un ancien compte vendeur.',
+            'status' => 'published',
+            'availability_status' => 'available',
+        ]);
+
+        $this->getJson('/api/v1/annonces')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.title', 'Maison propriétaire historique');
+    }
+
     public function test_public_owners_group_visible_homes_and_hide_owners_without_available_listings(): void
     {
         $ownerRole = Role::firstOrCreate(
