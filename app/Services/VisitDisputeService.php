@@ -133,8 +133,9 @@ class VisitDisputeService
     public function respond(VisitDisputeMessage $requestMessage, User $actor, string $body): VisitDisputeMessage
     {
         return DB::transaction(function () use ($requestMessage, $actor, $body) {
-            $locked = VisitDisputeMessage::query()->lockForUpdate()->findOrFail($requestMessage->id);
-            $dispute = VisitDispute::query()->lockForUpdate()->findOrFail($locked->dispute_id);
+            $messageReference = VisitDisputeMessage::query()->findOrFail($requestMessage->id);
+            $dispute = VisitDispute::query()->lockForUpdate()->findOrFail($messageReference->dispute_id);
+            $locked = VisitDisputeMessage::query()->lockForUpdate()->findOrFail($messageReference->id);
             $this->ensureOpen($dispute);
             abort_unless(in_array($locked->message_type, ['request', 'evidence_request'], true) && $locked->recipient_id === $actor->id && $locked->responded_at === null, 403);
             $response = VisitDisputeMessage::create([
@@ -144,7 +145,6 @@ class VisitDisputeService
             ]);
             $locked->responded_at = now();
             $locked->save();
-            $dispute = VisitDispute::query()->whereKey($locked->dispute_id)->lockForUpdate()->firstOrFail();
             $this->refreshPendingStatus($dispute, $actor);
             $this->event(
                 $dispute,
