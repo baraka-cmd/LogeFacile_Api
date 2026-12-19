@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Support\AdminPermissionCatalog;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -20,7 +21,19 @@ class CheckAdminPermission
             ], Response::HTTP_UNAUTHORIZED);
         }
 
-        if ($user->isAdmin() || ($permissions && $user->hasAnyPermission($permissions))) {
+        if (
+            !$user->canAccessApplication()
+            || (!$user->isAdmin() && !$user->hasRole('admin_staff'))
+            || !AdminPermissionCatalog::containsAll($permissions)
+        ) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Vous ne disposez pas de la permission nécessaire.',
+                'code' => 'FORBIDDEN',
+            ], Response::HTTP_FORBIDDEN);
+        }
+
+        if ($user->isAdmin() || ($permissions !== [] && $user->hasAnyPermission($permissions))) {
             return $next($request);
         }
 
