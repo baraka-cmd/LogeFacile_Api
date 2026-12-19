@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Listing;
+use App\Models\OwnerVerification\OwnerVerificationCase;
 use App\Models\User;
 use App\Models\User\Role;
 use App\Models\Visit;
@@ -33,6 +34,16 @@ class VisitWorkflowTest extends TestCase
 
         $this->owner = User::factory()->create(['is_active' => true]);
         $this->owner->roles()->attach($ownerRole);
+
+        OwnerVerificationCase::create([
+            'owner_id' => $this->owner->id,
+            'reference' => 'OV-TEST-' . $this->owner->id,
+            'representation_type' => 'owner',
+            'status' => 'approved',
+            'identity_status' => 'verified',
+            'authority_status' => 'verified',
+        ]);
+
         $this->owner->profile()->create([
             'first_name' => 'Jean',
             'last_name' => 'Kambale',
