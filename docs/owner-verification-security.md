@@ -18,6 +18,7 @@ php artisan db:seed --class=RolesAndPermissionsSeeder
 Les permissions ajoutées sont :
 
 - `admin.owners.view`
+- `admin.owners.view` (données de contact du propriétaire)
 - `admin.owners.verification.view`
 - `admin.owners.verification.assign`
 - `admin.owners.verification.review`
