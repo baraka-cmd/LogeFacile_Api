@@ -18,6 +18,7 @@ use App\Services\NotificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -79,7 +80,7 @@ class AdminSupportController extends Controller
             ->with(['user.profile', 'listing.image', 'listing.owner.profile', 'visit.listing', 'visit.tenant.profile', 'visit.owner.profile', 'assignedAgent.profile', 'messages.user.profile'])
             ->withCount('messages')
             ->findOrFail($ticketId);
-        $this->authorize('view', $ticket);
+        Gate::forUser($request->user())->authorize('view', $ticket);
 
         DB::transaction(function () use ($ticket) {
             $ticket->messages()
@@ -205,7 +206,7 @@ class AdminSupportController extends Controller
     public function attachment(int $ticketId): BinaryFileResponse|JsonResponse
     {
         $ticket = SupportTicket::query()->findOrFail($ticketId);
-        $this->authorize('viewAttachments', $ticket);
+        Gate::forUser(auth()->user())->authorize('viewAttachments', $ticket);
         if (! $ticket->attachment || ! Storage::disk('local')->exists($ticket->attachment)) {
             return response()->json(['success' => false, 'message' => 'Pièce jointe introuvable.'], Response::HTTP_NOT_FOUND);
         }
