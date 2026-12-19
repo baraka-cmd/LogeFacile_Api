@@ -187,12 +187,14 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'user.active'])->group(function
         ->middleware('role:owner');
 
     // ============ VÉRIFICATION IMMOBILIÈRE DU PROPRIÉTAIRE ============
-    Route::prefix('owner/verification')->middleware('role:owner')->group(function () {
+    Route::prefix('owner/verification')->middleware(['role:owner', 'throttle:owner-verification-actions'])->group(function () {
         Route::get('/', [OwnerVerificationController::class, 'show']);
         Route::post('/', [OwnerVerificationController::class, 'store']);
         Route::get('/history', [OwnerVerificationController::class, 'history']);
         Route::patch('/{case}', [OwnerVerificationController::class, 'update'])->whereNumber('case');
-        Route::post('/{case}/documents', [OwnerVerificationController::class, 'uploadDocument'])->whereNumber('case');
+        Route::post('/{case}/documents', [OwnerVerificationController::class, 'uploadDocument'])
+            ->middleware('throttle:owner-verification-upload')
+            ->whereNumber('case');
         Route::delete('/{case}/documents/{document}', [OwnerVerificationController::class, 'removeDocument'])
             ->whereNumber(['case', 'document']);
         Route::post('/{case}/submit', [OwnerVerificationController::class, 'submit'])->whereNumber('case');
