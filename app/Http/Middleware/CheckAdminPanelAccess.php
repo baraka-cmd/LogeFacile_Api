@@ -142,14 +142,20 @@ class CheckAdminPanelAccess
         if (preg_match('#^users/[^/]+/role$#', $path)) {
             return 'admin.users.manage_roles';
         }
-        if (preg_match('#^users/[^/]+/(?:suspend|deactivate)$#', $path)) {
+        if (preg_match('#^users/[^/]+/suspend$#', $path)) {
             return 'admin.users.suspend';
+        }
+        if (preg_match('#^users/[^/]+/deactivate$#', $path)) {
+            return 'admin.users.deactivate';
         }
         if (preg_match('#^users/[^/]+/(?:ban|unban)$#', $path)) {
             return 'admin.users.ban';
         }
-        if (preg_match('#^users/[^/]+/(?:activate|unsuspend)$#', $path)) {
-            return 'admin.users.update';
+        if (preg_match('#^users/[^/]+/activate$#', $path)) {
+            return 'admin.users.activate';
+        }
+        if (preg_match('#^users/[^/]+/unsuspend$#', $path)) {
+            return 'admin.users.suspend';
         }
         if (preg_match('#^users/[^/]+/restore$#', $path)) {
             return 'admin.users.restore';
