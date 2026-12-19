@@ -231,8 +231,8 @@ class AdminReportService
                 ->diffInMinutes(CarbonImmutable::parse($response->first_response_at), false));
         }
         $withoutOwnerResponse = (clone $created)->whereDoesntHave('statusHistories', fn (Builder $q) => $q
-            ->whereColumn('changed_by', 'visits.owner_id')
-            ->whereColumn('created_at', '>=', 'visits.created_at'));
+            ->whereColumn('visit_status_histories.changed_by', 'visits.owner_id')
+            ->whereColumn('visit_status_histories.created_at', '>=', 'visits.created_at'));
 
         return [
             'summary' => [
@@ -457,8 +457,8 @@ class AdminReportService
                 ->when(!empty($f['status']), fn ($q) => $q->where('visits.status', $f['status']))
                 ->distinct()->count('visits.id');
             $withoutOwnerResponse = (clone $created)->whereDoesntHave('statusHistories', fn (Builder $q) => $q
-                ->whereColumn('changed_by', 'visits.owner_id')
-                ->whereColumn('created_at', '>=', 'visits.created_at'));
+                ->whereColumn('visit_status_histories.changed_by', 'visits.owner_id')
+                ->whereColumn('visit_status_histories.created_at', '>=', 'visits.created_at'));
             return [
                 'requests_received' => $created->count(),
                 'confirmations_in_period' => (int) ($events['confirmed'] ?? 0),
