@@ -33,6 +33,7 @@ class AdminNotificationController extends Controller
             }
 
             if ($request->has('priority') && !empty($request->query('priority'))) {
+                validator(['priority' => $request->query('priority')], ['priority' => ['required', 'in:low,normal,high,urgent']])->validate();
                 $query->where('priority', $request->query('priority'));
             }
 
@@ -85,7 +86,7 @@ class AdminNotificationController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de la récupération des notifications',
-                'error' => $e->getMessage(),
+                'error' => 'Une erreur interne est survenue.',
             ], 500);
         }
     }
@@ -119,7 +120,7 @@ class AdminNotificationController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de la récupération de la notification',
-                'error' => $e->getMessage(),
+                'error' => 'Une erreur interne est survenue.',
             ], 500);
         }
     }
@@ -159,7 +160,7 @@ class AdminNotificationController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de la récupération des notifications non lues',
-                'error' => $e->getMessage(),
+                'error' => 'Une erreur interne est survenue.',
             ], 500);
         }
     }
@@ -190,7 +191,7 @@ class AdminNotificationController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de la récupération des notifications lues',
-                'error' => $e->getMessage(),
+                'error' => 'Une erreur interne est survenue.',
             ], 500);
         }
     }
@@ -221,7 +222,7 @@ class AdminNotificationController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de la récupération des notifications archivées',
-                'error' => $e->getMessage(),
+                'error' => 'Une erreur interne est survenue.',
             ], 500);
         }
     }
@@ -253,7 +254,7 @@ class AdminNotificationController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de la récupération des notifications urgentes',
-                'error' => $e->getMessage(),
+                'error' => 'Une erreur interne est survenue.',
             ], 500);
         }
     }
@@ -285,7 +286,7 @@ class AdminNotificationController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de la récupération des notifications prioritaires',
-                'error' => $e->getMessage(),
+                'error' => 'Une erreur interne est survenue.',
             ], 500);
         }
     }
@@ -316,7 +317,7 @@ class AdminNotificationController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de la récupération des notifications par type',
-                'error' => $e->getMessage(),
+                'error' => 'Une erreur interne est survenue.',
             ], 500);
         }
     }
@@ -331,7 +332,7 @@ class AdminNotificationController extends Controller
         $this->authorizeNotifications($request);
 
         try {
-            $limit = $request->query('limit', 20);
+            $limit = max(1, min(100, (int) $request->query('limit', 20)));
 
             $notifications = $this->forActor($request)->orderByDesc('created_at')
                 ->limit($limit)
@@ -349,7 +350,7 @@ class AdminNotificationController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de la récupération des notifications récentes',
-                'error' => $e->getMessage(),
+                'error' => 'Une erreur interne est survenue.',
             ], 500);
         }
     }
@@ -387,7 +388,7 @@ class AdminNotificationController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors du marquage comme lu',
-                'error' => $e->getMessage(),
+                'error' => 'Une erreur interne est survenue.',
             ], 500);
         }
     }
@@ -425,7 +426,7 @@ class AdminNotificationController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors du marquage comme non lu',
-                'error' => $e->getMessage(),
+                'error' => 'Une erreur interne est survenue.',
             ], 500);
         }
     }
@@ -455,7 +456,7 @@ class AdminNotificationController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors du marquage en masse',
-                'error' => $e->getMessage(),
+                'error' => 'Une erreur interne est survenue.',
             ], 500);
         }
     }
@@ -470,7 +471,7 @@ class AdminNotificationController extends Controller
         $this->authorizeNotifications($request, true);
 
         try {
-            $ids = $request->input('ids', []);
+            $ids = $request->validate(['ids' => ['required', 'array', 'min:1', 'max:100'], 'ids.*' => ['required', 'integer', 'distinct']])['ids'];
 
             if (empty($ids)) {
                 return response()->json([
@@ -494,7 +495,7 @@ class AdminNotificationController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors du marquage en masse',
-                'error' => $e->getMessage(),
+                'error' => 'Une erreur interne est survenue.',
             ], 500);
         }
     }
@@ -532,7 +533,7 @@ class AdminNotificationController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de l\'archivage',
-                'error' => $e->getMessage(),
+                'error' => 'Une erreur interne est survenue.',
             ], 500);
         }
     }
@@ -570,7 +571,7 @@ class AdminNotificationController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors du désarchivage',
-                'error' => $e->getMessage(),
+                'error' => 'Une erreur interne est survenue.',
             ], 500);
         }
     }
@@ -602,7 +603,7 @@ class AdminNotificationController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de l\'archivage en masse',
-                'error' => $e->getMessage(),
+                'error' => 'Une erreur interne est survenue.',
             ], 500);
         }
     }
@@ -641,7 +642,7 @@ class AdminNotificationController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de l\'archivage en masse',
-                'error' => $e->getMessage(),
+                'error' => 'Une erreur interne est survenue.',
             ], 500);
         }
     }
@@ -676,7 +677,7 @@ class AdminNotificationController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de la suppression',
-                'error' => $e->getMessage(),
+                'error' => 'Une erreur interne est survenue.',
             ], 500);
         }
     }
@@ -703,7 +704,7 @@ class AdminNotificationController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de la suppression en masse',
-                'error' => $e->getMessage(),
+                'error' => 'Une erreur interne est survenue.',
             ], 500);
         }
     }
@@ -730,7 +731,7 @@ class AdminNotificationController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de la suppression en masse',
-                'error' => $e->getMessage(),
+                'error' => 'Une erreur interne est survenue.',
             ], 500);
         }
     }
@@ -756,7 +757,7 @@ class AdminNotificationController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de la suppression totale',
-                'error' => $e->getMessage(),
+                'error' => 'Une erreur interne est survenue.',
             ], 500);
         }
     }
@@ -792,7 +793,7 @@ class AdminNotificationController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de la suppression en masse',
-                'error' => $e->getMessage(),
+                'error' => 'Une erreur interne est survenue.',
             ], 500);
         }
     }
@@ -827,7 +828,7 @@ class AdminNotificationController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de la récupération des statistiques',
-                'error' => $e->getMessage(),
+                'error' => 'Une erreur interne est survenue.',
             ], 500);
         }
     }
@@ -856,7 +857,7 @@ class AdminNotificationController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de la récupération du nombre',
-                'error' => $e->getMessage(),
+                'error' => 'Une erreur interne est survenue.',
             ], 500);
         }
     }
@@ -886,7 +887,7 @@ class AdminNotificationController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de la récupération par type',
-                'error' => $e->getMessage(),
+                'error' => 'Une erreur interne est survenue.',
             ], 500);
         }
     }
@@ -916,7 +917,7 @@ class AdminNotificationController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de la récupération par priorité',
-                'error' => $e->getMessage(),
+                'error' => 'Une erreur interne est survenue.',
             ], 500);
         }
     }
