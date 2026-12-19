@@ -268,7 +268,10 @@ class AdminReportService
             'summary' => [
                 'created' => (clone $created)->count(),
                 'currently_published' => (clone $published)->count(),
-                'currently_hidden' => ListingReview::query()->where('status', '!=', 'published')->when(!empty($f['listing_id']), fn ($q) => $q->where('listing_id', (int) $f['listing_id']))->count(),
+                'currently_hidden' => ListingReview::query()->where('status', 'hidden')->when(!empty($f['listing_id']), fn ($q) => $q->where('listing_id', (int) $f['listing_id']))->count(),
+                'currently_pending' => ListingReview::query()->where('status', 'pending')->when(!empty($f['listing_id']), fn ($q) => $q->where('listing_id', (int) $f['listing_id']))->count(),
+                'currently_rejected' => ListingReview::query()->where('status', 'rejected')->when(!empty($f['listing_id']), fn ($q) => $q->where('listing_id', (int) $f['listing_id']))->count(),
+                'currently_removed' => ListingReview::query()->where('status', 'removed')->when(!empty($f['listing_id']), fn ($q) => $q->where('listing_id', (int) $f['listing_id']))->count(),
                 'published_average_rating' => round((float) ((clone $published)->avg('rating') ?? 0), 2),
                 'period_average_rating' => round((float) (ListingReview::query()->where('status', 'published')->when(!empty($f['listing_id']), fn ($q) => $q->where('listing_id', (int) $f['listing_id']))->when(!empty($f['rating']), fn ($q) => $q->where('rating', (int) $f['rating']))->where('created_at', '>=', $from)->where('created_at', '<', $to)->avg('rating') ?? 0), 2),
                 'reviews_with_reports_in_period' => (clone $reports)->distinct('listing_review_id')->count('listing_review_id'),
@@ -280,6 +283,9 @@ class AdminReportService
             'series' => $this->series($created, 'created_at', $start, $end, $tz, $group),
             'breakdown' => [
                 'ratings' => $ratingRows,
+                'current_statuses' => ListingReview::query()->when(!empty($f['listing_id']), fn ($q) => $q->where('listing_id', (int) $f['listing_id']))
+                    ->selectRaw('status as label, COUNT(*) as value')->groupBy('status')->orderByDesc('value')->get()
+                    ->map(fn ($r) => ['label' => (string) $r->label, 'value' => (int) $r->value])->all(),
                 'report_statuses' => collect($reportStatuses)->map(fn ($v, $k) => ['label' => (string) $k, 'value' => (int) $v])->values()->all(),
             ],
             'unavailable_metrics' => [
