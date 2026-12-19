@@ -365,8 +365,12 @@ class AdminReportService
         if (!empty($f['category'])) $resolvedInPeriod->where('category', $f['category']);
         if (!empty($f['priority'])) $resolvedInPeriod->where('priority', $f['priority']);
         $firstReplies = DB::table('ticket_messages')
-            ->selectRaw('ticket_id, MIN(created_at) as first_response_at')
-            ->where('sender_type', 'admin')->whereNull('deleted_at')->groupBy('ticket_id');
+            ->join('support_tickets as reply_tickets', 'reply_tickets.id', '=', 'ticket_messages.ticket_id')
+            ->selectRaw('ticket_messages.ticket_id, MIN(ticket_messages.created_at) as first_response_at')
+            ->where('ticket_messages.sender_type', 'admin')
+            ->whereNull('ticket_messages.deleted_at')
+            ->whereColumn('ticket_messages.created_at', '>=', 'reply_tickets.created_at')
+            ->groupBy('ticket_messages.ticket_id');
         $replyQuery = DB::table('support_tickets as tickets')
             ->joinSub($firstReplies, 'first_replies', fn ($join) => $join->on('first_replies.ticket_id', '=', 'tickets.id'))
             ->where('tickets.created_at', '>=', $from)->where('tickets.created_at', '<', $to)
@@ -395,7 +399,10 @@ class AdminReportService
                 'resolved_at_timestamp_in_period' => (clone $resolvedInPeriod)->count(),
                 'currently_resolved' => (clone $currentTickets)->where('status', 'resolved')->count(),
                 'currently_closed' => (clone $currentTickets)->where('status', 'closed')->count(),
-                'tickets_without_human_reply_in_period' => (clone $created)->whereDoesntHave('messages', fn (Builder $q) => $q->where('sender_type', 'admin'))->count(),
+                'tickets_without_human_reply_in_period' => (clone $created)->whereDoesntHave('messages', fn (Builder $q) => $q
+                    ->where('sender_type', 'admin')
+                    ->whereNull('ticket_messages.deleted_at')
+                    ->whereColumn('ticket_messages.created_at', '>=', 'support_tickets.created_at'))->count(),
                 'human_first_reply_count' => $replyCount,
                 'average_first_reply_minutes' => $replyCount === 0 ? null : round($replyDelayTotal / $replyCount, 2),
             ],
@@ -527,8 +534,12 @@ class AdminReportService
                 }
             }
             $firstReplies = DB::table('ticket_messages')
-                ->selectRaw('ticket_id, MIN(created_at) as first_response_at')
-                ->where('sender_type', 'admin')->whereNull('deleted_at')->groupBy('ticket_id');
+                ->join('support_tickets as reply_tickets', 'reply_tickets.id', '=', 'ticket_messages.ticket_id')
+                ->selectRaw('ticket_messages.ticket_id, MIN(ticket_messages.created_at) as first_response_at')
+                ->where('ticket_messages.sender_type', 'admin')
+                ->whereNull('ticket_messages.deleted_at')
+                ->whereColumn('ticket_messages.created_at', '>=', 'reply_tickets.created_at')
+                ->groupBy('ticket_messages.ticket_id');
             $replyQuery = DB::table('support_tickets as tickets')
                 ->joinSub($firstReplies, 'first_replies', fn ($join) => $join->on('first_replies.ticket_id', '=', 'tickets.id'))
                 ->where('tickets.created_at', '>=', $from)->where('tickets.created_at', '<', $to);
