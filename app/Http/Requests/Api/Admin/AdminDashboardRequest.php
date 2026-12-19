@@ -1,9 +1,9 @@
 <?php
 
-namespace App\\Http\\Requests\\Api\\Admin;
+namespace App\Http\Requests\Api\Admin;
 
-use Illuminate\\Foundation\\Http\\FormRequest;
-use Illuminate\\Validation\\Validator;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Validator;
 
 class AdminDashboardRequest extends FormRequest
 {
@@ -45,12 +45,12 @@ class AdminDashboardRequest extends FormRequest
                 }
 
                 try {
-                    $from = new \\DateTimeImmutable($this->input('from'));
-                    $to = new \\DateTimeImmutable($this->input('to'));
+                    $from = new \DateTimeImmutable($this->input('from'));
+                    $to = new \DateTimeImmutable($this->input('to'));
                     if ($from->diff($to)->days > 365) {
                         $validator->errors()->add('to', 'La période personnalisée ne peut pas dépasser 366 jours.');
                     }
-                } catch (\\Throwable) {
+                } catch (\Throwable) {
                     // Les règles de format gèrent déjà les dates invalides.
                 }
             },
