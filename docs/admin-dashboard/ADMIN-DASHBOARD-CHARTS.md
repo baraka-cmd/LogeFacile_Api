@@ -8,6 +8,8 @@
 - Avis créés et signalements d'avis créés : regroupés à partir de leurs dates de création.
 - Tickets de support créés : regroupés à partir de `support_tickets.created_at`.
 - Répartition des annonces publiées et normalement modérées par quartier et type de logement.
+- Les quartiers sont regroupés après suppression des espaces périphériques et normalisation de la casse ; les synonymes géographiques ne sont pas fusionnés sans référentiel canonique.
+- Les types de logement sont restitués avec des libellés français à partir des valeurs du référentiel existant.
 - Répartition des visites créées pendant la période par chacun des neuf statuts canoniques.
 
 ## Limites historiques
