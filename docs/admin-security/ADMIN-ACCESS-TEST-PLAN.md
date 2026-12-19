@@ -7,6 +7,7 @@ Fichier principal : `tests/Feature/AdminPermissionCatalogTest.php`.
 Les tests couvrent :
 
 - Toutes les permissions citées par le middleware sont présentes dans le catalogue.
+- Chaque route `admin.panel` est vérifiée automatiquement : elle doit être associée à une permission connue du catalogue.
 - Les permissions attribuables sont un sous-ensemble du catalogue.
 - Le seeder persiste toutes les permissions du catalogue.
 - Les six permissions canoniques et la colonne `roles.lock_version` sont créées par migration.
