@@ -204,6 +204,15 @@ class AdminListingReviewService
             return [$review->fresh(['listing', 'tenant']), $event];
         });
 
+        AdminLog::log(
+            $actor,
+            'moderate_listing_review',
+            'listing_reviews',
+            'Décision administrative de modération d’un avis immobilier.',
+            ['review_status' => $result[1]->old_status],
+            ['review_status' => $result[1]->new_status, 'action' => $action, 'review_id' => $reviewId],
+        );
+
         if (in_array($action, ['hide', 'restore'], true)) {
             try {
                 $this->notifications->notifyListingReviewModerated($result[0], $result[0]->status, (int) $result[1]->id);
@@ -304,6 +313,15 @@ class AdminListingReviewService
                 'new_report_status' => $reportStatus,
             ];
         });
+
+        AdminLog::log(
+            $actor,
+            'resolve_listing_review_report',
+            'listing_reviews',
+            'Résolution administrative d’un signalement d’avis immobilier.',
+            ['review_status' => $result['old_review_status'], 'report_status' => $result['old_report_status']],
+            ['review_status' => $result['new_review_status'], 'report_status' => $result['new_report_status'], 'report_id' => $reportId, 'decision' => $decision],
+        );
 
         if (in_array($decision, ['hide', 'keep'], true)) {
             try {
