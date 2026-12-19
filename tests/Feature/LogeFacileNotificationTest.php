@@ -7,6 +7,7 @@ use App\Models\ListingFavorite;
 use App\Models\Support\Notification;
 use App\Models\User;
 use App\Models\User\Role;
+use App\Services\NotificationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -40,6 +41,23 @@ class LogeFacileNotificationTest extends TestCase
         $this->tenant->roles()->attach($tenantRole);
         $this->otherTenant = User::factory()->create(['is_active' => true]);
         $this->otherTenant->roles()->attach($tenantRole);
+    }
+
+
+    public function test_registration_welcome_notification_is_idempotent(): void
+    {
+        $user = User::factory()->create(['is_active' => true]);
+        $service = app(NotificationService::class);
+
+        $service->notifyAccountRegistered($user);
+        $service->notifyAccountRegistered($user);
+
+        $this->assertDatabaseCount('notifications', 1);
+        $this->assertDatabaseHas('notifications', [
+            'user_id' => $user->id,
+            'deduplication_key' => 'account:'.$user->id.':registered',
+            'target_type' => 'account',
+        ]);
     }
 
     public function test_notification_routes_are_isolated_by_account(): void
