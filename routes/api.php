@@ -496,6 +496,10 @@ Route::prefix('v1/admin')->middleware(['auth:sanctum', 'user.active', 'admin.pan
     });
 
     Route::get('/listing-reviews', [AdminListingReviewController::class, 'index']);
+    Route::get('/listing-reviews/{review}/history', [AdminListingReviewController::class, 'history'])->whereNumber('review');
+    Route::get('/listing-reviews/{review}/reports', [AdminListingReviewController::class, 'reportsForReview'])->whereNumber('review');
+    Route::get('/listing-reviews/{review}', [AdminListingReviewController::class, 'show'])->whereNumber('review');
+    Route::patch('/listing-reviews/{review}/moderation', [AdminListingReviewController::class, 'moderate'])->whereNumber('review');
 
     Route::prefix('owners')->group(function () {
         Route::get('/', [AdminOwnerController::class, 'index']);
