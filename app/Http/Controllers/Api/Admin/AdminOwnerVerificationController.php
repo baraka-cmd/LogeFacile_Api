@@ -41,8 +41,13 @@ class AdminOwnerVerificationController extends Controller
 
         $actor = $request->user();
         $query = OwnerVerificationCase::query()
-            ->with(['owner.profile', 'assignedAgent'])
-            ->withCount(['documents', 'requests as open_corrections_count' => fn ($q) => $q->where('status', 'open')]);
+            ->with([
+                'owner' => fn ($owner) => $owner->withCount('listings'),
+                'owner.profile',
+                'assignedAgent',
+            ])
+            ->withCount(['documents', 'requests as open_corrections_count' => fn ($q) => $q->where('status', 'open')])
+            ->withMax('events', 'created_at');
 
         if (!$actor->isAdmin()) {
             if ($actor->hasPermission('admin.owners.verification.assign')) {
@@ -131,6 +136,7 @@ class AdminOwnerVerificationController extends Controller
         $this->assertCaseVisible($request->user(), $case);
         Gate::authorize('view', $case);
         $case->load(['owner.profile', 'assignedAgent', 'documents.reviewer', 'requests.requester', 'requests.document']);
+        $case->loadMax('events', 'created_at');
 
         return response()->json(['success' => true, 'data' => $this->formatCase($case, true)]);
     }
@@ -386,6 +392,8 @@ class AdminOwnerVerificationController extends Controller
             'submitted_at' => $case->submitted_at?->toIso8601String(),
             'review_started_at' => $case->review_started_at?->toIso8601String(),
             'decided_at' => $case->decided_at?->toIso8601String(),
+            'last_activity_at' => $case->events_max_created_at?->toIso8601String()
+                ?? $case->updated_at?->toIso8601String(),
             'decision_reason' => $case->decision_reason,
             'assigned_agent' => $case->assignedAgent ? [
                 'id' => $case->assignedAgent->id,
@@ -399,6 +407,7 @@ class AdminOwnerVerificationController extends Controller
                 'created_at' => $owner->created_at?->toIso8601String(),
                 'account_status' => $owner->account_status,
                 'is_active' => (bool) $owner->is_active,
+                'listings_count' => (int) ($owner->listings_count ?? 0),
             ] : null,
             'documents_count' => $case->documents_count ?? $case->documents->count(),
             'open_corrections_count' => $case->open_corrections_count ?? $case->requests->where('status', 'open')->count(),
