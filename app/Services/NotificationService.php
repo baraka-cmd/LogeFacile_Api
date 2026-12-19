@@ -86,6 +86,61 @@ class NotificationService
     }
 
 
+    public function notifyOwnerModerationDecision(
+        Listing $listing,
+        string $action,
+        int $eventId,
+    ): void {
+        if (! $listing->owner_id
+            || ! $this->notificationsEnabled($listing->owner_id, 'listing_updates')) {
+            return;
+        }
+
+        [$title, $body, $type] = match ($action) {
+            'mark_compliant' => [
+                'Annonce examinée',
+                'Votre annonce a été déclarée conforme. Sa visibilité dépend toujours de son état de publication et de disponibilité.',
+                'listing_moderation_compliant',
+            ],
+            'flag' => [
+                'Annonce signalée pour examen',
+                'Votre annonce nécessite une vérification complémentaire et peut être temporairement masquée.',
+                'listing_moderation_flagged',
+            ],
+            'start_review' => [
+                'Examen de votre annonce en cours',
+                'Votre annonce est en cours d’examen par l’équipe de modération.',
+                'listing_moderation_review',
+            ],
+            'remove' => [
+                'Annonce retirée par la plateforme',
+                'Votre annonce a été retirée à la suite d’une décision de modération. Consultez votre espace pour connaître les suites possibles.',
+                'listing_moderation_removed',
+            ],
+            'reinstate' => [
+                'Restriction administrative levée',
+                'La restriction administrative a été levée. La publication reste soumise à votre propre état de publication et de disponibilité.',
+                'listing_moderation_reinstated',
+            ],
+            default => [
+                'Mise à jour de modération',
+                'La situation administrative de votre annonce a été mise à jour.',
+                'listing_moderation_updated',
+            ],
+        };
+
+        $this->createOnce(
+            $listing->owner_id,
+            $type,
+            $title,
+            $body,
+            ['annonce_id' => $listing->id, 'listing_id' => $listing->id, 'moderation_event_id' => $eventId],
+            'listing:'.$listing->id.':moderation-event:'.$eventId,
+            'listing',
+            (string) $listing->id,
+        );
+    }
+
     public function notifyListingReviewPublished(ListingReview $review): void
     {
         $review->loadMissing('listing');
