@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Listing;
+use App\Models\OwnerVerification\OwnerVerificationCase;
 use App\Models\User;
 use App\Models\Visit;
 use App\Models\User\Role;
@@ -29,6 +30,15 @@ class ListingApiTest extends TestCase
 
         $this->ownerA = User::factory()->create(['is_active' => true]);
         $this->ownerA->roles()->attach($ownerRole);
+
+        OwnerVerificationCase::create([
+            'owner_id' => $this->ownerA->id,
+            'reference' => 'OV-TEST-' . $this->ownerA->id,
+            'representation_type' => 'owner',
+            'status' => 'approved',
+            'identity_status' => 'verified',
+            'authority_status' => 'verified',
+        ]);
 
         $this->ownerB = User::factory()->create(['is_active' => true]);
         $this->ownerB->roles()->attach($ownerRole);
