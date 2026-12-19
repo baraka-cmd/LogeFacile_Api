@@ -9,15 +9,16 @@
 - `03-api-database-models-migrations.md` — modèles, relations et migrations.
 - `04-api-security-permissions.md` — contrôles d'accès et risques.
 - `05-api-tests-and-results.md` — tests identifiés et résultats CI.
-- `05-ci-status-review.md` — historique CI initial par SHA.
+- `05-ci-status-review.md` — historique CI par SHA.
 - `10-dependencies-and-risks.md` — dépendances, visites, support, KYC et legacy.
 - `11-phase-0-acceptance-report.md` — verdict et conditions de levée.
 - `12-admin-access-phase-3-review.md` — revue de la branche de refonte des permissions.
+- `13-admin-navigation-phase-2-review.md` — revue de la branche d'alignement Phase 2.
 
-## État de validation
-La CI API sur la branche d'audit a réussi : tests Laravel complets, migrations + seeders sur MariaDB 10.4 et régression annonces propriétaire. La Phase 0 reste néanmoins bloquée par la baseline divergente, les scénarios de sécurité spécifiques, les branches Phase 2/3 non intégrées et les décisions d'assignabilité des permissions critiques.
+## Validation
+- Main + audit documentaire : CI Laravel et migrations MariaDB 10.4 réussies.
+- Phase 2 API : CI réussie sur la branche ciblant `logefacile-phase-1`.
+- Phase 3 API : migrations réussies, mais PHPUnit échoue (ParseError PHP et test de doublon de rôle).
 
-## Limites
-Lecture distante statique et CI isolée. Aucun accès à l'état local ou à la base déployée. Aucune migration exécutée sur une base utilisateur.
-
-**Règle Git :** aucun merge dans `main` pendant la Phase 0.
+## Limites et décision
+La baseline n'est pas consolidée, les tests de sécurité spécifiques restent à faire et les branches Phase 2/3 ne sont pas réconciliées. Aucun merge n'est autorisé pendant la Phase 0.
