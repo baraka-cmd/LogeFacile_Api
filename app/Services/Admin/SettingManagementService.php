@@ -140,6 +140,12 @@ class SettingManagementService
             throw $exception;
         }
 
+        if (in_array($setting->key, ['contact_phone', 'whatsapp_number'], true)) {
+            $rawPhone = trim((string) $value);
+            $digits = preg_replace('/\\D+/', '', $rawPhone) ?? '';
+            $value = str_starts_with($rawPhone, '+') ? '+'.$digits : $digits;
+        }
+
         $serializedValue = is_array($value) || is_object($value)
             ? json_encode($value, JSON_THROW_ON_ERROR)
             : (string) $value;
