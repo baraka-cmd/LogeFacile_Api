@@ -18,7 +18,7 @@ Les notifications métier utilisent le type de stockage existant `system` avec `
 ### Campagnes
 
 - Nom interne, titre, message, audience et canal.
-- Audiences contrôlées : `all`, `tenant`, `owner`. Les alias commerciaux ne sont pas proposés par le formulaire.
+- Audiences contrôlées : `all`, `tenant`, `owner`. Les alias commerciaux ne sont pas proposés par le formulaire. Le ciblage actuel applique uniquement le type de compte et l'état actif; les filtres par quartier/date/annonces publiées ne sont pas exposés tant que leur sémantique et les colonnes exactes n'ont pas été auditées.
 - Canal activé : `in_app` uniquement. Push, e-mail et SMS sont refusés tant qu'un fournisseur réel n'est pas configuré.
 - Prévisualisation calculée côté serveur.
 - Approbation/refus obligatoire pour l'audience globale. Le créateur ne peut ni approuver ni refuser sa propre campagne; le motif de refus est conservé.
@@ -29,9 +29,13 @@ Les notifications métier utilisent le type de stockage existant `system` avec `
 - Jobs idempotents, traitement par lots, résultats par destinataire, reprise des destinataires en échec.
 - Commande planifiée `notifications:dispatch-scheduled-campaigns` exécutée chaque minute; elle lance les campagnes arrivées à échéance et récupère les campagnes de traitement bloquées depuis 10 minutes.
 
+### Préférences
+
+Les campagnes respectent `all_notifications` lorsqu'une préférence explicite existe et la préférence configurable `platform_announcements` issue de `NotificationPreferenceRegistry`. Les préférences absentes conservent la valeur par défaut active.
+
 ### Sécurité
 
-- Les routes de campagne vérifient `admin.notifications.manage` ou `admin.notifications.broadcast` côté serveur.
+- L'inbox accepte `admin.notifications.view` en lecture et `admin.notifications.manage` pour les mutations. Les campagnes distinguent `admin.notifications.campaigns.view`, `admin.notifications.campaigns.manage` et `admin.notifications.broadcast` côté middleware et contrôleur.
 - Les notifications administratives sont strictement filtrées par `user_id` de l'agent connecté; un identifiant appartenant à un autre agent retourne 404.
 - Les audiences ne reçoivent jamais de requête SQL libre depuis Flutter.
 - Les listes de destinataires exposent le nom et le statut, pas les coordonnées.
