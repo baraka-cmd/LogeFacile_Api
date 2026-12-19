@@ -187,7 +187,7 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'user.active'])->group(function
         ->middleware('role:owner');
 
     Route::prefix('owner/verification')
-        ->middleware(['role:owner', 'throttle:owner-verification-actions'])
+        ->middleware(['role:owner,seller', 'throttle:owner-verification-actions'])
         ->group(function () {
             Route::get('/', [OwnerVerificationController::class, 'show']);
             Route::get('/history', [OwnerVerificationController::class, 'history']);
