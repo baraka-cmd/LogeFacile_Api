@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Listing;
 use App\Models\ListingFavorite;
 use App\Models\ListingReview;
+use App\Models\ListingReviewReport;
 use App\Models\VisitDispute;
 use App\Models\Support\SupportTicket;
 use App\Models\Support\TicketMessage;
@@ -16,6 +17,25 @@ use Illuminate\Support\Facades\DB;
 
 class NotificationService
 {
+    public function notifyAccountRegistered(User $user): void
+    {
+        $this->createOnce(
+            (int) $user->id,
+            'system',
+            'Bienvenue sur LogeFacile',
+            'Votre compte est créé. Vous pouvez maintenant découvrir les logements et gérer vos demandes de visite.',
+            ['account_id' => $user->id, 'account_type' => $user->isOwner() ? 'owner' : 'tenant'],
+            'account:'.$user->id.':registered',
+            'account',
+            (string) $user->id,
+        );
+    }
+
+    /**
+     * A public support reply is an essential service notification and is not
+     * controlled by optional marketing or chat notification preferences.
+     */
+
     /**
      * A public support reply is an essential service notification and is not
      * controlled by optional marketing or chat notification preferences.
@@ -146,14 +166,15 @@ class NotificationService
         $staff = User::query()
             ->where('is_active', true)
             ->where('account_status', 'active')
-            ->whereHas('roles', fn ($roles) => $roles
-                ->where('roles.is_active', true)
-                ->whereIn('roles.name', ['admin', 'admin_staff']))
             ->where(function ($query) {
-                $query->whereHas('roles', fn ($roles) => $roles->where('roles.name', 'admin'))
-                    ->orWhereHas('roles.permissions', fn ($permissions) => $permissions
-                        ->where('permissions.is_active', true)
-                        ->where('permissions.name', 'admin.support.view'));
+                $query->whereHas('roles', fn ($roles) => $roles
+                    ->where('roles.name', 'admin')
+                    ->where('roles.is_active', true))
+                    ->orWhereHas('roles', fn ($roles) => $roles
+                        ->where('roles.is_active', true)
+                        ->whereHas('permissions', fn ($permissions) => $permissions
+                            ->where('permissions.is_active', true)
+                            ->where('permissions.name', 'admin.support.view')));
             })
             ->get();
 
@@ -171,6 +192,7 @@ class NotificationService
                 'support-ticket:'.$ticket->id.':urgent-created:user:'.$recipient->id,
                 'support_ticket',
                 (string) $ticket->id,
+                'urgent',
             );
         }
     }
@@ -336,6 +358,47 @@ class NotificationService
         );
     }
 
+    public function notifyListingReviewReported(ListingReviewReport $report): void
+    {
+        $report->loadMissing('review.listing');
+        $review = $report->review;
+        if (! $review) {
+            return;
+        }
+
+        $staff = User::query()
+            ->where('is_active', true)
+            ->where('account_status', 'active')
+            ->where(function ($query) {
+                $query->whereHas('roles', fn ($roles) => $roles
+                    ->where('roles.name', 'admin')
+                    ->where('roles.is_active', true))
+                    ->orWhereHas('roles', fn ($roles) => $roles
+                        ->where('roles.is_active', true)
+                        ->whereHas('permissions', fn ($permissions) => $permissions
+                            ->where('permissions.is_active', true)
+                            ->whereIn('permissions.name', ['admin.listing_reviews.view_reports', 'admin.listing_reviews.moderate', 'moderate-review'])));
+            })
+            ->get();
+
+        foreach ($staff as $recipient) {
+            if (! $recipient->canAccessApplication()) {
+                continue;
+            }
+            $this->createOnce(
+                (int) $recipient->id,
+                'system',
+                'Nouvel avis signalé',
+                'Un avis sur un logement a été signalé et nécessite un examen.',
+                ['review_report_id' => $report->id, 'review_id' => $review->id, 'listing_id' => $review->listing_id],
+                'listing-review-report:'.$report->id.':staff:'.$recipient->id,
+                'listing_review_report',
+                (string) $report->id,
+            );
+        }
+    }
+
+
     public function notifyListingReviewPublished(ListingReview $review): void
     {
         $review->loadMissing('listing');
@@ -444,6 +507,7 @@ class NotificationService
         string $deduplicationKey,
         string $targetType,
         string $targetId,
+        string $priority = 'normal',
     ): Notification {
         return DB::transaction(function () use (
             $userId,
@@ -454,13 +518,17 @@ class NotificationService
             $deduplicationKey,
             $targetType,
             $targetId,
+            $priority,
         ) {
-            $existing = Notification::query()
+            $existing = Notification::withTrashed()
                 ->where('user_id', $userId)
                 ->where('deduplication_key', $deduplicationKey)
                 ->first();
 
             if ($existing) {
+                if ($existing->trashed()) {
+                    $existing->restore();
+                }
                 return $existing;
             }
 
@@ -471,6 +539,7 @@ class NotificationService
                 'data' => $data,
                 'deduplication_key' => $deduplicationKey,
                 'type' => $type,
+                'priority' => $priority,
                 'target_type' => $targetType,
                 'target_id' => $targetId,
                 'is_read' => false,
