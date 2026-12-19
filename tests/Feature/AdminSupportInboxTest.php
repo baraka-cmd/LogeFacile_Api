@@ -423,6 +423,11 @@ class AdminSupportInboxTest extends TestCase
             'status' => 'closed',
         ])->assertStatus(409);
 
+        $this->ticket->update(['status' => 'pending']);
+        $this->patchJson('/api/v1/admin/support/tickets/'.$this->ticket->id.'/status', [
+            'status' => 'closed',
+        ])->assertStatus(409);
+
         $this->patchJson('/api/v1/admin/support/tickets/'.$this->ticket->id.'/status', [
             'status' => 'resolved',
         ])->assertOk();
