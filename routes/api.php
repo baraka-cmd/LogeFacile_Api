@@ -256,17 +256,17 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'user.active'])->group(function
         });
 
     // ============ CONTESTATIONS DES VISITES PAR LES PARTICIPANTS ============
-    Route::post('/visits/{visit}/disputes', [\App\\Http\\Controllers\\Api\\Visit\\VisitDisputeController::class, 'store'])
+    Route::post('/visits/{visit}/disputes', [\App\Http\Controllers\Api\Visit\VisitDisputeController::class, 'store'])
         ->whereNumber('visit')->middleware('throttle:5,1');
-    Route::get('/visits/{visit}/disputes', [\App\\Http\\Controllers\\Api\\Visit\\VisitDisputeController::class, 'forVisit'])
+    Route::get('/visits/{visit}/disputes', [\App\Http\Controllers\Api\Visit\VisitDisputeController::class, 'forVisit'])
         ->whereNumber('visit');
-    Route::get('/visit-disputes/{dispute}', [\App\\Http\\Controllers\\Api\\Visit\\VisitDisputeController::class, 'participantShow'])->whereNumber('dispute');
-    Route::get('/visit-disputes/{dispute}/messages', [\App\\Http\\Controllers\\Api\\Visit\\VisitDisputeController::class, 'participantMessages'])->whereNumber('dispute');
-    Route::post('/visit-disputes/{dispute}/evidence', [\App\\Http\\Controllers\\Api\\Visit\\VisitDisputeController::class, 'evidence'])
+    Route::get('/visit-disputes/{dispute}', [\App\Http\Controllers\Api\Visit\VisitDisputeController::class, 'participantShow'])->whereNumber('dispute');
+    Route::get('/visit-disputes/{dispute}/messages', [\App\Http\Controllers\Api\Visit\VisitDisputeController::class, 'participantMessages'])->whereNumber('dispute');
+    Route::post('/visit-disputes/{dispute}/evidence', [\App\Http\Controllers\Api\Visit\VisitDisputeController::class, 'evidence'])
         ->whereNumber('dispute')->middleware('throttle:5,1');
-    Route::get('/visit-disputes/{dispute}/evidences/{evidence}/download', [\App\\Http\\Controllers\\Api\\Visit\\VisitDisputeController::class, 'downloadEvidence'])
+    Route::get('/visit-disputes/{dispute}/evidences/{evidence}/download', [\App\Http\Controllers\Api\Visit\VisitDisputeController::class, 'downloadEvidence'])
         ->whereNumber(['dispute', 'evidence']);
-    Route::post('/visit-dispute-messages/{message}/response', [\App\\Http\\Controllers\\Api\\Visit\\VisitDisputeController::class, 'respond'])
+    Route::post('/visit-dispute-messages/{message}/response', [\App\Http\Controllers\Api\Visit\VisitDisputeController::class, 'respond'])
         ->whereNumber('message')->middleware('throttle:10,1');
 
     // ============ SIGNALEMENTS D’ANNONCES PAR LES LOCATAIRES ============
@@ -493,23 +493,23 @@ Route::prefix('v1/admin')->middleware(['auth:sanctum', 'user.active', 'admin.pan
         Route::get('/stats', [AdminVisitController::class, 'stats']);
         Route::get('/', [AdminVisitController::class, 'index']);
         Route::get('/{visit}/history', [AdminVisitController::class, 'history'])->whereNumber('visit');
-        Route::get('/{visit}/disputes', [\App\\Http\\Controllers\\Api\\Admin\\AdminVisitDisputeController::class, 'forVisit'])->whereNumber('visit');
-        Route::post('/{visit}/disputes', [\App\\Http\\Controllers\\Api\\Admin\\AdminVisitDisputeController::class, 'open'])->whereNumber('visit');
+        Route::get('/{visit}/disputes', [\App\Http\Controllers\Api\Admin\AdminVisitDisputeController::class, 'forVisit'])->whereNumber('visit');
+        Route::post('/{visit}/disputes', [\App\Http\Controllers\Api\Admin\AdminVisitDisputeController::class, 'open'])->whereNumber('visit');
         Route::get('/{visit}', [AdminVisitController::class, 'show'])->whereNumber('visit');
     });
 
     Route::prefix('visit-disputes')->group(function () {
-        Route::get('/', [\App\\Http\\Controllers\\Api\\Admin\\AdminVisitDisputeController::class, 'index']);
-        Route::get('/escalation-recipients', [\App\\Http\\Controllers\\Api\\Admin\\AdminVisitDisputeController::class, 'escalationRecipients']);
-        Route::get('/{dispute}/messages', [\App\\Http\\Controllers\\Api\\Admin\\AdminVisitDisputeController::class, 'messages'])->whereNumber('dispute');
-        Route::get('/{dispute}', [\App\\Http\\Controllers\\Api\\Admin\\AdminVisitDisputeController::class, 'show'])->whereNumber('dispute');
-        Route::patch('/{dispute}/assignment', [\App\\Http\\Controllers\\Api\\Admin\\AdminVisitDisputeController::class, 'assign'])->whereNumber('dispute');
-        Route::post('/{dispute}/requests', [\App\\Http\\Controllers\\Api\\Admin\\AdminVisitDisputeController::class, 'requestExplanation'])->whereNumber('dispute');
-        Route::post('/{dispute}/requests/evidence', [\App\\Http\\Controllers\\Api\\Admin\\AdminVisitDisputeController::class, 'requestEvidence'])->whereNumber('dispute');
-        Route::post('/{dispute}/dismiss', [\App\\Http\\Controllers\\Api\\Admin\\AdminVisitDisputeController::class, 'dismiss'])->whereNumber('dispute');
-        Route::post('/{dispute}/resolve', [\App\\Http\\Controllers\\Api\\Admin\\AdminVisitDisputeController::class, 'resolve'])->whereNumber('dispute');
-        Route::post('/{dispute}/escalate', [\App\\Http\\Controllers\\Api\\Admin\\AdminVisitDisputeController::class, 'escalate'])->whereNumber('dispute');
-        Route::get('/{dispute}/evidences/{evidence}/download', [\App\\Http\\Controllers\\Api\\Admin\\AdminVisitDisputeController::class, 'downloadEvidence'])->whereNumber(['dispute', 'evidence']);
+        Route::get('/', [\App\Http\Controllers\Api\Admin\AdminVisitDisputeController::class, 'index']);
+        Route::get('/escalation-recipients', [\App\Http\Controllers\Api\Admin\AdminVisitDisputeController::class, 'escalationRecipients']);
+        Route::get('/{dispute}/messages', [\App\Http\Controllers\Api\Admin\AdminVisitDisputeController::class, 'messages'])->whereNumber('dispute');
+        Route::get('/{dispute}', [\App\Http\Controllers\Api\Admin\AdminVisitDisputeController::class, 'show'])->whereNumber('dispute');
+        Route::patch('/{dispute}/assignment', [\App\Http\Controllers\Api\Admin\AdminVisitDisputeController::class, 'assign'])->whereNumber('dispute');
+        Route::post('/{dispute}/requests', [\App\Http\Controllers\Api\Admin\AdminVisitDisputeController::class, 'requestExplanation'])->whereNumber('dispute');
+        Route::post('/{dispute}/requests/evidence', [\App\Http\Controllers\Api\Admin\AdminVisitDisputeController::class, 'requestEvidence'])->whereNumber('dispute');
+        Route::post('/{dispute}/dismiss', [\App\Http\Controllers\Api\Admin\AdminVisitDisputeController::class, 'dismiss'])->whereNumber('dispute');
+        Route::post('/{dispute}/resolve', [\App\Http\Controllers\Api\Admin\AdminVisitDisputeController::class, 'resolve'])->whereNumber('dispute');
+        Route::post('/{dispute}/escalate', [\App\Http\Controllers\Api\Admin\AdminVisitDisputeController::class, 'escalate'])->whereNumber('dispute');
+        Route::get('/{dispute}/evidences/{evidence}/download', [\App\Http\Controllers\Api\Admin\AdminVisitDisputeController::class, 'downloadEvidence'])->whereNumber(['dispute', 'evidence']);
     });
 
     Route::get('/support/agents', [AdminSupportController::class, 'agents']);
