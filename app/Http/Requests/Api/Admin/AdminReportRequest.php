@@ -45,7 +45,7 @@ class AdminReportRequest extends FormRequest
             'priority' => ['sometimes', 'string', Rule::in(['low', 'medium', 'high', 'urgent'])],
             'format' => ['sometimes', 'string', Rule::in(['csv', 'xlsx', 'pdf'])],
             'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
-            'page' => ['sometimes', 'integer', 'min:1'],
+            'page' => ['sometimes', 'integer', 'min:1', 'max:100000'],
         ];
     }
 
