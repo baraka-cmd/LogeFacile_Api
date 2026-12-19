@@ -206,7 +206,7 @@ class LogeFacilePreferencesAndFaqTest extends TestCase
 
         (new FaqsSeeder)->run();
         $this->assertSame(
-            19,
+            20,
             Faq::query()->where('is_active', true)->count(),
         );
     }
