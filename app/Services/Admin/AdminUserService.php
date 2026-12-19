@@ -116,16 +116,30 @@ class AdminUserService
         $query = match ($section) {
             'visits' => Visit::query()
                 ->with('listing:id,title,neighborhood,monthly_rent,currency')
-                ->where(fn (Builder $visits) => $visits
-                    ->where('tenant_id', $user->id)
-                    ->orWhere('owner_id', $user->id))
+                ->where(function (Builder $visits) use ($user): void {
+                    if ($user->isOwner() && !$user->isTenant()) {
+                        $visits->where('owner_id', $user->id);
+                    } elseif ($user->isTenant() && !$user->isOwner()) {
+                        $visits->where('tenant_id', $user->id);
+                    } else {
+                        $visits->where('tenant_id', $user->id)
+                            ->orWhere('owner_id', $user->id);
+                    }
+                })
                 ->latest('created_at'),
             'reviews' => ListingReview::query()
                 ->with('listing:id,title,neighborhood')
                 ->withCount('reports')
-                ->where(fn (Builder $reviews) => $reviews
-                    ->where('tenant_id', $user->id)
-                    ->orWhereHas('listing', fn (Builder $listing) => $listing->where('owner_id', $user->id)))
+                ->where(function (Builder $reviews) use ($user): void {
+                    if ($user->isOwner() && !$user->isTenant()) {
+                        $reviews->whereHas('listing', fn (Builder $listing) => $listing->where('owner_id', $user->id));
+                    } elseif ($user->isTenant() && !$user->isOwner()) {
+                        $reviews->where('tenant_id', $user->id);
+                    } else {
+                        $reviews->where('tenant_id', $user->id)
+                            ->orWhereHas('listing', fn (Builder $listing) => $listing->where('owner_id', $user->id));
+                    }
+                })
                 ->latest('created_at'),
             'favorites' => ListingFavorite::query()
                 ->with('listing:id,title,neighborhood,monthly_rent,currency,availability_status')
