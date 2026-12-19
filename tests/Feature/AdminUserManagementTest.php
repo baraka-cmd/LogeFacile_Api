@@ -463,4 +463,23 @@ class AdminUserManagementTest extends TestCase
 
 
 
+    public function test_expired_timed_suspension_is_restored_by_the_server_side_status_check(): void
+    {
+        $tenant = $this->createUser('expired-suspension');
+        $this->attachRole($tenant, 'tenant');
+        $tenant->forceFill([
+            'is_active' => false,
+            'account_status' => 'suspended',
+            'suspension_reason' => 'Suspension temporaire de test.',
+            'suspension_ends_at' => now()->subMinute(),
+        ])->save();
+
+        $tenant->refresh()->restoreExpiredSuspension();
+
+        $this->assertTrue($tenant->fresh()->is_active);
+        $this->assertSame('active', $tenant->fresh()->account_status);
+        $this->assertNull($tenant->fresh()->suspension_ends_at);
+        $this->assertNull($tenant->fresh()->suspension_reason);
+    }
+
 }
