@@ -154,6 +154,8 @@ class AdminVisitDisputeController extends Controller
                 'body' => $m->body, 'response_due_at' => $m->response_due_at?->toISOString(),
                 'responded_at' => $m->responded_at?->toISOString(), 'created_at' => $m->created_at?->toISOString(),
             ])->values(),
+            'evidence_access' => request()->user()?->isAdmin()
+                || request()->user()?->hasAnyPermission(['admin.visit_disputes.view_evidence']),
             'evidences' => (request()->user()?->isAdmin() || request()->user()?->hasAnyPermission(['admin.visit_disputes.view_evidence']))
                 ? $dispute->evidences->map(fn ($e) => [
                 'id' => $e->id, 'submitted_by' => $e->submitted_by,
