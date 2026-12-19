@@ -48,7 +48,7 @@ class AdminReportService
             $comparisonKeys = [
                 'users' => ['registrations'],
                 'listings' => ['created', 'published_at_in_period'],
-                'visits' => ['requests_received', 'confirmations_in_period', 'completed_in_period', 'cancellations_in_period', 'expirations_in_period', 'rejections_in_period', 'no_show_declarations_in_period'],
+                'visits' => ['requests_received', 'confirmations_in_period', 'completed_in_period', 'cancellations_in_period', 'expirations_in_period', 'rejections_in_period', 'no_show_declarations_in_period', 'first_owner_responses_in_period', 'requests_without_owner_response'],
                 'reviews' => ['created', 'reports_received_in_period', 'owner_responses_in_period', 'published_reviews_without_owner_response'],
                 'support' => ['created', 'resolved_at_timestamp_in_period', 'human_first_reply_count'],
             ][$domain];
@@ -213,6 +213,27 @@ class AdminReportService
         $currentBreakdown = [];
         foreach (self::VISIT_STATUSES as $status) $currentBreakdown[] = ['label' => $status, 'value' => (int) ($current[$status] ?? 0)];
 
+        $firstOwnerResponses = DB::table('visit_status_histories as histories')
+            ->join('visits as visits', 'visits.id', '=', 'histories.visit_id')
+            ->where('visits.created_at', '>=', $from)->where('visits.created_at', '<', $to)
+            ->whereColumn('histories.changed_by', 'visits.owner_id')
+            ->whereColumn('histories.created_at', '>=', 'visits.created_at')
+            ->when(!empty($f['listing_id']), fn ($q) => $q->where('visits.listing_id', (int) $f['listing_id']))
+            ->when(!empty($f['status']), fn ($q) => $q->where('visits.status', $f['status']))
+            ->selectRaw('visits.id, visits.created_at as request_created_at, MIN(histories.created_at) as first_response_at')
+            ->groupBy('visits.id', 'visits.created_at')
+            ->cursor();
+        $ownerResponseCount = 0;
+        $ownerResponseMinutes = 0;
+        foreach ($firstOwnerResponses as $response) {
+            $ownerResponseCount++;
+            $ownerResponseMinutes += max(0, CarbonImmutable::parse($response->request_created_at)
+                ->diffInMinutes(CarbonImmutable::parse($response->first_response_at), false));
+        }
+        $withoutOwnerResponse = (clone $created)->whereDoesntHave('statusHistories', fn (Builder $q) => $q
+            ->whereColumn('changed_by', 'visits.owner_id')
+            ->whereColumn('created_at', '>=', 'visits.created_at'));
+
         return [
             'summary' => [
                 'requests_received' => (clone $created)->count(),
@@ -222,18 +243,22 @@ class AdminReportService
                 'expirations_in_period' => (int) ($events['expired'] ?? 0),
                 'rejections_in_period' => (int) ($events['rejected'] ?? 0),
                 'no_show_declarations_in_period' => (int) ($events['no_show'] ?? 0),
+                'first_owner_responses_in_period' => $ownerResponseCount,
+                'average_first_owner_response_minutes' => $ownerResponseCount === 0 ? null : round($ownerResponseMinutes / $ownerResponseCount, 2),
+                'requests_without_owner_response' => (clone $withoutOwnerResponse)->count(),
             ],
             'series' => $this->series($created, 'created_at', $start, $end, $tz, $group),
             'breakdown' => ['status_transitions' => $eventBreakdown, 'current_status' => $currentBreakdown],
             'unavailable_metrics' => [
                 'visit_disputes' => 'Aucun workflow de contestation de visite n’est présent dans les sources métier auditées.',
                 'confirmed_no_shows' => 'Le statut no_show représente une déclaration ; aucun état distinct de confirmation de non-présentation n’est disponible.',
-                'response_time' => 'Les événements historiques ne garantissent pas une première réponse humaine identifiable pour tous les anciens dossiers.',
+                'response_time_coverage' => 'Le délai est calculé uniquement lorsqu’une transition de statut attribuée au propriétaire est historisée ; les anciens dossiers sans transition attribuable ne permettent pas de reconstruire une réponse.',
             ],
             'definitions' => [
                 'requests_received' => 'Demandes créées pendant la période.',
                 'status_transitions' => 'Nombre de transitions enregistrées dans visit_status_histories, par nouveau statut.',
                 'current_status' => 'Instantané des statuts actuels, indépendant de la période sélectionnée.',
+                'first_owner_response' => 'Première transition historisée dont changed_by correspond au propriétaire de la visite ; les demandes sans transition attribuable sont comptées séparément.',
             ],
         ];
     }
