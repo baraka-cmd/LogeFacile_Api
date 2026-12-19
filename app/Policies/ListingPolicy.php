@@ -85,6 +85,6 @@ class ListingPolicy
     private function adminCan(User $user, string $permission): bool
     {
         return $user->isAdmin()
-            || ($user->hasRole('admin_staff') && $user->hasPermission($permission));
+            || ($user->hasRole('admin_staff') && (\n                $user->hasPermission($permission)\n                || $user->hasPermission('admin.listings.manage')\n            ));
     }
 }
