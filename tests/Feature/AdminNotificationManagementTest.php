@@ -155,6 +155,22 @@ class AdminNotificationManagementTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.status', 'draft');
 
+        Sanctum::actingAs($creator);
+        $this->putJson("/api/v1/admin/notifications/campaigns/{$campaignId}", [
+            'name' => 'Information générale mise à jour',
+            'title' => 'Information mise à jour',
+            'body' => 'Le contenu a été modifié après approbation.',
+            'audience' => 'all',
+            'channels' => ['in_app'],
+        ])->assertOk()->assertJsonPath('data.approved_at', null);
+        $this->postJson("/api/v1/admin/notifications/campaigns/{$campaignId}/send")
+            ->assertForbidden();
+        $this->postJson("/api/v1/admin/notifications/campaigns/{$campaignId}/submit-review")
+            ->assertAccepted();
+
+        Sanctum::actingAs($this->createStaff(['admin.notifications.manage', 'admin.notifications.broadcast']));
+        $this->postJson("/api/v1/admin/notifications/campaigns/{$campaignId}/approve")
+            ->assertOk();
         $this->postJson("/api/v1/admin/notifications/campaigns/{$campaignId}/send")
             ->assertAccepted()
             ->assertJsonPath('data.status', 'processing');
