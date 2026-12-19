@@ -14,6 +14,7 @@ class ResolveVisitDisputeRequest extends FormRequest
         return [
             'resolution' => ['required', 'string', Rule::in(VisitDispute::RESOLUTIONS)],
             'reason' => ['required', 'string', 'min:20', 'max:3000'],
+            'notify_participants' => ['sometimes', 'boolean'],
         ];
     }
 }
