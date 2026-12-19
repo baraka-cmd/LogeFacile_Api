@@ -34,7 +34,7 @@ Le profil métier est distinct des rôles administratifs `admin` et `admin_staff
 
 ### Statut administratif
 
-Les états utilisés sont ceux déjà présents dans le projet : `active`, `deactivated`, `suspended` et `banned`. La restauration d’un compte Soft Deletes le restaure en état désactivé ; elle ne le réactive pas.
+Les états utilisés sont ceux déjà présents dans le projet : `active`, `deactivated`, `suspended` et `banned`. Le filtre administratif ajoute `deleted` uniquement pour exposer les comptes Soft Deletes. La restauration d’un compte le remet en état désactivé ; elle ne le réactive pas.
 
 ### Dernière connexion
 
