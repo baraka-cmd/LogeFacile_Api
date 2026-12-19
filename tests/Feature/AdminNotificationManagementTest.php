@@ -27,6 +27,7 @@ class AdminNotificationManagementTest extends TestCase
         Sanctum::actingAs($staff);
 
         $response = $this->postJson('/api/v1/admin/notifications/campaigns', [
+            'name' => 'Maintenance plateforme',
             'title' => 'Maintenance planifiée',
             'body' => 'Le service sera momentanément indisponible.',
             'audience' => 'tenant',
@@ -127,6 +128,7 @@ class AdminNotificationManagementTest extends TestCase
         Sanctum::actingAs($creator);
 
         $campaignId = $this->postJson('/api/v1/admin/notifications/campaigns', [
+            'name' => 'Information générale 2026',
             'title' => 'Information générale',
             'body' => 'Une information importante pour les membres.',
             'audience' => 'all',
