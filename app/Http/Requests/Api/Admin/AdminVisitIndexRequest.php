@@ -18,6 +18,7 @@ class AdminVisitIndexRequest extends FormRequest
             'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
             'search' => ['nullable', 'string', 'max:120'],
             'status' => ['nullable', 'string', Rule::in(Visit::STATUSES)],
+            'absence_reported' => ['sometimes', 'boolean'],
             'date_from' => ['nullable', 'date_format:Y-m-d'],
             'date_to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:date_from'],
             'owner_id' => ['nullable', 'integer', 'exists:users,id'],
