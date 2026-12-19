@@ -146,6 +146,37 @@ class AdminLogeFacileTest extends TestCase
         $this->getJson('/api/v1/admin/annonces')->assertForbidden();
     }
 
+    public function test_dashboard_read_permission_is_independent_from_listing_read_permission(): void
+    {
+        $staffRole = Role::firstOrCreate(
+            ['name' => 'admin_staff'],
+            [
+                'display_name' => 'Personnel administratif',
+                'level' => 80,
+                'is_active' => true,
+                'is_system' => true,
+            ]
+        );
+        $dashboardPermission = Permission::firstOrCreate(
+            ['name' => 'admin.dashboard.view'],
+            [
+                'display_name' => 'Consulter le tableau de bord LogeFacile',
+                'group' => 'dashboard',
+                'action' => 'read',
+                'is_active' => true,
+                'is_system' => true,
+            ]
+        );
+        $staffRole->permissions()->sync([$dashboardPermission->id]);
+        $staff = User::factory()->create(['is_active' => true, 'account_status' => 'active']);
+        $staff->roles()->attach($staffRole);
+
+        Sanctum::actingAs($staff);
+
+        $this->getJson('/api/v1/admin/dashboard')->assertOk();
+        $this->getJson('/api/v1/admin/annonces')->assertForbidden();
+    }
+
     private function createListing(
         User $owner,
         string $status,
