@@ -10,6 +10,7 @@ use App\Services\VisitDisputeService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Support\Facades\Gate;
 
 class VisitDisputeController extends Controller
 {
@@ -17,6 +18,7 @@ class VisitDisputeController extends Controller
 
     public function store(Request $request, Visit $visit): JsonResponse
     {
+        Gate::authorize('view', $visit);
         $data = $request->validate([
             'category' => ['required', Rule::in(VisitDispute::CATEGORIES)],
             'description' => ['required', 'string', 'min:20', 'max:3000'],
@@ -29,12 +31,14 @@ class VisitDisputeController extends Controller
 
     public function forVisit(Request $request, Visit $visit): JsonResponse
     {
+        Gate::authorize('view', $visit);
         abort_unless(in_array($request->user()->id, [$visit->tenant_id, $visit->owner_id], true), 403);
         return response()->json(['success' => true, 'data' => $visit->disputes()->latest()->get()]);
     }
 
     public function participantShow(Request $request, VisitDispute $dispute): JsonResponse
     {
+        Gate::authorize('viewParticipant', $dispute);
         abort_unless(in_array($request->user()->id, [$dispute->visit->tenant_id, $dispute->visit->owner_id], true), 403);
         $messages = $dispute->messages()->where(function ($q) use ($request) {
             $q->where('sender_id', $request->user()->id)->orWhere('recipient_id', $request->user()->id);
@@ -61,6 +65,7 @@ class VisitDisputeController extends Controller
 
     public function participantMessages(Request $request, VisitDispute $dispute): JsonResponse
     {
+        Gate::authorize('viewParticipant', $dispute);
         abort_unless(in_array($request->user()->id, [$dispute->visit->tenant_id, $dispute->visit->owner_id], true), 403);
         $messages = $dispute->messages()->where(function ($q) use ($request) {
             $q->where('sender_id', $request->user()->id)->orWhere('recipient_id', $request->user()->id);
@@ -82,6 +87,7 @@ class VisitDisputeController extends Controller
 
     public function evidence(Request $request, VisitDispute $dispute): JsonResponse
     {
+        Gate::authorize('viewParticipant', $dispute);
         abort_unless(in_array($request->user()->id, [$dispute->visit->tenant_id, $dispute->visit->owner_id], true), 403);
         $data = $request->validate([
             'file' => ['required', 'file', 'max:10240', 'mimes:jpg,jpeg,png,pdf,txt'],
