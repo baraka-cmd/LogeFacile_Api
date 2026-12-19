@@ -15,6 +15,11 @@ class DispatchScheduledNotificationCampaigns extends Command
 
     public function handle(AdminNotificationCampaignService $campaigns): int
     {
+        if (! config('notifications.campaigns_enabled', true)) {
+            $this->warn('La distribution des campagnes est désactivée par la configuration.');
+            return self::SUCCESS;
+        }
+
         $dispatched = 0;
 
         NotificationCampaign::query()
