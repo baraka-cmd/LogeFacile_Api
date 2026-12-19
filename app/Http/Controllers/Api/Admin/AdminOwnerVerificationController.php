@@ -72,7 +72,7 @@ class AdminOwnerVerificationController extends Controller
 
         return response()->json([
             'success' => true,
-            'data' => collect($cases->items())->map(fn ($case) => $this->formatCase($case, false)),
+            'data' => collect($cases->items())->map(fn ($case) => $this->formatCase($case, false, $actor)),
             'pagination' => [
                 'total' => $cases->total(),
                 'count' => $cases->count(),
@@ -136,7 +136,7 @@ class AdminOwnerVerificationController extends Controller
         ]);
         $case->loadMax('events', 'created_at');
 
-        return response()->json(['success' => true, 'data' => $this->formatCase($case, true)]);
+        return response()->json(['success' => true, 'data' => $this->formatCase($case, true, $request->user())]);
     }
 
     public function history(Request $request, OwnerVerificationCase $case)
@@ -260,7 +260,7 @@ class AdminOwnerVerificationController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'Une nouvelle vérification a été créée pour ce propriétaire.',
-            'data' => $this->formatCase($newCase, true),
+            'data' => $this->formatCase($newCase, true, $request->user()),
         ], 201);
     }
 
@@ -373,7 +373,7 @@ class AdminOwnerVerificationController extends Controller
         }
     }
 
-    private function formatCase(OwnerVerificationCase $case, bool $details): array
+    private function formatCase(OwnerVerificationCase $case, bool $details, ?User $actor = null): array
     {
         $owner = $case->owner;
         $data = [
@@ -396,8 +396,12 @@ class AdminOwnerVerificationController extends Controller
             'owner' => $owner ? [
                 'id' => $owner->id,
                 'name' => $owner->name,
-                'email' => $owner->email,
-                'phone' => $owner->profile?->phone,
+                'email' => ($actor?->isAdmin() || $actor?->hasPermission('admin.owners.view'))
+                    ? $owner->email
+                    : null,
+                'phone' => ($actor?->isAdmin() || $actor?->hasPermission('admin.owners.view'))
+                    ? $owner->profile?->phone
+                    : null,
                 'created_at' => $owner->created_at?->toIso8601String(),
                 'account_status' => $owner->account_status,
                 'is_active' => (bool) $owner->is_active,
