@@ -7,6 +7,8 @@ use App\Http\Requests\Api\Admin\ResolveVisitDisputeRequest;
 use App\Models\User;
 use App\Models\VisitDispute;
 use App\Models\VisitDisputeEvidence;
+use App\Models\Visit;
+use App\Models\Admin\SecurityEvent;
 use App\Services\VisitDisputeService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
