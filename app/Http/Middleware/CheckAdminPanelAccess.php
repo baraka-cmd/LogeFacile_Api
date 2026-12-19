@@ -29,7 +29,7 @@ class CheckAdminPanelAccess
             ], Response::HTTP_FORBIDDEN);
         }
 
-        if (!$user->hasRole('admin_staff')) {
+        if (!$user->isAdmin() && !$user->hasRole('admin_staff')) {
             $this->recordDeniedAccess($request, $user->id, $request->path());
             return response()->json([
                 'success' => false,
@@ -40,7 +40,7 @@ class CheckAdminPanelAccess
 
         $path = preg_replace('#^api/v1/admin/?#', '', $request->path());
         $method = $request->method();
-        if (str_starts_with($path, 'access/') || preg_match('#^users/[^/]+/role$#', $path)) {
+        if (!$user->isAdmin() && (str_starts_with($path, 'access/') || preg_match('#^users/[^/]+/role$#', $path))) {
             $this->recordDeniedAccess($request, $user->id, $path);
             return response()->json([
                 'success' => false,
