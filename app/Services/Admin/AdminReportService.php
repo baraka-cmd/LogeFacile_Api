@@ -470,7 +470,7 @@ class AdminReportService
             $withoutOwnerResponse = (clone $created)->whereDoesntHave('histories', fn (Builder $q) => $q
                 ->whereColumn('visit_status_histories.changed_by', 'visits.owner_id')
                 ->whereColumn('visit_status_histories.created_at', '>=', 'visits.created_at')
-                ->where('visit_status_histories.created_at', '<', $to);
+                ->where('visit_status_histories.created_at', '<', $to));
             $eligibleRequests = (clone $created)->whereNotIn('status', ['pending', 'awaiting_tenant_confirmation', 'reschedule_pending'])->count();
             $confirmedRequests = (clone $created)->whereHas('histories', fn (Builder $q) => $q->where('new_status', 'confirmed'))->count();
             return [
