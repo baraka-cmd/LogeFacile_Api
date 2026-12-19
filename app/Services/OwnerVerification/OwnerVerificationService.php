@@ -143,7 +143,7 @@ class OwnerVerificationService
         };
         $key .= '.' . $extension;
 
-        $stored = $file->storeAs(dirname($key), basename($key), $disk, ['visibility' => 'private']);
+        $stored = Storage::disk($disk)->putFileAs(dirname($key), $file, basename($key), ['visibility' => 'private']);
         if (!is_string($stored) || $stored === '') {
             throw new \RuntimeException('Impossible de stocker le justificatif dans le stockage privé.');
         }
