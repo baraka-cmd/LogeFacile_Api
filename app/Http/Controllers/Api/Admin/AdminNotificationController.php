@@ -22,8 +22,8 @@ class AdminNotificationController extends Controller
         $this->authorizeNotifications($request);
 
         try {
-            $perPage = $request->query('per_page', 20);
-            $page = $request->query('page', 1);
+            $perPage = max(1, min(100, (int) $request->query('per_page', 20)));
+            $page = max(1, (int) $request->query('page', 1));
 
             $query = $this->forActor($request)->orderByDesc('created_at');
 
@@ -53,8 +53,12 @@ class AdminNotificationController extends Controller
             }
 
             // Tri
-            $sortBy = $request->query('sort_by', 'created_at');
-            $sortDirection = $request->query('sort_direction', 'desc');
+            $requestedSort = $request->query('sort_by', 'created_at');
+            $sortBy = in_array($requestedSort, ['created_at', 'priority', 'title', 'read_at', 'archived_at'], true)
+                ? $requestedSort
+                : 'created_at';
+            $requestedDirection = strtolower((string) $request->query('sort_direction', 'desc'));
+            $sortDirection = in_array($requestedDirection, ['asc', 'desc'], true) ? $requestedDirection : 'desc';
             $query->orderBy($sortBy, $sortDirection);
 
             $notifications = $query->paginate($perPage, ['*'], 'page', $page);
