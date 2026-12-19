@@ -27,6 +27,7 @@ use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Storage;
 use App\Models\RefreshToken;
 use App\Services\Auth\SellerRegistrationService;
+use App\Services\NotificationService;
 use Throwable;
 
 
@@ -38,7 +39,7 @@ class AuthController extends Controller
      * @param RegisterRequest $request
      * @return \Illuminate\Http\JsonResponse
      */
-    public function register(RegisterRequest $request)
+    public function register(RegisterRequest $request, NotificationService $notifications)
     {
         try {
             $result = DB::transaction(function () use ($request) {
@@ -76,6 +77,12 @@ class AuthController extends Controller
 
                 return compact('user', 'token', 'refreshToken');
             });
+
+            try {
+                $notifications->notifyAccountRegistered($result['user']);
+            } catch (Throwable $notificationException) {
+                report($notificationException);
+            }
 
             return response()->json([
                 'success' => true,

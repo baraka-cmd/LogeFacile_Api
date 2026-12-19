@@ -15,7 +15,10 @@ class NotificationCampaignDelivery extends Model
         'status',
         'attempts',
         'error_code',
+        'provider_message_id',
         'sent_at',
+        'processed_at',
+        'delivered_at',
     ];
 
     protected function casts(): array
@@ -23,6 +26,8 @@ class NotificationCampaignDelivery extends Model
         return [
             'attempts' => 'integer',
             'sent_at' => 'datetime',
+            'processed_at' => 'datetime',
+            'delivered_at' => 'datetime',
         ];
     }
 
