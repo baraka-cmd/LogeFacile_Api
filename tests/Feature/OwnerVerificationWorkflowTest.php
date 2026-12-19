@@ -59,13 +59,21 @@ class OwnerVerificationWorkflowTest extends TestCase
         ]);
     }
 
-    private function upload(OwnerVerificationCase $case, string $type, string $filename): OwnerVerificationDocument
-    {
+    private function upload(
+        OwnerVerificationCase $case,
+        string $type,
+        string $filename,
+        ?int $replacesDocumentId = null,
+    ): OwnerVerificationDocument {
         Sanctum::actingAs($this->owner);
-        $response = $this->post('/api/v1/owner/verification/' . $case->id . '/documents', [
+        $payload = [
             'document_type' => $type,
             'document' => UploadedFile::fake()->image($filename, 640, 480),
-        ]);
+        ];
+        if ($replacesDocumentId !== null) {
+            $payload['replaces_document_id'] = $replacesDocumentId;
+        }
+        $response = $this->post('/api/v1/owner/verification/' . $case->id . '/documents', $payload);
 
         $response->assertCreated();
         return OwnerVerificationDocument::findOrFail($response->json('data.id'));
@@ -236,6 +244,26 @@ class OwnerVerificationWorkflowTest extends TestCase
         $this->patchJson('/api/v1/owner/verification/' . $case->id, [
             'representation_type' => 'mandatary',
         ])->assertNotFound();
+    }
+
+    public function test_owner_can_replace_a_quarantined_file_with_a_clean_document(): void
+    {
+        $case = $this->createCase();
+        $this->useScannerResult('infected');
+        $infected = $this->upload($case, 'identity_document', 'identity-infected.jpg');
+
+        $this->useScannerResult('clean');
+        $replacement = $this->upload($case, 'identity_document', 'identity-clean.jpg', $infected->id);
+        $this->upload($case, 'property_right_document', 'property-clean.jpg');
+
+        $this->assertSame('superseded', $infected->fresh()->review_status);
+        $this->assertStringContainsString('quarantine', $infected->storage_key);
+        $this->assertStringNotContainsString('quarantine', $replacement->storage_key);
+
+        Sanctum::actingAs($this->owner);
+        $this->postJson('/api/v1/owner/verification/' . $case->id . '/submit')
+            ->assertOk()
+            ->assertJsonPath('data.status', 'submitted');
     }
 
     public function test_submission_fails_closed_when_antivirus_is_unavailable(): void
