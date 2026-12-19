@@ -216,6 +216,11 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'user.active'])->group(function
                 ->middleware('throttle:10,1');
         });
 
+    // ============ SIGNALEMENTS D'AVIS IMMOBILIERS ============
+    Route::post('/listing-reviews/{review}/reports', [ListingReviewController::class, 'report'])
+        ->whereNumber('review')
+        ->middleware(['role:tenant,client,owner', 'throttle:5,1']);
+
     // ============ AVIS DES LOGEMENTS DU PROPRIÉTAIRE ============
     Route::prefix('owner/reviews')
         ->middleware('role:owner')
@@ -406,7 +411,6 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'user.active'])->group(function
     Route::get('/visit-disputes/{dispute}', [\App\Http\Controllers\Api\Visit\VisitDisputeController::class, 'participantShow'])->whereNumber('dispute');
     Route::get('/visit-disputes/{dispute}/messages', [\App\Http\Controllers\Api\Visit\VisitDisputeController::class, 'participantMessages'])->whereNumber('dispute');
     Route::post('/visit-disputes/{dispute}/evidence', [\App\Http\Controllers\Api\Visit\VisitDisputeController::class, 'evidence'])->whereNumber('dispute');
-    Route::get('/visit-disputes/{dispute}/evidences/{evidence}/download', [\App\Http\Controllers\Api\Visit\VisitDisputeController::class, 'downloadEvidence'])->whereNumber(['dispute', 'evidence']);
     Route::post('/visit-dispute-messages/{message}/response', [\App\Http\Controllers\Api\Visit\VisitDisputeController::class, 'respond'])->whereNumber('message');
 });
 
@@ -433,10 +437,19 @@ Route::prefix('v1/admin')->middleware(['auth:sanctum', 'user.active', 'admin.pan
         Route::get('/{dispute}/evidences/{evidence}/download', [\App\Http\Controllers\Api\Admin\AdminVisitDisputeController::class, 'downloadEvidence'])->whereNumber(['dispute', 'evidence']);
     });
 
+    Route::prefix('listing-reviews')->group(function () {
+        Route::get('/', [AdminListingReviewController::class, 'index']);
+        Route::get('/{review}/history', [AdminListingReviewController::class, 'history'])->whereNumber('review');
+        Route::get('/{review}/reports', [AdminListingReviewController::class, 'reportsForReview'])->whereNumber('review');
+        Route::get('/{review}', [AdminListingReviewController::class, 'show'])->whereNumber('review');
+        Route::patch('/{review}/moderation', [AdminListingReviewController::class, 'moderate'])->whereNumber('review');
+    });
+
     Route::prefix('listing-review-reports')->group(function () {
         Route::get('/', [AdminListingReviewController::class, 'reports']);
-        Route::post('/{report}/resolve', [AdminListingReviewController::class, 'resolve'])
-            ->whereNumber('report');
+        Route::get('/{report}', [AdminListingReviewController::class, 'reportDetail'])->whereNumber('report');
+        Route::post('/{report}/resolve', [AdminListingReviewController::class, 'resolve'])->whereNumber('report');
+        Route::patch('/{report}/resolve', [AdminListingReviewController::class, 'resolve'])->whereNumber('report');
     });
 
     Route::get('/dashboard', [AdminDashboardController::class, 'index']);
