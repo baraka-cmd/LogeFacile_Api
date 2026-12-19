@@ -130,12 +130,15 @@ class ListingService
             ]);
         }
 
-        $verified = OwnerVerificationCase::query()
+        $latestVerification = OwnerVerificationCase::query()
             ->where('owner_id', $listing->owner_id)
-            ->where('status', 'approved')
-            ->where('identity_status', 'verified')
-            ->where('authority_status', 'verified')
-            ->exists();
+            ->latest('id')
+            ->first();
+
+        $verified = $latestVerification
+            && $latestVerification->status === 'approved'
+            && $latestVerification->identity_status === 'verified'
+            && $latestVerification->authority_status === 'verified';
 
         if (!$verified) {
             throw ValidationException::withMessages([
