@@ -63,7 +63,7 @@ class SupportTicketWorkflowService
                 ['assigned_to' => $agent?->id, 'status' => $ticket->status],
             );
 
-            return $ticket->fresh()->load(['user.profile', 'listing.image', 'visit.listing', 'latestMessage.user.profile', 'assignedAgent.profile']);
+            return $ticket->fresh()->load(['user.profile', 'listing.image', 'listing.owner.profile', 'visit.listing', 'latestMessage.user.profile', 'assignedAgent.profile']);
         });
 
         if ($oldStatus !== null && $oldStatus !== $ticket->status) {
