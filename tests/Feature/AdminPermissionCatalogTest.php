@@ -2,11 +2,13 @@
 
 namespace Tests\Feature;
 
+use App\Http\Middleware\CheckAdminPanelAccess;
 use App\Models\User;
 use App\Models\User\Role;
 use App\Models\User\Permission;
 use App\Support\AdminPermissionCatalog;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -41,6 +43,45 @@ class AdminPermissionCatalogTest extends TestCase
         ));
 
         $this->assertSame([], $missing, 'Le seeder ne crée pas toutes les permissions du catalogue.');
+    }
+
+    public function test_dashboard_uses_canonical_permission_and_keeps_legacy_reports_fallback(): void
+    {
+        $canonical = $this->createStaffWithPermission('admin.dashboard.view');
+        $legacy = $this->createStaffWithPermission('admin.reports.view');
+        $unrelated = $this->createStaffWithPermission('admin.users.view');
+
+        $this->assertSame(200, $this->runPanelCheck($canonical, '/api/v1/admin/dashboard')->getStatusCode());
+        $this->assertSame(200, $this->runPanelCheck($legacy, '/api/v1/admin/dashboard')->getStatusCode());
+        $this->assertSame(403, $this->runPanelCheck($unrelated, '/api/v1/admin/dashboard')->getStatusCode());
+    }
+
+    public function test_listing_review_routes_support_separate_canonical_permissions_and_legacy_fallback(): void
+    {
+        $viewer = $this->createStaffWithPermission('admin.listing_reviews.view');
+        $moderator = $this->createStaffWithPermission('admin.listing_reviews.moderate');
+        $legacy = $this->createStaffWithPermission('moderate-review');
+
+        $this->assertSame(200, $this->runPanelCheck(
+            $viewer,
+            '/api/v1/admin/listing-review-reports',
+            'GET',
+        )->getStatusCode());
+        $this->assertSame(403, $this->runPanelCheck(
+            $viewer,
+            '/api/v1/admin/listing-review-reports/10/resolve',
+            'POST',
+        )->getStatusCode());
+        $this->assertSame(200, $this->runPanelCheck(
+            $moderator,
+            '/api/v1/admin/listing-review-reports/10/resolve',
+            'POST',
+        )->getStatusCode());
+        $this->assertSame(200, $this->runPanelCheck(
+            $legacy,
+            '/api/v1/admin/listing-review-reports/10/resolve',
+            'POST',
+        )->getStatusCode());
     }
 
     public function test_assignable_permissions_are_a_subset_of_the_known_catalogue(): void
@@ -145,6 +186,55 @@ class AdminPermissionCatalogTest extends TestCase
             'permission_names' => ['admin.users.manage_permissions'],
         ])->assertUnprocessable()
             ->assertJsonValidationErrors('permission_names.0');
+    }
+
+    private function createStaffWithPermission(string $permissionName): User
+    {
+        $staffRole = Role::firstOrCreate(
+            ['name' => 'admin_staff'],
+            [
+                'display_name' => 'Personnel administratif',
+                'level' => 80,
+                'is_active' => true,
+                'is_system' => true,
+            ],
+        );
+
+        $permission = Permission::firstOrCreate(
+            ['name' => $permissionName],
+            [
+                'display_name' => $permissionName,
+                'group' => 'test',
+                'action' => 'test',
+                'is_active' => true,
+                'is_system' => true,
+            ],
+        );
+
+        $customRole = Role::create([
+            'name' => 'admin_custom_' . bin2hex(random_bytes(4)),
+            'display_name' => 'Rôle de test',
+            'level' => 50,
+            'is_active' => true,
+            'is_system' => false,
+        ]);
+        $customRole->permissions()->syncWithoutDetaching([$permission->id]);
+
+        $user = User::factory()->create();
+        $user->roles()->attach([$staffRole->id, $customRole->id]);
+
+        return $user;
+    }
+
+    private function runPanelCheck(User $user, string $path, string $method = 'GET'): \Symfony\Component\HttpFoundation\Response
+    {
+        $request = Request::create($path, $method);
+        $request->setUserResolver(fn () => $user);
+
+        return app(CheckAdminPanelAccess::class)->handle(
+            $request,
+            fn () => response()->json(['allowed' => true]),
+        );
     }
 
     private function createAdmin(array $attributes = []): User
