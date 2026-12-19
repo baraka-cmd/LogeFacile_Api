@@ -46,6 +46,17 @@ class AdminListingService
             'is_successful' => true,
         ]);
 
+        if (in_array($listing->moderation_status, ['normal', 'removed'], true)) {
+            try {
+                app(NotificationService::class)->notifyOwnerListingModerated(
+                    $listing,
+                    $listing->moderation_status === 'normal' ? 'published' : 'hidden',
+                );
+            } catch (\Throwable $notificationException) {
+                report($notificationException);
+            }
+        }
+
         return $listing->load(['owner.profile', 'image']);
     }
 }
