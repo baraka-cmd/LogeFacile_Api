@@ -1,6 +1,6 @@
 # Rapport d'acceptation — Phase 0 API
 
-**Verdict : NON ACCEPTÉE / BLOQUÉE.** Les tests CI API sont verts sur la branche d'audit, mais la baseline et les scénarios de sécurité spécifiques ne sont pas encore acceptés.
+**Verdict : NON ACCEPTÉE / BLOQUÉE.** Les tests CI API de la référence main sont verts, mais la branche de refonte Phase 3 échoue aux tests PHPUnit.
 
 ## 1. Références
 
@@ -8,49 +8,58 @@
 - Référence de lecture : `main` — `93b0620c7be8f155ef4ddc69a9df0abeadf89f45`
 - Branche de documentation : `audit/admin-phase-0`
 - PR documentaire : #26 (brouillon).
-- Branche Phase 3 candidate : `feature/admin-access-phase-3`, SHA `f161b56dc38a881eaa086b2c6bc59c3ea6923026`.
+- Branche Phase 3 candidate : `feature/admin-access-phase-3`, SHA `f161b56dc38a881eaa086b2c6bc59c3ea6923026`, PR #29.
 
-## 2. Validation CI API
+## 2. Validation CI de la référence main
 
-Sur le SHA de branche d'audit `276e0c0147b31e3a3eecb794d27ed4b536da86e3` :
-- Laravel quality checks, run 50478269992 : job PHPUnit `php artisan test` réussi et job migrations/seeders MariaDB 10.4 réussi.
-- Owner listings API quality, run 50478269942 : tests de régression annonces propriétaire réussis.
+Sur le SHA d'audit `56ac2a41a14c4314d51a3eeb77123a4940d2d1a3` :
+- Laravel quality checks, run 50478585104 : tests PHPUnit réussis et migrations + seeders MariaDB 10.4 réussis.
+- Owner listings API quality, run 50478585218 : tests de régression annonces propriétaire réussis.
 
-Ces jobs utilisent des bases CI isolées. Aucun accès à une base locale ou de production n'a été effectué.
+## 3. Validation de la branche Phase 3
 
-## 3. Résultats
+Sur le SHA `f161b56dc38a881eaa086b2c6bc59c3ea6923026` :
+- Run 50478618122 : migrations + seeders MariaDB 10.4 réussis.
+- Job PHPUnit échoué : 8 tests échoués, 163 réussis, 1073 assertions.
+- Cause principale : ParseError dans `app/Support/AdminPermissionCatalog.php:3`, namespace PHP invalide.
+- Échec additionnel : contrainte unique `roles.name` lors de la création de `admin_staff` dans `AdminLogeFacileTest`.
+- Owner listings API quality, run 50478618132 : réussi.
+
+## 4. Résultats
 
 | Critère | État | Réserve |
 |---|---|---|
 | Références Git | Partiel | état local/working tree non accessible |
 | Divergence main / phase-1 / release | Confirmée | baseline consolidée non choisie |
 | Routes admin | Inventaire statique détaillé | 277 déclarations source ; comparer à route:list runtime |
-| Contrôleurs et services | Cartographie détaillée | revue de chaque réponse/contrat et autorisation à compléter |
-| Modèles et migrations | Inventaire de 112 migrations | CI migrations + seeders MariaDB 10.4 réussi ; schéma déployé inconnu |
-| Permissions | Écarts et correctifs candidats documentés | tests de matrice par rôle encore requis |
-| Tests Laravel | CI réussie | scénarios BOLA/IDOR et matrice permissions à compléter |
+| Contrôleurs et services | Cartographie détaillée | revue des réponses/contrats et autorisations à compléter |
+| Modèles et migrations | Inventaire de 112 migrations | CI MariaDB main et Phase 3 migrations réussies ; schéma déployé inconnu |
+| Permissions main | Écarts documentés | tests de matrice par rôle requis |
+| Permissions Phase 3 | Catalogue central candidat | tests PHPUnit échoués |
+| Tests Laravel main | CI réussie | scénarios BOLA/IDOR spécifiques à compléter |
 | Visites admin | Absentes des routes observées | API de supervision non implémentée |
 | Support admin | Inbox absente des routes observées | endpoints admin non implémentés |
 | KYC propriétaire | Héritage Seller confirmé | décision modèle à approuver |
-| Phase 3 accès | catalogue central candidat identifié | aucun CI sur la branche Phase 3 |
 | Sécurité dynamique | Non acceptée | scénarios ciblés non exécutés |
 
-## 4. Risques prioritaires
+## 5. Risques prioritaires
 
 - Sur main, `AdminListingController::moderate()` exige `isAdmin()` malgré la permission middleware `admin.listings.manage`.
-- Sur main, `MANAGEABLE_PERMISSIONS` omet `admin.listings.view/manage` et `admin.banners.view/manage`. La Phase 2 corrige ces omissions ; Phase 3 centralise davantage le catalogue.
-- Phase 3 rend assignables plusieurs permissions marquées `critical`, notamment `admin.kyc.view_sensitive`, `admin.reports.financial` et `admin.audit.export`. Une décision explicite est nécessaire.
+- Sur main, `MANAGEABLE_PERMISSIONS` omet `admin.listings.view/manage` et `admin.banners.view/manage`. La Phase 2 corrige ces omissions ; Phase 3 centralise davantage le catalogue mais son CI échoue.
+- Phase 3 contient un ParseError PHP bloquant et un test qui échoue sur doublon de rôle.
+- Phase 3 rend assignables plusieurs permissions marquées `critical`, notamment `admin.kyc.view_sensitive`, `admin.reports.financial` et `admin.audit.export`. Décision explicite nécessaire.
 - Les domaines visites et support n'ont pas de routes administratives dédiées.
 
-## 5. Conditions de levée
+## 6. Conditions de levée
 
-1. Choisir la baseline API après revue des commits propres à `main`, `logefacile-phase-1`, Phase 2 et Phase 3.
-2. Réconcilier la branche Phase 3 sur cette baseline sans écraser les changements de visites/conversations.
-3. Exécuter les tests PHPUnit, migrations MariaDB et seeders sur le SHA réconcilié.
-4. Ajouter/exécuter les tests d'autorisation, BOLA/IDOR et permissions critiques.
-5. Vérifier la matrice API–Flutter et les décisions KYC, visites, support et legacy.
-6. Produire un rapport commun API + Flutter avec les blocages levés.
+1. Choisir la baseline API après revue des commits propres à main, phase-1, Phase 2 et Phase 3.
+2. Réconcilier Phase 3 sur cette baseline sans écraser les changements de visites/conversations.
+3. Corriger le ParseError et l'isolation du test de rôle.
+4. Obtenir une CI PHPUnit et MariaDB entièrement verte sur le SHA réconcilié.
+5. Ajouter/exécuter les tests d'autorisation, BOLA/IDOR et permissions critiques.
+6. Vérifier la matrice API–Flutter et les décisions KYC, visites, support et legacy.
+7. Produire un rapport commun API + Flutter avec les blocages levés.
 
-## 6. Décision Git
+## 7. Décision Git
 
-La Phase 0 interdit tout merge dans `main` pendant cette phase. Cette PR documentaire reste en brouillon ; aucune fusion n'est autorisée à ce stade.
+Aucun merge dans main pendant la Phase 0. La PR documentaire reste en brouillon ; la PR Phase 3 ne doit pas être fusionnée tant que la CI PHPUnit échoue.
