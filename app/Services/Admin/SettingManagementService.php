@@ -206,10 +206,35 @@ class SettingManagementService
         return $setting->fresh();
     }
 
-    public function setActive(Request $request, Setting $setting, bool $active): Setting
-    {
-        $updated = DB::transaction(function () use ($request, $setting, $active): Setting {
+    public function setActive(
+        Request $request,
+        Setting $setting,
+        bool $active,
+        ?string $expectedUpdatedAt = null,
+        ?int $expectedVersion = null,
+    ): Setting {
+        if ($expectedVersion === null && ($expectedUpdatedAt === null || trim($expectedUpdatedAt) === '')) {
+            throw ValidationException::withMessages([
+                'expected_version' => 'Rechargez le paramètre et transmettez sa version ou sa date de dernière modification.',
+            ]);
+        }
+
+        $updated = DB::transaction(function () use (
+            $request,
+            $setting,
+            $active,
+            $expectedUpdatedAt,
+            $expectedVersion,
+        ): Setting {
             $setting = Setting::query()->whereKey($setting->getKey())->lockForUpdate()->firstOrFail();
+            if ($expectedVersion !== null && (int) $setting->version !== $expectedVersion) {
+                abort(409, 'Ce paramètre a été modifié par un autre administrateur. Rechargez sa valeur avant de réessayer.');
+            }
+            if ($expectedVersion === null && $expectedUpdatedAt !== null && $setting->updated_at !== null
+                && ! Carbon::parse($expectedUpdatedAt)->equalTo($setting->updated_at)) {
+                abort(409, 'Ce paramètre a été modifié par un autre administrateur. Rechargez sa valeur avant de réessayer.');
+            }
+
             $oldValue = (bool) $setting->is_active;
             if ($oldValue === $active) {
                 return $setting;
