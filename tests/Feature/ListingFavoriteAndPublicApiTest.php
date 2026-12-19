@@ -69,6 +69,7 @@ class ListingFavoriteAndPublicApiTest extends TestCase
         Listing::create([
             'owner_id' => $unverifiedOwner->id,
             'title' => 'Annonce publiée par un propriétaire non vérifié',
+            'property_type' => 'house',
             'neighborhood' => 'Katindo',
             'monthly_rent' => 160,
             'currency' => 'USD',
