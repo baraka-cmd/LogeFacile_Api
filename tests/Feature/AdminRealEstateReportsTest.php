@@ -102,7 +102,7 @@ class AdminRealEstateReportsTest extends TestCase
                 'is_system' => true,
             ],
         );
-        $staffRole->permissions()->syncWithoutDetaching([$permission->id]);
+        $staffRole->permissions()->sync([$permission->id]);
         $staff = User::factory()->create();
         $staff->roles()->attach($staffRole);
 
@@ -308,7 +308,7 @@ class AdminRealEstateReportsTest extends TestCase
                 'is_system' => true,
             ],
         );
-        $staffRole->permissions()->syncWithoutDetaching([$exportPermission->id]);
+        $staffRole->permissions()->sync([$exportPermission->id]);
         $staff = User::factory()->create();
         $staff->roles()->attach($staffRole);
         Sanctum::actingAs($staff);
