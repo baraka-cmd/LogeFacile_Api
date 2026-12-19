@@ -17,29 +17,6 @@ use Illuminate\Validation\ValidationException;
 
 class VisitDisputeService
 {
-    public function openByAdmin(Visit $visit, User $actor, array $data): VisitDispute
-    {
-        $subjectId = $data['subject_user_id'] ?? null;
-        if ($subjectId !== null && !in_array((int) $subjectId, [$visit->tenant_id, $visit->owner_id], true)) {
-            throw ValidationException::withMessages(['subject_user_id' => 'Le participant ne correspond pas à cette visite.']);
-        }
-        $eventIds = $data['contested_event_ids'] ?? [];
-        if ($eventIds && $visit->histories()->whereIn('id', $eventIds)->count() !== count(array_unique($eventIds))) {
-            throw ValidationException::withMessages(['contested_event_ids' => 'Un événement ne correspond pas à cette visite.']);
-        }
-        return DB::transaction(function () use ($visit, $actor, $data, $subjectId, $eventIds) {
-            $dispute = VisitDispute::create([
-                'visit_id' => $visit->id, 'opened_by' => $actor->id,
-                'subject_type' => $subjectId ? 'participant' : 'administrative',
-                'subject_user_id' => $subjectId, 'category' => $data['category'],
-                'description' => $data['description'], 'status' => 'open',
-                'contested_event_ids' => $eventIds,
-            ]);
-            $this->event($dispute, $actor, 'opened_by_administration', null, ['status' => 'open'], $data['description']);
-            return $dispute->fresh(['visit', 'events']);
-        });
-    }
-
     public function open(Visit $visit, User $actor, array $data): VisitDispute
     {
         abort_unless(in_array($actor->id, [$visit->tenant_id, $visit->owner_id], true), 403);
@@ -89,7 +66,6 @@ class VisitDisputeService
     {
         return DB::transaction(function () use ($dispute, $actor, $recipient, $body, $hours) {
             $locked = VisitDispute::query()->lockForUpdate()->findOrFail($dispute->id);
-            $this->ensureOpen($locked);
             $visit = $locked->visit;
             abort_unless(in_array($recipient->id, [$visit->tenant_id, $visit->owner_id], true), 422);
             $message = VisitDisputeMessage::create([
@@ -116,9 +92,7 @@ class VisitDisputeService
     {
         return DB::transaction(function () use ($requestMessage, $actor, $body) {
             $locked = VisitDisputeMessage::query()->lockForUpdate()->findOrFail($requestMessage->id);
-            $dispute = VisitDispute::query()->findOrFail($locked->dispute_id);
-            $this->ensureOpen($dispute);
-            abort_unless(in_array($locked->message_type, ['request', 'evidence_request'], true) && $locked->recipient_id === $actor->id && $locked->responded_at === null, 403);
+            abort_unless($locked->message_type === 'request' && $locked->recipient_id === $actor->id && $locked->responded_at === null, 403);
             $response = VisitDisputeMessage::create([
                 'dispute_id' => $locked->dispute_id, 'sender_id' => $actor->id,
                 'recipient_id' => $locked->sender_id, 'response_to_message_id' => $locked->id,
@@ -133,44 +107,6 @@ class VisitDisputeService
             }
             $this->event($dispute, $actor, 'explanation_received', null, ['message_id' => $response->id]);
             return $response->fresh(['sender', 'recipient']);
-        });
-    }
-
-    public function requestEvidence(VisitDispute $dispute, User $actor, User $recipient, string $body, ?int $hours): VisitDisputeMessage
-    {
-        return DB::transaction(function () use ($dispute, $actor, $recipient, $body, $hours) {
-            $locked = VisitDispute::query()->lockForUpdate()->findOrFail($dispute->id);
-            $this->ensureOpen($locked);
-            abort_unless(in_array($recipient->id, [$locked->visit->tenant_id, $locked->visit->owner_id], true), 422);
-            $message = VisitDisputeMessage::create([
-                'dispute_id' => $locked->id, 'sender_id' => $actor->id, 'recipient_id' => $recipient->id,
-                'message_type' => 'evidence_request', 'visibility' => 'recipient', 'body' => $body,
-                'response_due_at' => $hours ? now()->addHours($hours) : null, 'created_at' => now(),
-            ]);
-            $old = ['status' => $locked->status];
-            $locked->status = 'awaiting_evidence';
-            $locked->save();
-            $this->event($locked, $actor, 'evidence_requested', $old, ['status' => $locked->status, 'message_id' => $message->id]);
-            Notification::create([
-                'user_id' => $recipient->id, 'title' => 'Preuve complémentaire demandée',
-                'body' => 'L’administration demande un élément complémentaire pour une contestation.',
-                'data' => ['visit_dispute_id' => $locked->id, 'message_id' => $message->id],
-                'type' => 'system', 'target_type' => 'visit_dispute', 'target_id' => (string) $locked->id,
-                'is_read' => false, 'is_active' => true, 'received_at' => now(),
-            ]);
-            return $message->fresh(['sender', 'recipient']);
-        });
-    }
-
-    public function dismiss(VisitDispute $dispute, User $actor, string $reason): VisitDispute
-    {
-        return DB::transaction(function () use ($dispute, $actor, $reason) {
-            $locked = VisitDispute::query()->lockForUpdate()->findOrFail($dispute->id);
-            $this->ensureOpen($locked);
-            $old = ['status' => $locked->status];
-            $locked->forceFill(['status' => 'dismissed', 'resolution_reason' => $reason, 'resolved_by' => $actor->id, 'resolved_at' => now()])->save();
-            $this->event($locked, $actor, 'dismissed', $old, ['status' => 'dismissed', 'resolved_by' => $actor->id], $reason);
-            return $locked->fresh(['visit', 'resolver', 'events']);
         });
     }
 
@@ -221,9 +157,6 @@ class VisitDisputeService
         return DB::transaction(function () use ($dispute, $actor, $recipient, $reason) {
             $locked = VisitDispute::query()->lockForUpdate()->findOrFail($dispute->id);
             $this->ensureOpen($locked);
-            if ($recipient && !($recipient->isAdmin() || $recipient->hasRole('admin_staff'))) {
-                throw ValidationException::withMessages(['recipient_id' => 'Le destinataire doit être un membre du personnel administratif.']);
-            }
             $old = ['status' => $locked->status, 'escalated_to' => $locked->escalated_to];
             $locked->forceFill(['status' => 'escalated', 'escalated_to' => $recipient?->id])->save();
             $this->event($locked, $actor, 'escalated', $old, ['status' => 'escalated', 'escalated_to' => $locked->escalated_to], $reason);

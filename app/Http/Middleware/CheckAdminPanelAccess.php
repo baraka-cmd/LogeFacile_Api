@@ -132,7 +132,7 @@ class CheckAdminPanelAccess
         $path = trim($path, '/');
 
         if (preg_match('#^visits/\\d+/history$#', $path)) return ['admin.visits.view_history'];
-        if (preg_match('#^visits/\\d+/disputes$#', $path)) return $method === 'POST' ? ['admin.visit_disputes.open'] : ['admin.visit_disputes.view'];
+        if (preg_match('#^visits/\\d+/disputes$#', $path)) return ['admin.visit_disputes.view'];
         if (preg_match('#^visits/\\d+$#', $path)) return ['admin.visits.view_details'];
         if ($path === 'visits') return ['admin.visits.view'];
         if (preg_match('#^visit-disputes(?:/.*)?$#', $path)) {
