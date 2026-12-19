@@ -312,6 +312,7 @@ class AdminUserController extends Controller
             'city' => ['sometimes', 'nullable', 'string', 'max:100'],
             'address' => ['sometimes', 'nullable', 'string', 'max:255'],
             'avatar' => ['sometimes', 'nullable', 'image', 'mimes:jpeg,jpg,png,webp', 'max:5120'],
+            'remove_avatar' => ['sometimes', 'boolean'],
         ]);
 
         if ($validated === [] && !$request->hasFile('avatar')) {
@@ -327,6 +328,8 @@ class AdminUserController extends Controller
         ];
 
         $oldAvatar = $user->profile?->avatar;
+        $removeAvatar = (bool) ($validated['remove_avatar'] ?? false);
+        abort_if($removeAvatar && $request->hasFile('avatar'), 422, 'Choisissez soit une nouvelle photo, soit la suppression de la photo actuelle.');
         $newAvatar = $request->hasFile('avatar')
             ? $request->file('avatar')->store('avatars', 'public')
             : null;
@@ -358,6 +361,8 @@ class AdminUserController extends Controller
                 }
                 if ($newAvatar !== null) {
                     $profile->avatar = $newAvatar;
+                } elseif ($removeAvatar) {
+                    $profile->avatar = null;
                 }
                 $profile->save();
 
@@ -376,7 +381,7 @@ class AdminUserController extends Controller
             throw $exception;
         }
 
-        if ($newAvatar && $oldAvatar && $oldAvatar !== $newAvatar) {
+        if (($newAvatar || $removeAvatar) && $oldAvatar && $oldAvatar !== $newAvatar) {
             Storage::disk('public')->delete($oldAvatar);
         }
 
