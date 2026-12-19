@@ -80,6 +80,17 @@ class AdminNotificationManagementTest extends TestCase
         $this->assertSame([], $audienceIds);
     }
 
+    public function test_campaign_policy_separates_view_management_and_broadcast_permissions(): void
+    {
+        $manager = $this->createStaff(['admin.notifications.campaigns.manage']);
+        $this->assertTrue($manager->can('viewAny', NotificationCampaign::class));
+        $this->assertTrue($manager->can('manage', NotificationCampaign::class));
+        $this->assertFalse($manager->can('broadcast', NotificationCampaign::class));
+
+        $broadcaster = $this->createStaff(['admin.notifications.broadcast']);
+        $this->assertTrue($broadcaster->can('broadcast', NotificationCampaign::class));
+    }
+
     public function test_campaign_job_delivers_once_to_users_in_the_selected_audience(): void
     {
         $tenantRole = Role::create([
