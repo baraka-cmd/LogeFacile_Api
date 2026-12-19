@@ -7,64 +7,26 @@ use App\Models\Admin\AdminLog;
 use App\Models\User\Permission;
 use App\Models\User\Role;
 use App\Models\User;
+use App\Support\AdminPermissionCatalog;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class AdminAccessController extends Controller
 {
-    private const MANAGEABLE_PERMISSIONS = [
-        'admin.sellers.view',
-        'admin.sellers.update',
-        'admin.sellers.suspend',
-        'admin.sellers.activate',
-        'admin.sellers.feature',
-        'admin.sellers.finance',
-        'admin.sellers.history',
-        'admin.kyc.view',
-        'admin.kyc.review',
-        'admin.kyc.approve',
-        'admin.kyc.reject',
-        'admin.kyc.view_sensitive',
-        'admin.users.view',
-        'admin.users.create',
-        'admin.users.update',
-        'admin.users.suspend',
-        'admin.users.ban',
-        'admin.users.restore',
-        'admin.audit.view',
-        'admin.products.view',
-        'admin.products.manage',
-        'admin.catalog.view',
-        'admin.catalog.manage',
-        'admin.orders.view',
-        'admin.orders.manage',
-        'admin.stocks.view',
-        'admin.stocks.adjust',
-        'admin.notifications.manage',
-        'admin.notifications.broadcast',
-        'admin.reports.view',
-        'admin.reports.financial',
-        'admin.reports.export',
-        'admin.settings.view',
-        'admin.settings.update',
-        'admin.audit.export',
-        'admin.legal.manage',
-        'admin.legal.publish',
-        'admin.faq.manage',
-        'admin.faq.publish',
-    ];
 
     public function permissions()
     {
         return response()->json([
             'success' => true,
             'data' => Permission::query()
-                ->whereIn('name', self::MANAGEABLE_PERMISSIONS)
+                ->whereIn('name', AdminPermissionCatalog::assignableNames())
                 ->where('is_active', true)
                 ->orderBy('group')
                 ->orderBy('name')
-                ->get(['name', 'display_name', 'group', 'action']),
+                ->get(['name', 'display_name', 'group', 'action'])
+                ->map(fn (Permission $permission) => $this->permissionPayload($permission))
+                ->values(),
         ]);
     }
 
@@ -79,11 +41,13 @@ class AdminAccessController extends Controller
                 'name' => $role->name,
                 'display_name' => $role->display_name,
                 'permissions' => $role->permissions()
-                    ->whereIn('permissions.name', self::MANAGEABLE_PERMISSIONS)
+                    ->whereIn('permissions.name', AdminPermissionCatalog::assignableNames())
                     ->where('permissions.is_active', true)
                     ->orderBy('permissions.group')
                     ->orderBy('permissions.name')
-                    ->get(['permissions.name', 'permissions.display_name', 'permissions.group', 'permissions.action']),
+                    ->get(['permissions.name', 'permissions.display_name', 'permissions.group', 'permissions.action'])
+                    ->map(fn (Permission $permission) => $this->permissionPayload($permission))
+                    ->values(),
                 'assigned_users_count' => $role->users()->count(),
             ],
         ]);
@@ -93,7 +57,7 @@ class AdminAccessController extends Controller
     {
         $data = $request->validate([
             'permission_names' => ['present', 'array', 'max:50'],
-            'permission_names.*' => ['required', 'string', 'distinct', 'in:' . implode(',', self::MANAGEABLE_PERMISSIONS)],
+            'permission_names.*' => ['required', 'string', 'distinct', 'in:' . implode(',', AdminPermissionCatalog::assignableNames())],
         ]);
 
         $role = Role::query()->where('name', 'admin_staff')->firstOrFail();
@@ -142,7 +106,7 @@ class AdminAccessController extends Controller
             })
             ->withCount('users')
             ->with(['permissions' => function ($query) {
-                $query->whereIn('permissions.name', self::MANAGEABLE_PERMISSIONS)
+                $query->whereIn('permissions.name', AdminPermissionCatalog::assignableNames())
                     ->where('permissions.is_active', true)
                     ->orderBy('permissions.group')
                     ->orderBy('permissions.name');
@@ -372,6 +336,22 @@ class AdminAccessController extends Controller
         ]);
     }
 
+    private function permissionPayload(Permission $permission): array
+    {
+        $definition = AdminPermissionCatalog::all()[$permission->name] ?? [];
+
+        return [
+            'name' => $permission->name,
+            'display_name' => $permission->display_name,
+            'label' => $definition['label'] ?? $permission->display_name,
+            'group' => $permission->group,
+            'action' => $permission->action,
+            'sensitivity' => $definition['sensitivity'] ?? 'normal',
+            'assignable' => (bool) ($definition['assignable'] ?? false),
+            'legacy' => (bool) ($definition['legacy'] ?? false),
+        ];
+    }
+
     private function validateRolePayload(Request $request, bool $includeSlug = true): array
     {
         $rules = [
@@ -382,7 +362,7 @@ class AdminAccessController extends Controller
                 'required',
                 'string',
                 'distinct',
-                'in:' . implode(',', self::MANAGEABLE_PERMISSIONS),
+                'in:' . implode(',', AdminPermissionCatalog::assignableNames()),
             ],
         ];
         if ($includeSlug) {
@@ -437,6 +417,9 @@ class AdminAccessController extends Controller
                 'display_name' => $permission->display_name,
                 'group' => $permission->group,
                 'action' => $permission->action,
+                'sensitivity' => AdminPermissionCatalog::all()[$permission->name]['sensitivity'] ?? 'normal',
+                'assignable' => (bool) (AdminPermissionCatalog::all()[$permission->name]['assignable'] ?? false),
+                'legacy' => (bool) (AdminPermissionCatalog::all()[$permission->name]['legacy'] ?? false),
             ])->values(),
         ];
     }

@@ -1,0 +1,87 @@
+# Phase 3 — Audit et implémentation des accès administratifs
+
+## Références Git vérifiées
+
+- API : branche de départ `logefacile-phase-1`, commit `d6208a4280de92b7bf90c37e5a521833e195f344`.
+- Mobile : branche de départ `feat/admin-navigation-phase-2`, commit `47d8cf366fcc25e82b891e8393eb53afe9e42fbc`.
+- Branche API de travail : `feature/admin-access-phase-3`.
+- Branche Mobile de travail : `feature/admin-access-phase-3`.
+
+La branche API `feat/admin-navigation-phase-2` est identique à `logefacile-phase-1`. La branche mobile `feat/admin-navigation-phase-2` contient sept commits supplémentaires par rapport à `logefacile-phase-1`. Les branches `main` et `logefacile-phase-1` sont divergentes dans les deux dépôts ; cette intervention n'a donc pas pris `main` comme base et n'a effectué aucune fusion de ces historiques.
+
+## Architecture observée
+
+- Les rôles et permissions sont des modèles Eloquent `Role` et `Permission`.
+- Les relations existantes sont `role_user` et `permission_role`.
+- Les permissions effectives sont résolues via les rôles actifs et les permissions actives dans `User::hasPermission()` et `User::hasAnyPermission()`.
+- `admin` est un rôle privilégié ; `admin_staff` constitue l'appartenance de base au personnel.
+- Les rôles personnalisés sont identifiés par le préfixe `admin_custom_`.
+- Les opérations de gestion des accès sont journalisées dans `AdminLog`.
+- Les refus du middleware administratif sont journalisés dans `SecurityEvent`.
+- Le groupe de routes admin est protégé par Sanctum, le contrôle de compte actif et `CheckAdminPanelAccess`.
+
+Aucune nouvelle bibliothèque RBAC ni nouvelle relation de base de données n'a été introduite.
+
+## Constats vérifiés avant correction
+
+1. `AdminAccessController::MANAGEABLE_PERMISSIONS` constituait une deuxième liste de permissions, distincte de `CheckAdminPanelAccess::permissionFor()` et des permissions seedées.
+2. Les permissions `admin.listings.view`, `admin.listings.manage`, `admin.banners.view` et `admin.banners.manage` étaient reconnues par le middleware et présentes dans le seeder, mais absentes de la liste administrable par le contrôleur.
+3. `CheckAdminPanelAccess` et `CheckAdminPermission` accordaient un bypass à `isAdmin()` sans vérification locale de l'état du compte. Le groupe de routes admin utilise également `user.active`, mais le middleware de permission pouvait être utilisé indépendamment.
+4. `AdminListingController::moderate()` exigeait `isAdmin()` après le contrôle de permission du middleware. Un membre du personnel autorisé par `admin.listings.manage` était donc bloqué par ce contrôle redondant.
+5. Le personnel ne peut pas gérer les routes `access/*` : le middleware les réserve explicitement à l'administrateur. Cette restriction est conservée afin d'empêcher l'auto-attribution de privilèges.
+
+## Corrections réalisées sur la branche API
+
+### Catalogue central
+
+- Ajout de `config/admin_permissions.php`, qui décrit les permissions administratives connues, leur libellé, domaine, action, sensibilité, caractère attribuable et caractère historique.
+- Ajout de `App\\Support\\AdminPermissionCatalog` pour exposer le catalogue, vérifier l'existence d'une permission et produire la liste des permissions attribuables.
+- Le catalogue comprend les permissions administratives actuellement présentes dans les middlewares, le contrôleur et le seeder, ainsi que la permission historique `moderate-review`.
+- Les permissions de commerce historique sont conservées et marquées `legacy` ; aucune conversion automatique vers les visites ou les annonces n'a été effectuée.
+- Les droits de gestion des rôles, de gestion des permissions et de suppression des utilisateurs ne sont pas attribuables depuis l'éditeur de rôles. Les autres permissions historiquement attribuables sont conservées ; les droits sensibles sont signalés par leur niveau de sensibilité.
+
+### Contrôleur et seeder
+
+- Suppression de la constante divergente `MANAGEABLE_PERMISSIONS`.
+- `AdminAccessController` consomme désormais `AdminPermissionCatalog::assignableNames()` pour lister et valider les permissions.
+- Les réponses de permissions et de rôles exposent les métadonnées de sensibilité, d'attribution et d'héritage.
+- `RolesAndPermissionsSeeder` construit les permissions administratives depuis le catalogue. Les permissions génériques non administratives historiques restent définies dans le seeder.
+- Les tables, relations, rôles existants et journaux ne sont pas remplacés.
+
+### Contrôles d'accès
+
+- `CheckAdminPanelAccess` refuse les comptes inactifs avant le bypass administrateur et refuse toute permission de route absente du catalogue.
+- `CheckAdminPermission` vérifie l'état actif du compte et l'existence de toutes les permissions demandées avant d'appliquer le bypass administrateur ou les permissions effectives.
+- `AdminListingController::moderate()` accepte désormais l'administrateur ou un membre du personnel possédant `admin.listings.manage`, en complément du contrôle de route.
+- Le contrôle de ressource et le workflow du service de modération existant sont conservés.
+
+## Tests ajoutés
+
+- `tests/Feature/AdminPermissionCatalogTest.php` : cohérence entre permissions référencées par le middleware et catalogue, sous-ensemble attribuable, refus d'une permission inconnue même pour un administrateur, refus d'un compte administrateur inactif.
+- `tests/Feature/AdminLogeFacileTest.php` : vérifie qu'un membre `admin_staff` ayant `admin.listings.manage` peut modérer une annonce sans posséder le rôle `admin`.
+
+**Important :** ces tests ont été ajoutés au dépôt, mais n'ont pas encore été exécutés dans un environnement PHP/Laravel. Leur présence n'est pas une preuve de réussite.
+
+## Points non encore validés / travaux restants
+
+1. Exécuter les tests PHPUnit ciblés puis la suite complète sur une base de test isolée.
+2. Comparer les affectations réelles de rôles et permissions avant/après seed sur une copie de base ; aucun accès à la base distante de production n'a été utilisé.
+3. Vérifier les permissions de chaque route, y compris les routes qui utilisent directement `admin.permission`.
+4. Vérifier la matrice complète des rôles, la protection du dernier administrateur et les opérations concurrentes.
+5. Vérifier les contrôles objet/Policies et les données sensibles KYC sur les identifiants croisés.
+6. Déterminer la migration canonique de `moderate-review` uniquement après validation de l'équivalence fonctionnelle ; l'identifiant historique reste présent.
+7. Les permissions cibles `admin.dashboard.view`, `admin.owners.*`, `admin.visits.*`, `admin.listing_reviews.*` et `admin.support.*` ne sont pas déclarées actives ici : les routes et workflows correspondants doivent d'abord exister et être testés.
+8. Aucune migration de données ni fusion dans `main` n'a été effectuée.
+
+## Commandes de validation à exécuter localement
+
+Dans le dépôt API, avec une base explicitement isolée :
+
+```bash
+php artisan test tests/Feature/AdminPermissionCatalogTest.php
+php artisan test tests/Feature/AdminLogeFacileTest.php
+php artisan test tests/LegacyShopPro/AdminMarketplaceAccessTest.php
+php artisan test
+```
+
+Ne pas exécuter `migrate:fresh`, `db:wipe` ou les migrations sur une base utile ou de production.

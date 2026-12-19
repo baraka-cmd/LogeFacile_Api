@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Models\Admin\SecurityEvent;
+use App\Support\AdminPermissionCatalog;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -18,6 +19,14 @@ class CheckAdminPanelAccess
                 'message' => 'Non authentifié.',
                 'code' => 'UNAUTHENTICATED',
             ], Response::HTTP_UNAUTHORIZED);
+        }
+
+        if (!$user->canAccessApplication()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Votre compte ne dispose plus d’un accès actif.',
+                'code' => 'ACCOUNT_INACTIVE',
+            ], Response::HTTP_FORBIDDEN);
         }
 
         if ($user->isAdmin()) {
@@ -41,10 +50,11 @@ class CheckAdminPanelAccess
                 'admin.legal.approve',
                 'admin.legal.publish',
             ];
-            foreach ($legalReadPermissions as $legalPermission) {
-                if ($user->hasPermission($legalPermission)) {
-                    return $next($request);
-                }
+            if (
+                AdminPermissionCatalog::containsAll($legalReadPermissions)
+                && $user->hasAnyPermission($legalReadPermissions)
+            ) {
+                return $next($request);
             }
             $this->recordDeniedAccess($request, $user->id, $path, implode('|', $legalReadPermissions));
             return response()->json([
@@ -56,7 +66,7 @@ class CheckAdminPanelAccess
 
         $permission = $this->permissionFor($path, $method);
 
-        if (!$permission || !$user->hasPermission($permission)) {
+        if (!$permission || !AdminPermissionCatalog::contains($permission) || !$user->hasPermission($permission)) {
             $this->recordDeniedAccess($request, $user->id, $path, $permission);
             return response()->json([
                 'success' => false,

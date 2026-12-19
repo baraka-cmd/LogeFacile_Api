@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Listing;
 use App\Models\User;
+use App\Models\User\Permission;
 use App\Models\User\Role;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
@@ -83,6 +84,51 @@ class AdminLogeFacileTest extends TestCase
 
         $this->getJson("/api/v1/annonces/{$visible->id}")
             ->assertNotFound();
+    }
+
+    public function test_staff_with_listing_moderation_permission_can_moderate_without_admin_role(): void
+    {
+        $ownerRole = Role::create([
+            'name' => 'owner',
+            'display_name' => 'Propriétaire',
+            'is_active' => true,
+        ]);
+        $staffRole = Role::create([
+            'name' => 'admin_staff',
+            'display_name' => 'Personnel administratif',
+            'is_active' => true,
+            'is_system' => true,
+        ]);
+        $permission = Permission::create([
+            'name' => 'admin.listings.manage',
+            'display_name' => 'Modérer les annonces immobilières',
+            'group' => 'listings',
+            'action' => 'manage',
+            'is_active' => true,
+            'is_system' => true,
+        ]);
+        $staffRole->permissions()->attach($permission->id);
+
+        $owner = User::factory()->create();
+        $owner->roles()->attach($ownerRole);
+        $staff = User::factory()->create();
+        $staff->roles()->attach($staffRole);
+        $listing = $this->createListing($owner, 'published', 'available', 'normal');
+
+        Sanctum::actingAs($staff);
+
+        $this->patchJson("/api/v1/admin/annonces/{$listing->id}/moderation", [
+            'moderation_status' => 'removed',
+            'reason' => 'Annonce signalée et vérifiée.',
+        ])
+            ->assertOk()
+            ->assertJsonPath('data.moderation_status', 'removed');
+
+        $this->assertDatabaseHas('annonces', [
+            'id' => $listing->id,
+            'moderation_status' => 'removed',
+            'moderated_by' => $staff->id,
+        ]);
     }
 
     private function createListing(
