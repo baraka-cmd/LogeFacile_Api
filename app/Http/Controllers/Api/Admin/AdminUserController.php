@@ -507,7 +507,7 @@ class AdminUserController extends Controller
             abort_if($lockedUser->hasRole(['admin', 'admin_staff']), 409, 'Un compte administratif ne peut pas être converti en profil métier.');
 
             $businessRoleIds = $lockedUser->roles()
-                ->whereIn('roles.name', ['owner', 'tenant', 'client', 'seller'])
+                ->whereIn('roles.name', ['owner', 'tenant', 'client', 'seller', 'delivery_driver'])
                 ->pluck('roles.id')
                 ->all();
 
