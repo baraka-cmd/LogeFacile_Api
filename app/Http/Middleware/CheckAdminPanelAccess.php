@@ -77,7 +77,7 @@ class CheckAdminPanelAccess
         }
 
         if ($path === 'owner-verifications/agents' && $method === 'GET') {
-            return 'admin.owners.verification.assign';
+            return 'admin.owners.verification.view';
         }
         if (preg_match('#^owner-verifications(?:/stats)?$#', $path) && $method === 'GET') {
             return 'admin.owners.verification.view';
