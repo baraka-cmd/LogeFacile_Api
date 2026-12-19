@@ -88,7 +88,7 @@ class AdminVisitSupervisionTest extends TestCase
 
     public function test_admin_detail_redacts_phone_without_sensitive_permission(): void
     {
-        $staff = $this->staff(['admin.visits.view_details']);
+        $staff = $this->staff(['admin.visits.view_details', 'admin.visits.view_history']);
         Sanctum::actingAs($staff);
 
         $this->getJson('/api/v1/admin/visits/'.$this->visit->id)
@@ -179,6 +179,28 @@ class AdminVisitSupervisionTest extends TestCase
         Sanctum::actingAs($this->staff(['admin.visit_disputes.view_evidence']));
         $this->get('/api/v1/admin/visit-disputes/'.$dispute->id.'/evidences/'.$evidenceId.'/download')
             ->assertOk();
+    }
+
+    public function test_dispute_event_history_is_append_only(): void
+    {
+        $dispute = VisitDispute::create([
+            'visit_id' => $this->visit->id,
+            'opened_by' => $this->tenant->id,
+            'subject_type' => 'participant',
+            'subject_user_id' => $this->owner->id,
+            'category' => 'completion_contested',
+            'description' => 'La fin de la visite est contestée par le locataire.',
+            'status' => 'open',
+        ]);
+        $event = $dispute->events()->create([
+            'actor_id' => $this->tenant->id,
+            'event_type' => 'opened',
+            'new_values' => ['status' => 'open'],
+            'created_at' => now(),
+        ]);
+
+        $this->expectException(\\LogicException::class);
+        $event->update(['reason' => 'Tentative de réécriture']);
     }
 
     private function participant(string $email, Role $role): User
