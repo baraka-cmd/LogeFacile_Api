@@ -180,6 +180,7 @@ class OwnerVerificationReviewService
             if ($locked->documents()->where('supersedes_document_id', $lockedDocument->id)->exists()) {
                 throw new ConflictHttpException('Ce justificatif a été remplacé et ne peut plus être examiné.');
             }
+            $previousReviewStatus = $lockedDocument->review_status;
             $lockedDocument->update([
                 'review_status' => $reviewStatus,
                 'reviewed_by' => $actor->id,
@@ -221,7 +222,7 @@ class OwnerVerificationReviewService
             ]);
             $this->recordAdminAudit($actor, 'owner_verification_document_reviewed', $locked, [
                 'document_id' => $lockedDocument->id,
-                'review_status' => $document->review_status,
+                'review_status' => $previousReviewStatus,
             ], [
                 'document_id' => $lockedDocument->id,
                 'document_type' => $lockedDocument->document_type,
