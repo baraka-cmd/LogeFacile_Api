@@ -139,7 +139,7 @@ class ListingReviewService
                 ]);
 
                 foreach ($images as $position => $image) {
-                    $path = $image->store('listing-reviews', 'public');
+                    $path = $image->store('listing-reviews', 'local');
                     if (! $path) {
                         throw new \RuntimeException('Impossible de stocker une image de cet avis.');
                     }
@@ -155,7 +155,7 @@ class ListingReviewService
             $this->notifications->notifyListingReviewPublished($review);
             return $review;
         } catch (QueryException $exception) {
-            Storage::disk('public')->delete($storedPaths);
+            Storage::disk('local')->delete($storedPaths);
             if (str_contains($exception->getMessage(), 'listing_reviews_tenant_listing_unique')) {
                 throw ValidationException::withMessages([
                     'review' => 'Vous avez déjà donné un avis sur ce logement.',
@@ -163,7 +163,7 @@ class ListingReviewService
             }
             throw $exception;
         } catch (\Throwable $exception) {
-            Storage::disk('public')->delete($storedPaths);
+            Storage::disk('local')->delete($storedPaths);
             throw $exception;
         }
     }
