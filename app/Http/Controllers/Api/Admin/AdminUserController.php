@@ -1004,9 +1004,6 @@ class AdminUserController extends Controller
         $actor = request()->user();
         $canViewContact = $actor && ($actor->isAdmin() || $actor->hasPermission('admin.users.view_contact'));
         $canViewSensitive = $actor && ($actor->isAdmin() || $actor->hasPermission('admin.users.view_sensitive'));
-        $actor = request()->user();
-        $canViewContact = $actor && ($actor->isAdmin() || $actor->hasPermission('admin.users.view_contact'));
-        $canViewSensitive = $actor && ($actor->isAdmin() || $actor->hasPermission('admin.users.view_sensitive'));
         if (array_intersect(['owner', 'seller'], $roleNames)) {
             $profileTypes[] = 'owner';
         }
