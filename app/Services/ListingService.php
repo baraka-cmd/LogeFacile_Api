@@ -29,6 +29,7 @@ class ListingService
             'currency' => $data['currency'] ?? 'USD',
             'bedrooms' => $data['bedrooms'] ?? null,
             'status' => 'draft',
+            'moderation_status' => 'pending',
         ]);
     }
 
@@ -102,7 +103,7 @@ class ListingService
             ]);
         }
 
-        if ($listing->moderation_status !== 'normal') {
+        if (! in_array($listing->moderation_status, ['compliant', 'reinstated'], true)) {
             throw ValidationException::withMessages([
                 'moderation_status' => [
                     'Cette annonce doit être validée par la modération avant publication.',
