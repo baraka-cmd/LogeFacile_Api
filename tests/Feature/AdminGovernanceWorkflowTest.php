@@ -49,6 +49,28 @@ class AdminGovernanceWorkflowTest extends TestCase
         }
     }
 
+    public function test_content_reader_can_view_faq_and_legal_documents_without_mutation_rights(): void
+    {
+        Sanctum::actingAs($this->createStaff(['admin.content.view']));
+
+        $this->getJson('/api/v1/admin/faqs')->assertOk();
+        $this->getJson('/api/v1/admin/faq-categories')->assertOk();
+        $this->getJson('/api/v1/admin/legal-documents')->assertOk();
+
+        $this->postJson('/api/v1/admin/faq-categories', [
+            'name' => 'Lecture seule',
+            'slug' => 'lecture-seule',
+        ])->assertForbidden();
+
+        $this->postJson('/api/v1/admin/legal-documents', [
+            'title' => 'Document en lecture seule',
+            'slug' => 'document-lecture-seule',
+            'type' => 'terms_conditions',
+            'content' => '<p>Contenu de test.</p>',
+            'version' => '1.0',
+        ])->assertForbidden();
+    }
+
     public function test_legal_draft_keeps_public_version_until_publish_and_acceptance_is_versioned(): void
     {
         $admin = $this->createAdmin();
