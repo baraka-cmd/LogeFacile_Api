@@ -53,13 +53,15 @@ class AdminNotificationManagementTest extends TestCase
     public function test_campaign_audience_excludes_legacy_commerce_accounts(): void
     {
         foreach (['client', 'seller'] as $roleName) {
-            $role = Role::create([
-                'name' => $roleName,
+            $role = Role::firstOrCreate(
+                ['name' => $roleName],
+                [
                 'display_name' => ucfirst($roleName),
                 'level' => 10,
                 'is_active' => true,
                 'is_system' => true,
-            ]);
+                ]
+            );
             $user = User::create([
                 'name' => 'Legacy '.$roleName,
                 'email' => 'legacy-'.$roleName.'@logefacile.test',
