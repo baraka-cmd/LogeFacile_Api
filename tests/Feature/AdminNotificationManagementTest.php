@@ -348,6 +348,32 @@ class AdminNotificationManagementTest extends TestCase
         $this->postJson('/api/v1/admin/notifications/1/read')->assertForbidden();
     }
 
+
+    public function test_campaign_list_uses_server_side_pagination_and_search(): void
+    {
+        $viewer = $this->createStaff(['admin.notifications.campaigns.view']);
+        for ($index = 1; $index <= 30; $index++) {
+            NotificationCampaign::create([
+                'name' => 'Campagne de test '.$index,
+                'title' => 'Information plateforme '.$index,
+                'body' => 'Message de test.',
+                'audience' => 'tenant',
+                'channels' => ['in_app'],
+                'status' => 'draft',
+                'created_by' => $viewer->id,
+            ]);
+        }
+
+        Sanctum::actingAs($viewer);
+        $response = $this->getJson('/api/v1/admin/notifications/campaigns?per_page=10&page=2&search=Campagne')
+            ->assertOk()
+            ->assertJsonPath('data.current_page', 2)
+            ->assertJsonPath('data.last_page', 3)
+            ->assertJsonPath('data.total', 30);
+
+        $this->assertCount(10, $response->json('data.data'));
+    }
+
     public function test_campaign_view_permission_does_not_grant_campaign_management(): void
     {
         $viewer = $this->createStaff(['admin.notifications.campaigns.view']);
