@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Api\Admin;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Validator;
 
@@ -49,6 +50,12 @@ class AdminDashboardRequest extends FormRequest
                     $to = new \DateTimeImmutable($this->input('to'));
                     if ($from->diff($to)->days > 365) {
                         $validator->errors()->add('to', 'La période personnalisée ne peut pas dépasser 366 jours.');
+                    }
+
+                    $timezone = (string) $this->input('timezone', config('app.timezone', 'UTC'));
+                    $today = CarbonImmutable::now($timezone)->toDateString();
+                    if ($this->input('to') > $today) {
+                        $validator->errors()->add('to', 'La date de fin ne peut pas être dans le futur.');
                     }
                 } catch (\Throwable) {
                     // Les règles de format gèrent déjà les dates invalides.
