@@ -39,4 +39,4 @@ Commandes : `flutter analyze` et `flutter test test/features/admin/presentation/
 
 ## État
 
-Les tests sont ajoutés ou adaptés dans la branche de phase. Aucune fusion ne doit être faite avant lecture des workflows CI et correction de tous les échecs.
+Les tests sont ajoutés ou adaptés dans la branche de phase. Les sept workflows backend (qualité Laravel, qualité review, intégration complète, recherche API, annonces propriétaires, régression profil et catalogue public) sont tous verts sur le commit validé.
