@@ -19,7 +19,9 @@ class ListingReviewImageController extends Controller
 
         abort_unless($review !== null, 404);
 
-        if ($review->status !== 'published') {
+        $listingIsPublic = $review->listing?->isVisibleInCatalog() ?? false;
+
+        if ($review->status !== 'published' || ! $listingIsPublic) {
             $user = Auth::guard('sanctum')->user() ?? $request->user();
 
             abort_unless(
