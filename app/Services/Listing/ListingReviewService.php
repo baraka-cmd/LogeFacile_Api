@@ -359,7 +359,7 @@ class ListingReviewService
         string $reason,
         ?string $details,
     ): ListingReviewReport {
-        return DB::transaction(function () use ($owner, $review, $reason, $details) {
+        $report = DB::transaction(function () use ($owner, $review, $reason, $details) {
             return ListingReviewReport::firstOrCreate(
                 [
                     'listing_review_id' => $review->id,
@@ -372,6 +372,8 @@ class ListingReviewService
                 ],
             );
         });
+        $this->notifications->notifyListingReviewReported($report);
+        return $report;
     }
 
     public function respondToReview(User $owner, ListingReview $review, string $content): ListingReviewResponse
