@@ -295,7 +295,7 @@ class AdminLegalDocumentController extends Controller
 
             $document->versions()
                 ->whereIn('status', ['published', 'scheduled'])
-                ->whereKeyNot($draft->id)
+                ->where('id', '<>', $draft->id)
                 ->update(['status' => 'archived', 'is_active' => false]);
 
             $draft->update([
