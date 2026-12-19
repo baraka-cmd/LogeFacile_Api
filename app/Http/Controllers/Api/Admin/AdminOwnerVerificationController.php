@@ -448,22 +448,26 @@ class AdminOwnerVerificationController extends Controller
         ];
 
         if ($details) {
-            $data['documents'] = $case->documents->map(fn ($document) => [
-                'id' => $document->id,
-                'document_type' => $document->document_type,
-                'category' => $document->category,
-                'original_filename' => $document->original_filename,
-                'mime_type' => $document->mime_type,
-                'file_size' => $document->file_size,
-                'scan_status' => $document->scan_status,
-                'review_status' => $document->review_status,
-                'review_reason' => $document->review_reason,
-                'uploaded_at' => $document->uploaded_at?->toIso8601String(),
-                'reviewed_at' => $document->reviewed_at?->toIso8601String(),
-                'access_available' => $document->scan_status === 'clean'
+            $data['documents'] = $case->documents->map(function ($document) use ($actor, $case) {
+                $canAccessDocument = $document->scan_status === 'clean'
                     && $actor !== null
-                    && Gate::forUser($actor)->allows('viewDocument', [$case, $document]),
-            ])->values();
+                    && Gate::forUser($actor)->allows('viewDocument', [$case, $document]);
+
+                return [
+                    'id' => $document->id,
+                    'document_type' => $document->document_type,
+                    'category' => $document->category,
+                    'original_filename' => $canAccessDocument ? $document->original_filename : null,
+                    'mime_type' => $canAccessDocument ? $document->mime_type : null,
+                    'file_size' => $canAccessDocument ? $document->file_size : null,
+                    'scan_status' => $document->scan_status,
+                    'review_status' => $document->review_status,
+                    'review_reason' => $document->review_reason,
+                    'uploaded_at' => $document->uploaded_at?->toIso8601String(),
+                    'reviewed_at' => $document->reviewed_at?->toIso8601String(),
+                    'access_available' => $canAccessDocument,
+                ];
+            })->values();
             $data['corrections'] = $case->requests->map(fn ($item) => [
                 'id' => $item->id,
                 'document_id' => $item->document_id,
