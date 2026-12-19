@@ -130,7 +130,7 @@ class AdminNotificationController extends Controller
 
     public function markAsRead(Request $request, int $id): JsonResponse
     {
-        $this->authorizeNotifications($request);
+        $this->authorizeNotifications($request, true);
         $notification = $this->forActor($request)->whereKey($id)->firstOrFail();
         $notification->markAsRead();
         return response()->json(['success' => true, 'data' => $this->formatNotification($notification->fresh())]);
@@ -138,7 +138,7 @@ class AdminNotificationController extends Controller
 
     public function markAsUnread(Request $request, int $id): JsonResponse
     {
-        $this->authorizeNotifications($request);
+        $this->authorizeNotifications($request, true);
         $notification = $this->forActor($request)->whereKey($id)->firstOrFail();
         $notification->markAsUnread();
         return response()->json(['success' => true, 'data' => $this->formatNotification($notification->fresh())]);
@@ -146,7 +146,7 @@ class AdminNotificationController extends Controller
 
     public function markAllAsRead(Request $request): JsonResponse
     {
-        $this->authorizeNotifications($request);
+        $this->authorizeNotifications($request, true);
         $count = $this->forActor($request)->where('is_read', false)
             ->update(['is_read' => true, 'read_at' => now(), 'updated_at' => now()]);
         return response()->json(['success' => true, 'data' => ['count' => (int) $count]]);
@@ -154,7 +154,7 @@ class AdminNotificationController extends Controller
 
     public function bulkMarkAsRead(Request $request): JsonResponse
     {
-        $this->authorizeNotifications($request);
+        $this->authorizeNotifications($request, true);
         $data = $request->validate(['ids' => ['required', 'array', 'min:1', 'max:100'], 'ids.*' => ['integer', 'distinct']]);
         $count = $this->forActor($request)->whereIn('id', $data['ids'])
             ->update(['is_read' => true, 'read_at' => now(), 'updated_at' => now()]);
@@ -163,7 +163,7 @@ class AdminNotificationController extends Controller
 
     public function archive(Request $request, int $id): JsonResponse
     {
-        $this->authorizeNotifications($request);
+        $this->authorizeNotifications($request, true);
         abort_unless($this->hasColumn('is_archived'), Response::HTTP_NOT_IMPLEMENTED);
         $notification = $this->forActor($request)->whereKey($id)->firstOrFail();
         $notification->forceFill(['is_archived' => true, 'archived_at' => now()])->save();
@@ -172,7 +172,7 @@ class AdminNotificationController extends Controller
 
     public function unarchive(Request $request, int $id): JsonResponse
     {
-        $this->authorizeNotifications($request);
+        $this->authorizeNotifications($request, true);
         abort_unless($this->hasColumn('is_archived'), Response::HTTP_NOT_IMPLEMENTED);
         $notification = $this->forActor($request)->whereKey($id)->firstOrFail();
         $notification->forceFill(['is_archived' => false, 'archived_at' => null])->save();
@@ -181,7 +181,7 @@ class AdminNotificationController extends Controller
 
     public function archiveAllRead(Request $request): JsonResponse
     {
-        $this->authorizeNotifications($request);
+        $this->authorizeNotifications($request, true);
         abort_unless($this->hasColumn('is_archived'), Response::HTTP_NOT_IMPLEMENTED);
         $count = $this->forActor($request)->where('is_read', true)->where('is_archived', false)
             ->update(['is_archived' => true, 'archived_at' => now(), 'updated_at' => now()]);
@@ -190,7 +190,7 @@ class AdminNotificationController extends Controller
 
     public function bulkArchive(Request $request): JsonResponse
     {
-        $this->authorizeNotifications($request);
+        $this->authorizeNotifications($request, true);
         abort_unless($this->hasColumn('is_archived'), Response::HTTP_NOT_IMPLEMENTED);
         $data = $request->validate(['ids' => ['required', 'array', 'min:1', 'max:100'], 'ids.*' => ['integer', 'distinct']]);
         $count = $this->forActor($request)->whereIn('id', $data['ids'])
@@ -200,7 +200,7 @@ class AdminNotificationController extends Controller
 
     public function destroy(Request $request, int $id): JsonResponse
     {
-        $this->authorizeNotifications($request);
+        $this->authorizeNotifications($request, true);
         $notification = $this->forActor($request)->whereKey($id)->firstOrFail();
         $notification->delete();
         return response()->json(['success' => true]);
@@ -208,7 +208,7 @@ class AdminNotificationController extends Controller
 
     public function bulkDelete(Request $request): JsonResponse
     {
-        $this->authorizeNotifications($request);
+        $this->authorizeNotifications($request, true);
         $data = $request->validate(['ids' => ['required', 'array', 'min:1', 'max:100'], 'ids.*' => ['integer', 'distinct']]);
         $count = $this->forActor($request)->whereIn('id', $data['ids'])->delete();
         return response()->json(['success' => true, 'data' => ['count' => (int) $count]]);
@@ -216,14 +216,14 @@ class AdminNotificationController extends Controller
 
     public function deleteAllRead(Request $request): JsonResponse
     {
-        $this->authorizeNotifications($request);
+        $this->authorizeNotifications($request, true);
         $count = $this->forActor($request)->where('is_read', true)->delete();
         return response()->json(['success' => true, 'data' => ['count' => (int) $count]]);
     }
 
     public function deleteAllArchived(Request $request): JsonResponse
     {
-        $this->authorizeNotifications($request);
+        $this->authorizeNotifications($request, true);
         abort_unless($this->hasColumn('is_archived'), Response::HTTP_NOT_IMPLEMENTED);
         $count = $this->forActor($request)->where('is_archived', true)->delete();
         return response()->json(['success' => true, 'data' => ['count' => (int) $count]]);
@@ -231,7 +231,7 @@ class AdminNotificationController extends Controller
 
     public function clearAll(Request $request): JsonResponse
     {
-        $this->authorizeNotifications($request);
+        $this->authorizeNotifications($request, true);
         $count = $this->forActor($request)->delete();
         return response()->json(['success' => true, 'data' => ['count' => (int) $count]]);
     }
@@ -265,11 +265,17 @@ class AdminNotificationController extends Controller
             ->selectRaw('priority, COUNT(*) as count')->groupBy('priority')->pluck('count', 'priority')]);
     }
 
-    private function authorizeNotifications(Request $request): void
+    private function authorizeNotifications(Request $request, bool $write = false): void
     {
         $user = $request->user();
-        abort_unless($user && ($user->isAdmin() || $user->hasPermission('admin.notifications.manage')),
-            Response::HTTP_FORBIDDEN, 'Vous ne disposez pas de la permission nécessaire.');
+        $allowed = $write
+            ? ($user && ($user->isAdmin() || $user->hasPermission('admin.notifications.manage')))
+            : ($user && ($user->isAdmin()
+                || $user->hasPermission('admin.notifications.view')
+                || $user->hasPermission('admin.notifications.manage')));
+
+        abort_unless($allowed, Response::HTTP_FORBIDDEN,
+            'Vous ne disposez pas de la permission nécessaire.');
     }
 
     private function forActor(Request $request)
