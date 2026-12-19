@@ -50,8 +50,9 @@ class AdminListingController extends Controller
         ]);
     }
 
-    public function show(Listing $listing): JsonResponse
+    public function show(int $listing): JsonResponse
     {
+        $listing = $this->service->findForAdmin($listing);
         $this->authorize('adminView', $listing);
         $listing = $this->service->detail($listing);
 
@@ -62,8 +63,9 @@ class AdminListingController extends Controller
         ]);
     }
 
-    public function history(Listing $listing): JsonResponse
+    public function history(int $listing): JsonResponse
     {
+        $listing = $this->service->findForAdmin($listing);
         $this->authorize('viewHistory', $listing);
         $events = $this->service->history($listing);
 
@@ -79,8 +81,9 @@ class AdminListingController extends Controller
         ]);
     }
 
-    public function reports(Listing $listing): JsonResponse
+    public function reports(int $listing): JsonResponse
     {
+        $listing = $this->service->findForAdmin($listing);
         $this->authorize('viewReports', $listing);
         $reports = $this->service->reports($listing);
 
@@ -98,8 +101,10 @@ class AdminListingController extends Controller
 
     public function moderate(
         ModerateListingRequest $request,
-        Listing $listing,
+        int $listing,
     ): JsonResponse {
+        $listing = $this->service->findForAdmin($listing);
+        abort_if($listing->trashed(), 409, 'Une annonce archivée doit être restaurée avant toute décision de modération.');
         $ability = match ($request->validated('action')) {
             'mark_compliant', 'start_review' => 'review',
             'flag' => 'flag',
