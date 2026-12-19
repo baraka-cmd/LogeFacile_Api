@@ -6,6 +6,8 @@ use App\Models\User;
 use App\Models\User\Permission;
 use App\Models\User\Role;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -227,7 +229,7 @@ class AdminGovernanceWorkflowTest extends TestCase
         $this->assertNotNull($version->published_at);
         $this->assertNotNull($version->effective_at);
         $this->assertTrue(
-            now()->lt(\\Illuminate\\Support\\Carbon::parse($version->effective_at))
+            now()->lt(Carbon::parse($version->effective_at))
         );
 
         auth()->forgetGuards();
