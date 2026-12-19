@@ -618,7 +618,7 @@ class AdminNotificationController extends Controller
         $this->authorizeNotifications($request, true);
 
         try {
-            $ids = $request->input('ids', []);
+            $ids = $request->validate(['ids' => ['required', 'array', 'min:1', 'max:100'], 'ids.*' => ['required', 'integer', 'distinct']])['ids'];
 
             if (empty($ids)) {
                 return response()->json([
@@ -772,7 +772,7 @@ class AdminNotificationController extends Controller
         $this->authorizeNotifications($request, true);
 
         try {
-            $ids = $request->input('ids', []);
+            $ids = $request->validate(['ids' => ['required', 'array', 'min:1', 'max:100'], 'ids.*' => ['required', 'integer', 'distinct']])['ids'];
 
             if (empty($ids)) {
                 return response()->json([
