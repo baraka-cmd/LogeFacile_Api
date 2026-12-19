@@ -283,10 +283,10 @@ class AdminNotificationCampaignController extends Controller
                 Response::HTTP_CONFLICT, 'Seules les campagnes en échec ou partiellement envoyées peuvent être reprises.');
             abort_unless($campaign->audience_snapshot_at !== null,
                 Response::HTTP_CONFLICT, 'Aucun instantané de destinataires n’est disponible pour cette campagne.');
-            abort_if(! $campaign->deliveries()->whereIn('status', ['failed', 'processing'])->exists(),
+            abort_if(! $campaign->deliveries()->whereIn('status', ['failed', 'processing', 'pending'])->exists(),
                 Response::HTTP_CONFLICT, 'Aucun destinataire en échec ne peut être repris.');
 
-            $campaign->deliveries()->whereIn('status', ['failed', 'processing'])->update([
+            $campaign->deliveries()->whereIn('status', ['failed', 'processing', 'pending'])->update([
                 'status' => 'pending',
                 'error_code' => null,
                 'processed_at' => null,
