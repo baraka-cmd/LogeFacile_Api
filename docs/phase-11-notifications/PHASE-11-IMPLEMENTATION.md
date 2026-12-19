@@ -21,6 +21,7 @@ Les notifications métier utilisent le type de stockage existant `system` avec `
 - Audiences contrôlées : `all`, `tenant`, `owner`. Les alias commerciaux ne sont pas proposés par le formulaire. Le ciblage actuel applique uniquement le type de compte et l'état actif; les filtres par quartier/date/annonces publiées ne sont pas exposés tant que leur sémantique et les colonnes exactes n'ont pas été auditées.
 - Canal activé : `in_app` uniquement. Push, e-mail et SMS sont refusés tant qu'un fournisseur réel n'est pas configuré.
 - Prévisualisation calculée côté serveur.
+- Liste filtrable, recherchable et paginée côté serveur; le détail expose l'historique d'audit et les résultats par destinataire.
 - Approbation/refus obligatoire pour l'audience globale. Le créateur ne peut ni approuver ni refuser sa propre campagne; le motif de refus est conservé.
 - Une modification après approbation invalide l'approbation et impose une nouvelle vérification.
 - Toute modification d'un brouillon invalide une approbation antérieure.
