@@ -52,6 +52,13 @@ class AdminVisitController extends Controller
     public function history(Visit $visit): JsonResponse
     {
         Gate::authorize('adminViewHistory', $visit);
+        SecurityEvent::create([
+            'user_id' => request()->user()->id, 'event_type' => 'admin_visit_history_viewed',
+            'severity' => 'info', 'description' => 'Consultation de l’historique d’une visite.',
+            'ip_address' => request()->ip(), 'user_agent' => request()->userAgent(),
+            'url' => request()->fullUrl(), 'method' => request()->method(),
+            'metadata' => ['visit_id' => $visit->id], 'created_at' => now(),
+        ]);
         $visit = $this->visits->find($visit);
         return response()->json([
             'success' => true,
