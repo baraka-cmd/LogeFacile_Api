@@ -19,6 +19,7 @@ class AdminListingReviewReportIndexRequest extends FormRequest
             'status' => ['sometimes', 'string', Rule::in(['open', 'under_review', 'resolved', 'dismissed', 'escalated'])],
             'reason' => ['sometimes', 'string', 'max:60'],
             'listing_id' => ['sometimes', 'integer', 'min:1'],
+            'owner_id' => ['sometimes', 'integer', 'min:1'],
             'date_from' => ['sometimes', 'date'],
             'date_to' => ['sometimes', 'date', 'after_or_equal:date_from'],
             'page' => ['sometimes', 'integer', 'min:1'],
