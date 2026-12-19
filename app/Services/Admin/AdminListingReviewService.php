@@ -79,7 +79,7 @@ class AdminListingReviewService
                 'owner.profile',
                 'images',
                 'response.owner.profile',
-                'response.revisions.owner',
+                'response.revisions',
                 'reports.reporter.profile',
                 'moderationEvents.actor',
                 'moderationEvents.report',
@@ -356,7 +356,7 @@ class AdminListingReviewService
         $reports = ListingReviewReport::query()
             ->where('listing_review_id', $review->id)
             ->whereIn('status', ['open', 'under_review', 'escalated'])
-            ->when($exceptReportId, fn ($query) => $query->whereKeyNot($exceptReportId))
+            ->when($exceptReportId, fn ($query) => $query->where('id', '<>', $exceptReportId))
             ->orderBy('id')
             ->lockForUpdate()
             ->get();
