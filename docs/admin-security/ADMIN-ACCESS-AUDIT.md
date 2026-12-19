@@ -90,3 +90,19 @@ php artisan test
 ```
 
 Ne pas exécuter `migrate:fresh`, `db:wipe` ou les migrations sur une base utile ou de production.
+
+
+## État de livraison
+
+| Périmètre | État |
+|---|---|
+| Catalogue API, middlewares, contrôleur d'accès et délégation | Implémentés et couverts par les tests API |
+| Préservation des permissions historiques et inconnues | Implémentée et testée |
+| Concurrence des modifications de rôles | `lock_version` et HTTP 409 testés |
+| Migration et seeding MariaDB 10.4 | Validés sur la base CI isolée |
+| Écran Flutter et rafraîchissement des capacités | Implémentés ; validation Flutter complète en cours |
+| Comparaison des affectations sur une copie de la base réelle | À effectuer avant déploiement |
+| Migration de production et fusion | Non effectuées |
+
+PR API : https://github.com/baraka-cmd/LogeFacile_Api/pull/34
+PR Flutter : https://github.com/baraka-cmd/LogeFacile_Mobile/pull/44
