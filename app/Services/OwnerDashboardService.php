@@ -33,7 +33,7 @@ class OwnerDashboardService
                 ->where('availability_status', 'rented')
                 ->count(),
             'annonces_brouillon' => (clone $listings)->where('status', 'draft')->count(),
-            // Le modèle de modération actuel expose normal, flagged et removed.
+            // Les états publiables et les états nécessitant une action de modération sont distingués.
             'annonces_a_corriger' => (clone $listings)
                 ->whereIn('moderation_status', ['pending', 'flagged', 'under_review', 'removed'])
                 ->count(),
@@ -230,12 +230,12 @@ class OwnerDashboardService
             && filled($profile?->phone);
         $published = (clone $listings)
             ->where('status', 'published')
-            ->where('moderation_status', 'normal')
+            ->whereIn('moderation_status', ['normal', 'compliant', 'reinstated'])
             ->exists();
         $available = (clone $listings)
             ->where('status', 'published')
             ->where('availability_status', 'available')
-            ->where('moderation_status', 'normal')
+            ->whereIn('moderation_status', ['normal', 'compliant', 'reinstated'])
             ->exists();
 
         // Si la première annonce n'est pas encore publiable, ouvrir le brouillon
@@ -255,7 +255,7 @@ class OwnerDashboardService
         // un logement loué peut déjà avoir une fiche complète et de qualité.
         $qualityListing = (clone $listings)
             ->where('status', 'published')
-            ->where('moderation_status', 'normal')
+            ->whereIn('moderation_status', ['normal', 'compliant', 'reinstated'])
             ->whereHas('image')
             ->where('title', '!=', '')
             ->where('neighborhood', '!=', '')
@@ -270,7 +270,7 @@ class OwnerDashboardService
         if ($qualityListing === null) {
             $qualityTarget = (clone $listings)
                 ->where('status', 'published')
-                ->where('moderation_status', 'normal')
+                ->whereIn('moderation_status', ['normal', 'compliant', 'reinstated'])
                 ->latest('updated_at')
                 ->first(['id']);
 
