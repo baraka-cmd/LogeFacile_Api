@@ -429,7 +429,9 @@ Route::prefix('v1/admin')->middleware(['auth:sanctum', 'user.active', 'admin.pan
         Route::post('/{report}/assign', [AdminListingReportController::class, 'assign'])->whereNumber('report');
         Route::post('/{report}/resolve', [AdminListingReportController::class, 'resolve'])->whereNumber('report');
         Route::post('/{report}/dismiss', [AdminListingReportController::class, 'dismiss'])->whereNumber('report');
-    });\n\n    Route::prefix('listing-review-reports')->group(function () {
+    });
+
+    Route::prefix('listing-review-reports')->group(function () {
         Route::get('/', [AdminListingReviewController::class, 'reports']);
         Route::post('/{report}/resolve', [AdminListingReviewController::class, 'resolve'])
             ->whereNumber('report');
