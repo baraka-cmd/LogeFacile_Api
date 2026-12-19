@@ -27,7 +27,7 @@ class AdminListingReviewController extends Controller
 
         return response()->json([
             'success' => true,
-            'data' => ListingReviewResource::collection($paginator->items()),
+            'data' => ListingReviewResource::collection($paginator->items())->resolve($request),
             'statistics' => $this->reviews->statistics(),
             'pagination' => [
                 'total' => $paginator->total(),
@@ -46,7 +46,7 @@ class AdminListingReviewController extends Controller
 
         return response()->json([
             'success' => true,
-            'data' => new ListingReviewResource($review),
+            'data' => (new ListingReviewResource($review))->resolve(request()),
         ]);
     }
 
@@ -74,7 +74,7 @@ class AdminListingReviewController extends Controller
 
         return response()->json([
             'success' => true,
-            'data' => ListingReviewReportResource::collection($reports),
+            'data' => ListingReviewReportResource::collection($reports)->resolve(request()),
         ]);
     }
 
@@ -103,7 +103,7 @@ class AdminListingReviewController extends Controller
 
         return response()->json([
             'success' => true,
-            'data' => new ListingReviewReportResource($report),
+            'data' => (new ListingReviewReportResource($report))->resolve(request()),
         ]);
     }
 
