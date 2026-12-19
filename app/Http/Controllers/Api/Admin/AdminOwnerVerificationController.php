@@ -82,7 +82,7 @@ class AdminOwnerVerificationController extends Controller
         $agents = User::query()
             ->where('is_active', true)
             ->whereHas('roles', fn ($q) => $q
-                ->where('roles.name', 'admin_staff')
+                ->whereIn('roles.name', ['admin_staff', 'admin'])
                 ->where('roles.is_active', true))
             ->orderBy('name')
             ->get(['id', 'name', 'email']);
