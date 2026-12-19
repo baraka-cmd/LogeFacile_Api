@@ -25,7 +25,7 @@ class ListingService
             ...$data,
             'owner_id' => $ownerId,
             'property_type' => $data['property_type'] ?? null,
-            'currency' => $data['currency'] ?? 'USD',
+            'currency' => $data['currency'] ?? Setting::get('default_currency', 'USD'),
             'bedrooms' => $data['bedrooms'] ?? null,
             'status' => 'draft',
         ]);
@@ -95,7 +95,7 @@ class ListingService
         }
 
         $missing = [];
-        if (blank($listing->title) || mb_strlen(trim((string) $listing->title)) < 5) {
+        if (blank($listing->title) || mb_strlen(trim((string) $listing->title)) < (int) Setting::get('real_estate.minimum_title_length', 5)) {
             $missing['title'] = ['Le titre de l’annonce est obligatoire.'];
         }
         if (blank($listing->property_type) || ! in_array($listing->property_type, Listing::PROPERTY_TYPES, true)) {
@@ -107,13 +107,14 @@ class ListingService
         if (! is_numeric($listing->monthly_rent) || (float) $listing->monthly_rent <= 0) {
             $missing['monthly_rent'] = ['Le loyer doit être supérieur à zéro.'];
         }
-        if (! in_array($listing->currency, ['USD', 'CDF'], true)) {
+        $allowedCurrencies = Setting::get('real_estate.allowed_currencies', ['USD', 'CDF']);
+        if (! is_array($allowedCurrencies) || ! in_array($listing->currency, $allowedCurrencies, true)) {
             $missing['currency'] = ['La devise doit être USD ou CDF.'];
         }
         if ($listing->bedrooms === null || (int) $listing->bedrooms < 0) {
             $missing['bedrooms'] = ['Le nombre de chambres est invalide.'];
         }
-        if (blank($listing->description) || mb_strlen(trim((string) $listing->description)) < 10) {
+        if (blank($listing->description) || mb_strlen(trim((string) $listing->description)) < (int) Setting::get('real_estate.minimum_description_length', 10)) {
             $missing['description'] = ['La description est obligatoire.'];
         }
         if ($listing->availability_status !== 'available') {
@@ -123,7 +124,7 @@ class ListingService
             throw ValidationException::withMessages($missing);
         }
 
-        if (! $listing->images()->exists()) {
+        if ((bool) Setting::get('real_estate.require_photo_for_publication', true) && ! $listing->images()->exists()) {
             throw ValidationException::withMessages([
                 'photos' => ['Ajoutez au moins une photo avant la publication.'],
             ]);
@@ -197,9 +198,10 @@ class ListingService
             $images = $lockedListing->images();
             $imageCount = $images->count();
 
-            if ($imageCount >= Listing::MAX_PHOTOS) {
+            $maxPhotos = max(1, (int) Setting::get('real_estate.max_listing_images', Listing::MAX_PHOTOS));
+            if ($imageCount >= $maxPhotos) {
                 throw ValidationException::withMessages([
-                    'photo' => ['Une annonce ne peut pas contenir plus de huit photos.'],
+                    'photo' => ['Une annonce ne peut pas dépasser {$maxPhotos} photos.'],
                 ]);
             }
 
