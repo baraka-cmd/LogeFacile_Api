@@ -13,6 +13,7 @@ use App\Services\NotificationService;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -152,7 +153,15 @@ class ListingReviewService
 
                 return $review->load(['tenant.profile', 'images', 'response']);
             });
-            $this->notifications->notifyListingReviewPublished($review);
+            try {
+                $this->notifications->notifyListingReviewPublished($review);
+            } catch (\\Throwable $notificationException) {
+                Log::warning('listing_review.published_notification_failed', [
+                    'review_id' => $review->id,
+                    'exception_class' => $notificationException::class,
+                ]);
+            }
+
             return $review;
         } catch (QueryException $exception) {
             Storage::disk('local')->delete($storedPaths);
@@ -434,7 +443,16 @@ class ListingReviewService
                 'content' => trim($content),
             ]);
         });
-        $this->notifications->notifyListingReviewResponded($review, (int) $response->id);
+        try {
+            $this->notifications->notifyListingReviewResponded($review, (int) $response->id);
+        } catch (\\Throwable $notificationException) {
+            Log::warning('listing_review.response_notification_failed', [
+                'review_id' => $review->id,
+                'response_id' => $response->id,
+                'exception_class' => $notificationException::class,
+            ]);
+        }
+
         return $response;
     }
 }
