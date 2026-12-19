@@ -260,6 +260,39 @@ class AdminNotificationManagementTest extends TestCase
         $this->assertNotNull($campaign->fresh()->audience_snapshot_at);
     }
 
+
+    public function test_notification_view_permission_is_read_only(): void
+    {
+        $viewer = $this->createStaff(['admin.notifications.view']);
+        Notification::create([
+            'user_id' => $viewer->id,
+            'title' => 'Information interne',
+            'body' => 'Lecture seule.',
+            'type' => 'system',
+            'is_read' => false,
+            'is_active' => true,
+        ]);
+
+        Sanctum::actingAs($viewer);
+        $this->getJson('/api/v1/admin/notifications')->assertOk();
+        $this->postJson('/api/v1/admin/notifications/1/read')->assertForbidden();
+    }
+
+    public function test_campaign_view_permission_does_not_grant_campaign_management(): void
+    {
+        $viewer = $this->createStaff(['admin.notifications.campaigns.view']);
+        Sanctum::actingAs($viewer);
+
+        $this->getJson('/api/v1/admin/notifications/campaigns')->assertOk();
+        $this->postJson('/api/v1/admin/notifications/campaigns', [
+            'name' => 'Campagne non autorisée',
+            'title' => 'Information',
+            'body' => 'Ce compte est en lecture seule.',
+            'audience' => 'tenant',
+            'channels' => ['in_app'],
+        ])->assertForbidden();
+    }
+
     public function test_admin_notification_queries_cannot_read_another_staff_members_notifications(): void
     {
         $firstStaff = $this->createStaff(['admin.notifications.manage']);
