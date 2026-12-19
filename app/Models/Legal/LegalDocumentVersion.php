@@ -19,6 +19,7 @@ class LegalDocumentVersion extends Model
         'content',
         'version',
         'published_at',
+        'effective_at',
         'reviewed_at',
         'is_active',
         'status',
@@ -27,6 +28,7 @@ class LegalDocumentVersion extends Model
 
     protected $casts = [
         'published_at' => 'datetime',
+        'effective_at' => 'datetime',
         'reviewed_at' => 'datetime',
         'is_active' => 'boolean',
         'created_at' => 'datetime',
