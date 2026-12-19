@@ -222,20 +222,9 @@ class AdminUserController extends Controller
      *
      * Endpoint : POST /api/v1/admin/users
      *
-     * Body (multipart/form-data) :
-     * {
-     *   "name": "Jean Kamga",
-     *   "email": "jean@example.com",
-     *   "password": "password123",
-     *   "password_confirmation": "password123",
-     *   "role": "client",
-     *   "phone": "+237 6 51 11 11 11",
-     *   "country": "Cameroun",
-     *   "city": "Douala",
-     *   "address": "Akwa",
-     *   "is_active": true,
-     *   "avatar": <file>
-     * }
+     * Body (multipart/form-data) : name, email, role (owner|tenant), phone,
+     * country, city, address et avatar facultatif. Aucun mot de passe ni rôle
+     * administratif n’est accepté ; un lien sécurisé de définition est envoyé.
      */
     public function store(Request $request)
     {
@@ -329,19 +318,9 @@ class AdminUserController extends Controller
      *
      * Endpoint : PUT /api/v1/admin/users/{id}
      *
-     * Body (multipart/form-data) :
-     * {
-     *   "_method": "PUT",
-     *   "name": "Jean Kamga",
-     *   "email": "jean@example.com",
-     *   "phone": "...",
-     *   "country": "...",
-     *   "city": "...",
-     *   "address": "...",
-     *   "is_active": true,
-     *   "role": "client",
-     *   "avatar": <file>
-     * }
+     * Body (multipart/form-data) : _method=PUT, nom, email, téléphone,
+     * pays, ville, adresse, avatar ou remove_avatar. Le statut, les rôles,
+     * permissions et mots de passe sont exclus de cette route.
      */
     public function update(Request $request, $id)
     {
