@@ -272,6 +272,14 @@ class AdminOwnerVerificationController extends Controller
             ]);
             throw new NotFoundHttpException('Document introuvable.');
         }
+        if ($document->scan_status !== 'clean') {
+            $this->recordDeniedAccess($actor, [
+                'case_id' => $case->id,
+                'document_id' => $document->id,
+                'reason' => 'security_scan_not_clean',
+            ]);
+            abort(409, 'Le document ne peut pas être téléchargé avant une analyse antivirus réussie.');
+        }
         Gate::authorize('download', $document);
 
         return $this->service->streamDocument($case, $document, $actor, true);
@@ -300,6 +308,11 @@ class AdminOwnerVerificationController extends Controller
                 'ip_address' => $request->ip(),
                 'user_agent' => $request->userAgent(),
                 'created_at' => now(),
+            ]);
+            $this->recordDeniedAccess($actor, [
+                'case_id' => $case->id,
+                'document_id' => $document->id,
+                'reason' => 'security_scan_not_clean',
             ]);
             throw new \Symfony\Component\HttpKernel\Exception\ConflictHttpException('Le document n’est pas disponible avant une analyse de sécurité réussie.');
         }
