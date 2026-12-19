@@ -49,15 +49,6 @@ class AdminOwnerVerificationController extends Controller
             ->withCount(['documents', 'requests as open_corrections_count' => fn ($q) => $q->where('status', 'open')])
             ->withMax('events', 'created_at');
 
-        if (!$actor->isAdmin()) {
-            if ($actor->hasPermission('admin.owners.verification.assign')) {
-                $query->where(fn (Builder $scope) => $scope
-                    ->whereNull('assigned_to')
-                    ->orWhere('assigned_to', $actor->id));
-            } else {
-                $query->where('assigned_to', $actor->id);
-            }
-        }
         $query->when($filters['status'] ?? null, fn (Builder $q, $v) => $q->where('status', $v))
             ->when($filters['identity_status'] ?? null, fn (Builder $q, $v) => $q->where('identity_status', $v))
             ->when($filters['authority_status'] ?? null, fn (Builder $q, $v) => $q->where('authority_status', $v))
@@ -373,14 +364,10 @@ class AdminOwnerVerificationController extends Controller
 
     private function assertCaseVisible(User $actor, OwnerVerificationCase $case): void
     {
-        if (
-            !$actor->isAdmin()
-            && (int) $case->assigned_to !== (int) $actor->id
-            && !($case->assigned_to === null && $actor->hasPermission('admin.owners.verification.assign'))
-        ) {
+        if (!$actor->isAdmin() && !$actor->hasPermission('admin.owners.verification.view')) {
             $this->recordDeniedAccess($actor, [
                 'case_id' => $case->id,
-                'reason' => 'case_not_assigned',
+                'reason' => 'missing_case_view_permission',
             ]);
             throw new NotFoundHttpException('Dossier introuvable.');
         }
