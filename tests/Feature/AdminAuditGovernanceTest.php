@@ -4,9 +4,12 @@ namespace Tests\Feature;
 
 use App\Models\Admin\AdminLog;
 use App\Models\Admin\Setting;
+use App\Models\Seller\SellerKycDocument;
+use App\Models\Seller\SellerKycSubmission;
 use App\Models\User;
 use App\Models\User\Role;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -257,6 +260,101 @@ class AdminAuditGovernanceTest extends TestCase
         $this->assertSame($admin->name, $log->actor_name_snapshot);
         $this->assertSame('admin', $log->actor_role_snapshot);
         $this->assertNotEmpty($log->correlation_id);
+    }
+
+    public function test_kyc_claim_writes_business_history_and_central_admin_audit(): void
+    {
+        $admin = $this->createAdmin();
+        $seller = User::factory()->create();
+        $submission = SellerKycSubmission::create([
+            'seller_id' => $seller->id,
+            'reference' => 'KYC-PHASE15-CLAIM',
+            'version' => 1,
+            'identity_type' => 'national_id',
+            'status' => SellerKycSubmission::STATUS_SUBMITTED,
+            'submitted_at' => now(),
+        ]);
+
+        Sanctum::actingAs($admin);
+
+        $this->postJson('/api/v1/admin/kyc/' . $submission->id . '/claim')
+            ->assertOk()
+            ->assertJsonPath('data.status', SellerKycSubmission::STATUS_UNDER_REVIEW);
+
+        $this->assertDatabaseHas('seller_kyc_reviews', [
+            'submission_id' => $submission->id,
+            'actor_id' => $admin->id,
+            'action' => 'claimed',
+            'from_status' => SellerKycSubmission::STATUS_SUBMITTED,
+            'to_status' => SellerKycSubmission::STATUS_UNDER_REVIEW,
+        ]);
+
+        $audit = AdminLog::query()
+            ->where('action', 'claim_kyc')
+            ->where('target_id', (string) $submission->id)
+            ->firstOrFail();
+
+        $this->assertSame('kyc', $audit->module);
+        $this->assertSame($admin->name, $audit->actor_name_snapshot);
+        $this->assertSame('admin', $audit->actor_role_snapshot);
+        $this->assertNotEmpty($audit->correlation_id);
+        $this->assertSame('submitted', $audit->old_data['status']);
+        $this->assertSame('under_review', $audit->new_data['status']);
+        $this->assertDatabaseCount('admin_logs', 1);
+    }
+
+    public function test_kyc_document_download_is_scoped_to_its_submission_and_audited(): void
+    {
+        Storage::fake('local');
+        $admin = $this->createAdmin();
+        $firstSeller = User::factory()->create();
+        $secondSeller = User::factory()->create();
+
+        $firstSubmission = SellerKycSubmission::create([
+            'seller_id' => $firstSeller->id,
+            'reference' => 'KYC-PHASE15-FIRST',
+            'version' => 1,
+            'identity_type' => 'national_id',
+            'status' => SellerKycSubmission::STATUS_SUBMITTED,
+            'submitted_at' => now(),
+        ]);
+        $secondSubmission = SellerKycSubmission::create([
+            'seller_id' => $secondSeller->id,
+            'reference' => 'KYC-PHASE15-SECOND',
+            'version' => 1,
+            'identity_type' => 'national_id',
+            'status' => SellerKycSubmission::STATUS_SUBMITTED,
+            'submitted_at' => now(),
+        ]);
+
+        $path = 'private/kyc/second-submission.pdf';
+        Storage::disk('local')->put($path, 'private identity document');
+        $document = SellerKycDocument::create([
+            'submission_id' => $secondSubmission->id,
+            'document_type' => 'identity',
+            'document_path' => $path,
+            'original_name' => 'identity.pdf',
+            'mime_type' => 'application/pdf',
+            'file_size' => 25,
+            'version' => 1,
+            'uploaded_at' => now(),
+        ]);
+
+        Sanctum::actingAs($admin);
+
+        $this->get('/api/v1/admin/kyc/' . $firstSubmission->id . '/documents/' . $document->id)
+            ->assertNotFound();
+
+        $this->get('/api/v1/admin/kyc/' . $secondSubmission->id . '/documents/' . $document->id)
+            ->assertOk()
+            ->assertSee('private identity document');
+
+        $this->assertDatabaseHas('admin_logs', [
+            'user_id' => $admin->id,
+            'action' => 'view_kyc_document',
+            'module' => 'kyc',
+            'target_id' => (string) $secondSubmission->id,
+        ]);
     }
 
     private function createAdmin(): User
