@@ -64,6 +64,20 @@ class ListingFavoriteAndPublicApiTest extends TestCase
 
     public function test_public_catalog_only_returns_published_listings(): void
     {
+        $unverifiedOwner = User::factory()->create(['is_active' => true]);
+        $unverifiedOwner->roles()->attach(Role::where('name', 'owner')->firstOrFail()->id);
+        Listing::create([
+            'owner_id' => $unverifiedOwner->id,
+            'title' => 'Annonce publiée par un propriétaire non vérifié',
+            'neighborhood' => 'Katindo',
+            'monthly_rent' => 160,
+            'currency' => 'USD',
+            'bedrooms' => 2,
+            'description' => 'Cette annonce ne doit pas apparaître au public.',
+            'status' => 'published',
+            'availability_status' => 'available',
+        ]);
+
         Listing::create([
             'owner_id' => $this->owner->id,
             'title' => 'Appartement publié',
