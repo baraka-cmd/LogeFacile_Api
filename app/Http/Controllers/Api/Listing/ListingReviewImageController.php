@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\Listing;
 
 use App\Http\Controllers\Controller;
+use App\Models\Admin\AdminLog;
 use App\Models\ListingReviewImage;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -27,6 +28,15 @@ class ListingReviewImageController extends Controller
             abort_unless(
                 $user !== null && Gate::forUser($user)->allows('viewSensitiveData', $review),
                 404,
+            );
+
+            AdminLog::log(
+                $user,
+                'view_listing_review_sensitive_media',
+                'listing_reviews',
+                'Consultation d’un média privé associé à un avis immobilier.',
+                null,
+                ['review_id' => $review->id, 'image_id' => $image->id],
             );
         }
 
