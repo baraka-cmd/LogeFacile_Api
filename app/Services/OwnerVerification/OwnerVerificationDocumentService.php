@@ -80,7 +80,10 @@ class OwnerVerificationDocumentService
             throw new \RuntimeException('Le stockage public est interdit pour les justificatifs de vérification.');
         }
         $scanStatus = $this->scanner->scan($file->getRealPath());
-        $key = 'owner-verifications/' . $case->id . '/' . Str::uuid()->toString();
+        $directory = $scanStatus === 'clean'
+            ? 'owner-verifications/cases/' . $case->id
+            : 'owner-verifications/quarantine/cases/' . $case->id;
+        $key = $directory . '/' . Str::uuid()->toString();
         $extension = match ($mime) {
             'image/jpeg' => 'jpg',
             'image/png' => 'png',
