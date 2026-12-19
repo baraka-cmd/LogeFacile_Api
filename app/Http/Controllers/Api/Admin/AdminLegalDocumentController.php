@@ -594,6 +594,7 @@ class AdminLegalDocumentController extends Controller
             'slug' => $document->slug,
             'type' => $document->type,
             'audience' => $document->audience ?? 'all',
+            'requires_acceptance' => (bool) $document->requires_acceptance,
             'content' => $document->content,
             'version' => $document->version,
             'status' => $document->status,
