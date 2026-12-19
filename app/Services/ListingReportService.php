@@ -14,6 +14,8 @@ class ListingReportService
     {
         return DB::transaction(function () use ($listing, $reporter, $data) {
             $lockedListing = Listing::query()->whereKey($listing->id)->lockForUpdate()->firstOrFail();
+            abort_unless($lockedListing->isVisibleInCatalog(), 404, 'Annonce introuvable.');
+            abort_if($lockedListing->owner_id === $reporter->id, 403, 'Vous ne pouvez pas signaler votre propre annonce.');
 
             $duplicate = ListingReport::query()
                 ->where('listing_id', $lockedListing->id)
@@ -77,6 +79,7 @@ class ListingReportService
         return DB::transaction(function () use ($report, $actor, $data, $dismiss) {
             $locked = ListingReport::query()->whereKey($report->id)->lockForUpdate()->firstOrFail();
             abort_if(in_array($locked->status, ['resolved', 'dismissed'], true), 409, 'Ce signalement a déjà été traité.');
+            abort_if($locked->assigned_to !== null && $locked->assigned_to !== $actor->id, 409, 'Ce signalement est attribué à un autre agent.');
 
             $locked->forceFill([
                 'status' => $dismiss ? 'dismissed' : 'resolved',
