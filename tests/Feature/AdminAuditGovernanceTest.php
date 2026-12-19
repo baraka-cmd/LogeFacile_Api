@@ -77,7 +77,7 @@ class AdminAuditGovernanceTest extends TestCase
             'module' => 'audit',
             'description' => 'Journal append-only.',
         ]);
-        $event = \\App\\Models\\Admin\\SecurityEvent::create([
+        $event = \App\Models\Admin\SecurityEvent::create([
             'user_id' => $admin->id,
             'event_type' => 'phase_15_append_only_test',
             'severity' => 'info',
@@ -93,7 +93,7 @@ class AdminAuditGovernanceTest extends TestCase
             try {
                 $attempt();
                 $this->fail('Un enregistrement d’audit ne doit pas être modifiable ou supprimable.');
-            } catch (\\LogicException) {
+            } catch (\LogicException) {
                 // Les journaux et événements sont conservés en ajout uniquement.
             }
         }
