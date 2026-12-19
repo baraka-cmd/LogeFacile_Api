@@ -36,7 +36,7 @@ Les campagnes respectent `all_notifications` lorsqu'une préférence explicite e
 
 ### Sécurité
 
-- L'inbox accepte `admin.notifications.view` en lecture et `admin.notifications.manage` pour les mutations. Les campagnes distinguent `admin.notifications.campaigns.view`, `admin.notifications.campaigns.manage` et `admin.notifications.broadcast` côté middleware et contrôleur.
+- L'inbox accepte `admin.notifications.view` en lecture et `admin.notifications.manage` pour les mutations. Les campagnes distinguent `admin.notifications.campaigns.view`, `admin.notifications.campaigns.manage`, `admin.notifications.broadcast` et `admin.notifications.campaigns.view_recipients`; la liste des campagnes ne donne pas automatiquement accès aux informations des destinataires.
 - Les notifications administratives sont strictement filtrées par `user_id` de l'agent connecté; un identifiant appartenant à un autre agent retourne 404.
 - Les audiences ne reçoivent jamais de requête SQL libre depuis Flutter.
 - Les listes de destinataires exposent le nom et le statut, pas les coordonnées.
