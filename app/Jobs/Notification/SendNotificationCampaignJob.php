@@ -59,6 +59,10 @@ class SendNotificationCampaignJob implements ShouldQueue
             ])->save();
         });
 
+        // The audience snapshot updates total_recipients inside the transaction.
+        // Refresh before calculating the final campaign state to avoid using the stale pre-snapshot value.
+        $campaign->refresh();
+
         NotificationCampaignDelivery::query()
             ->where('campaign_id', $campaign->id)
             ->whereIn('status', ['pending', 'failed'])
