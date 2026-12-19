@@ -38,6 +38,8 @@ return [
         'admin.sellers.suspend' => ['label' => 'Suspendre une boutique', 'group' => 'sellers', 'action' => 'suspend', 'sensitivity' => 'high', 'assignable' => true, 'legacy' => true],
         'admin.sellers.update' => ['label' => 'Modifier les boutiques', 'group' => 'sellers', 'action' => 'update', 'sensitivity' => 'normal', 'assignable' => true, 'legacy' => true],
         'admin.sellers.view' => ['label' => 'Voir les vendeurs', 'group' => 'sellers', 'action' => 'read', 'sensitivity' => 'normal', 'assignable' => true, 'legacy' => true],
+        'admin.support.view' => ['label' => 'Consulter les tickets de support', 'group' => 'support', 'action' => 'read', 'sensitivity' => 'normal', 'assignable' => true, 'legacy' => false],
+        'admin.visits.view' => ['label' => 'Consulter les visites immobilières', 'group' => 'visits', 'action' => 'read', 'sensitivity' => 'normal', 'assignable' => true, 'legacy' => false],
         'admin.settings.update' => ['label' => 'Modifier les paramètres', 'group' => 'settings', 'action' => 'update', 'sensitivity' => 'high', 'assignable' => true, 'legacy' => false],
         'admin.settings.view' => ['label' => 'Consulter les paramètres', 'group' => 'settings', 'action' => 'view', 'sensitivity' => 'normal', 'assignable' => true, 'legacy' => false],
         'admin.stocks.adjust' => ['label' => 'Ajuster les stocks marketplace', 'group' => 'stocks', 'action' => 'adjust', 'sensitivity' => 'normal', 'assignable' => true, 'legacy' => true],
