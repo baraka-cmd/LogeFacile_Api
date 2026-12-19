@@ -115,6 +115,7 @@ class ListingReviewService
                 $review = ListingReview::create([
                     'listing_id' => $listing->id,
                     'tenant_id' => $tenant->id,
+                    'owner_id' => $listing->owner_id,
                     'visit_id' => $visit->id,
                     'rating' => $validated['rating'],
                     'condition_rating' => $validated['condition_rating'] ?? null,
@@ -125,6 +126,16 @@ class ListingReviewService
                     'title' => $validated['title'] ?? null,
                     'content' => trim($validated['content']),
                     'status' => 'published',
+                ]);
+
+                \App\Models\ListingReviewModerationEvent::create([
+                    'listing_review_id' => $review->id,
+                    'actor_id' => $tenant->id,
+                    'action' => 'published',
+                    'old_status' => null,
+                    'new_status' => 'published',
+                    'reason_code' => 'review_submitted',
+                    'created_at' => now(),
                 ]);
 
                 foreach ($images as $position => $image) {
@@ -360,7 +371,7 @@ class ListingReviewService
         ?string $details,
     ): ListingReviewReport {
         return DB::transaction(function () use ($owner, $review, $reason, $details) {
-            return ListingReviewReport::firstOrCreate(
+            $report = ListingReviewReport::firstOrCreate(
                 [
                     'listing_review_id' => $review->id,
                     'owner_id' => $owner->id,
@@ -371,6 +382,22 @@ class ListingReviewService
                     'status' => 'open',
                 ],
             );
+
+            if ($report->wasRecentlyCreated) {
+                \App\Models\ListingReviewModerationEvent::create([
+                    'listing_review_id' => $review->id,
+                    'listing_review_report_id' => $report->id,
+                    'actor_id' => $owner->id,
+                    'action' => 'report_submitted',
+                    'old_status' => $review->status,
+                    'new_status' => $review->status,
+                    'reason_code' => $reason,
+                    'admin_note' => $details ? trim($details) : null,
+                    'created_at' => now(),
+                ]);
+            }
+
+            return $report;
         });
     }
 
