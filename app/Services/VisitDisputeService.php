@@ -221,14 +221,50 @@ class VisitDisputeService
                 $this->ensureOpen($locked);
                 abort_unless(in_array($actor->id, [$locked->visit->tenant_id, $locked->visit->owner_id], true), 403);
 
+                $pendingEvidenceRequest = VisitDisputeMessage::query()
+                    ->where('dispute_id', $locked->id)
+                    ->where('message_type', 'evidence_request')
+                    ->where('recipient_id', $actor->id)
+                    ->whereNull('responded_at')
+                    ->latest('created_at')
+                    ->lockForUpdate()
+                    ->first();
+
                 $evidence = VisitDisputeEvidence::create([
                     'dispute_id' => $locked->id, 'submitted_by' => $actor->id,
+                    'request_message_id' => $pendingEvidenceRequest?->id,
                     'storage_disk' => 'local', 'storage_path' => $path,
                     'original_name' => Str::limit(basename($file->getClientOriginalName()), 255, ''),
                     'mime_type' => (string) $file->getMimeType(), 'size' => (int) $file->getSize(),
                     'created_at' => now(),
                 ]);
-                $this->event($locked, $actor, 'evidence_added', null, ['evidence_id' => $evidence->id]);
+
+                if ($pendingEvidenceRequest) {
+                    $pendingEvidenceRequest->responded_at = now();
+                    $pendingEvidenceRequest->save();
+                }
+
+                if (
+                    in_array($locked->status, ['awaiting_response', 'awaiting_evidence'], true)
+                    && ! $locked->messages()
+                        ->whereIn('message_type', ['request', 'evidence_request'])
+                        ->whereNull('responded_at')
+                        ->exists()
+                ) {
+                    $oldStatus = $locked->status;
+                    $locked->status = 'under_review';
+                    $locked->save();
+                    $this->event($locked, $actor, 'evidence_request_fulfilled', ['status' => $oldStatus], [
+                        'status' => 'under_review',
+                        'evidence_id' => $evidence->id,
+                        'message_id' => $pendingEvidenceRequest?->id,
+                    ]);
+                }
+
+                $this->event($locked, $actor, 'evidence_added', null, [
+                    'evidence_id' => $evidence->id,
+                    'request_message_id' => $pendingEvidenceRequest?->id,
+                ]);
 
                 $notifyUserId = $locked->assigned_to ?: $locked->opened_by;
                 if ($notifyUserId && $notifyUserId !== $actor->id) {
