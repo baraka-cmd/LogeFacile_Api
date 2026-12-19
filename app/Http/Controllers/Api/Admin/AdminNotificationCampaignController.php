@@ -52,6 +52,7 @@ class AdminNotificationCampaignController extends Controller
                 'requires_approval' => $data['audience'] === 'all',
             ]);
             $this->logChange($request, 'create_notification_campaign', $campaign, null, [
+                'name' => $campaign->name,
                 'audience' => $campaign->audience,
                 'channels' => $campaign->channels,
                 'requires_approval' => $campaign->requires_approval,
@@ -89,13 +90,13 @@ class AdminNotificationCampaignController extends Controller
             $campaign = NotificationCampaign::query()->whereKey($id)->lockForUpdate()->firstOrFail();
             abort_unless($campaign->status === 'draft', Response::HTTP_CONFLICT,
                 'Seules les campagnes brouillon peuvent être modifiées.');
-            $old = $campaign->only(['title', 'body', 'audience', 'channels']);
+            $old = $campaign->only(['name', 'title', 'body', 'audience', 'channels']);
             $campaign->update([
                 ...$data,
                 'requires_approval' => $data['audience'] === 'all',
             ]);
             $this->logChange($request, 'update_notification_campaign', $campaign, $old,
-                $campaign->only(['title', 'body', 'audience', 'channels', 'requires_approval']));
+                $campaign->only(['name', 'title', 'body', 'audience', 'channels', 'requires_approval']));
             return $campaign->fresh();
         });
 
