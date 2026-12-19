@@ -205,7 +205,7 @@ class AdminSettingController extends Controller
         ]);
 
         $setting = Setting::query()->where('key', 'site_logo')->firstOrFail();
-        $this->assertEditable($setting);
+        $this->assertEditable($setting, true);
 
         $file = $request->file('logo');
         $extension = strtolower($file->guessExtension() ?: 'jpg');
@@ -235,7 +235,7 @@ class AdminSettingController extends Controller
             throw $exception;
         }
 
-        if (is_string($oldPath) && $oldPath !== '' && ! str_starts_with($oldPath, 'https://')) {
+        if (is_string($oldPath) && $oldPath !== '' && ! filter_var($oldPath, FILTER_VALIDATE_URL)) {
             Storage::disk('public')->delete($oldPath);
         }
 
@@ -750,10 +750,11 @@ class AdminSettingController extends Controller
         );
     }
 
-    private function assertEditable(Setting $setting): void
+    private function assertEditable(Setting $setting, bool $allowUpload = false): void
     {
         $definition = PlatformSettingRegistry::definition($setting->key);
         abort_unless($definition !== null, 403, 'Ce paramètre n’est pas administrable.');
+        abort_unless(! ($definition['upload_only'] ?? false) || $allowUpload, 403, 'Ce paramètre doit être modifié par son mécanisme de téléversement sécurisé.');
 
         $user = request()->user();
         $permission = $definition['permission'] ?? 'admin.settings.update';
@@ -821,9 +822,10 @@ class AdminSettingController extends Controller
             'permission' => PlatformSettingRegistry::definition($setting->key)['permission'] ?? 'admin.settings.update',
             'view_permission' => PlatformSettingRegistry::definition($setting->key)['view_permission'] ?? 'admin.settings.view',
             'editable' => PlatformSettingRegistry::isEditable($setting->key),
+            'update_mode' => (PlatformSettingRegistry::definition($setting->key)['upload_only'] ?? false) ? 'upload' : 'value',
             'is_sensitive' => false,
             'impact' => PlatformSettingRegistry::definition($setting->key)['impact'] ?? 'controlled',
-            'validation' => array_intersect_key(PlatformSettingRegistry::definition($setting->key) ?? [], array_flip(['min', 'max', 'allowed', 'format'])),
+            'validation' => array_intersect_key(PlatformSettingRegistry::definition($setting->key) ?? [], array_flip(['min', 'max', 'allowed', 'options', 'format'])),
             'type' => $setting->type,
             'description' => $setting->description,
             'is_public' => (bool) $setting->is_public,
