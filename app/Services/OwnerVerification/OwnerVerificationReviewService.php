@@ -43,6 +43,14 @@ class OwnerVerificationReviewService
                     ->where('supersedes_document_id', $lockedRequest->document_id)
                     ->latest('id')
                     ->first();
+                while ($replacement) {
+                    $nextReplacement = $lockedCase->documents()
+                        ->where('supersedes_document_id', $replacement->id)
+                        ->latest('id')
+                        ->first();
+                    if (!$nextReplacement) break;
+                    $replacement = $nextReplacement;
+                }
                 if (!$replacement || $replacement->scan_status !== 'clean') {
                     throw ValidationException::withMessages([
                         'document' => ['Veuillez remplacer le justificatif concerné par un fichier ayant passé l’analyse de sécurité.'],
@@ -86,7 +94,10 @@ class OwnerVerificationReviewService
                 if (!$agent->is_active || !in_array($accountStatus, ['active', null], true)) {
                     throw ValidationException::withMessages(['assigned_to' => ['Un compte administratif inactif ou restreint ne peut pas recevoir de dossier.']]);
                 }
-                if (!$agent->hasRole('admin_staff') && !$agent->isAdmin()) {
+                if (
+                    (!$agent->hasRole('admin_staff') && !$agent->isAdmin())
+                    || !$agent->canAccessApplication()
+                ) {
                     throw ValidationException::withMessages(['assigned_to' => ['Le destinataire doit être un membre autorisé du personnel administratif.']]);
                 }
             }
