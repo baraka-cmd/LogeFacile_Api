@@ -297,6 +297,7 @@ class VisitDisputeService
             $this->event($locked, $actor, 'resolved', $old, [
                 'status' => 'resolved', 'resolution_type' => $resolution,
                 'resolved_by' => $actor->id, 'resolved_at' => $locked->resolved_at?->toISOString(),
+                'participants_notified' => $notifyParticipants,
             ], $reason);
             if ($notifyParticipants) {
                 foreach ([$locked->visit->tenant_id, $locked->visit->owner_id] as $recipientId) {
