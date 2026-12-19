@@ -349,10 +349,19 @@ class AdminVisitSupervisionTest extends TestCase
             'status' => 'under_review',
         ]);
         Sanctum::actingAs($this->staff(['admin.visit_disputes.view', 'admin.visit_disputes.escalate']));
+        $recipientRole = Role::firstOrCreate(
+            ['name' => 'admin_staff'],
+            ['display_name' => 'Personnel administratif', 'level' => 80, 'is_active' => true, 'is_system' => true],
+        );
+        $recipient = User::factory()->create(['is_active' => true, 'account_status' => 'active']);
+        $recipient->roles()->attach($recipientRole->id);
 
         $this->postJson('/api/v1/admin/visit-disputes/'.$dispute->id.'/escalate', [
+            'recipient_id' => $recipient->id,
             'reason' => 'Une analyse par un responsable est nécessaire.',
-        ])->assertOk()->assertJsonPath('data.status', 'escalated');
+        ])->assertOk()
+            ->assertJsonPath('data.status', 'escalated')
+            ->assertJsonPath('data.escalated_to', $recipient->id);
 
         $this->assertDatabaseHas('visit_disputes', ['id' => $dispute->id, 'status' => 'escalated']);
         $this->assertDatabaseHas('visits', ['id' => $this->visit->id, 'status' => 'completed']);
