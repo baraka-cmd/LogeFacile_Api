@@ -284,6 +284,7 @@ class AdminOwnerVerificationController extends Controller
 
     public function requestReverification(RequestOwnerReverificationRequest $request, OwnerVerificationCase $case)
     {
+        Gate::authorize('view', $case);
         Gate::authorize('reverify', $case);
         $newCase = $this->service->requestReverification(
             $case,
