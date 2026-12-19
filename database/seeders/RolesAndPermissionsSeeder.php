@@ -74,6 +74,7 @@ class RolesAndPermissionsSeeder extends Seeder
             ['name' => 'admin.users.deactivate', 'display_name' => 'Désactiver les comptes', 'group' => 'users', 'action' => 'deactivate'],
             ['name' => 'admin.users.view_contact', 'display_name' => 'Consulter les coordonnées des utilisateurs', 'group' => 'users', 'action' => 'view_contact'],
             ['name' => 'admin.users.view_sensitive', 'display_name' => 'Consulter les informations personnelles sensibles', 'group' => 'users', 'action' => 'view_sensitive'],
+            ['name' => 'admin.users.view_activity', 'display_name' => 'Consulter l’activité métier des utilisateurs', 'group' => 'users', 'action' => 'view_activity'],
             ['name' => 'admin.users.suspend', 'display_name' => 'Suspendre les utilisateurs', 'group' => 'users', 'action' => 'suspend'],
             ['name' => 'admin.users.ban', 'display_name' => 'Bannir les utilisateurs', 'group' => 'users', 'action' => 'ban'],
             ['name' => 'admin.users.restore', 'display_name' => 'Restaurer les utilisateurs', 'group' => 'users', 'action' => 'restore'],
