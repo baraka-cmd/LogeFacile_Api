@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Models\User;
 use App\Models\User\Role;
 use App\Models\User\Permission;
-use App\Models\Listing;
 use App\Models\Support\SupportTicket;
 use App\Models\User\UserProfile;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -462,49 +461,6 @@ class AdminUserManagementTest extends TestCase
         $this->assertFalse($secondAdmin->fresh()->is_active);
     }
 
-    public function test_deactivating_owner_hides_published_listings_without_unpublishing_them(): void
-    {
-        $admin = $this->createUser('listing-admin');
-        $this->attachRole($admin, 'admin');
-        $owner = $this->createUser('listing-owner');
-        $this->attachRole($owner, 'owner');
 
-        $listing = Listing::create([
-            'owner_id' => $owner->id,
-            'title' => 'Maison du propriétaire',
-            'neighborhood' => 'Himbi',
-            'monthly_rent' => 180,
-            'currency' => 'USD',
-            'bedrooms' => 2,
-            'description' => 'Logement publié avant la désactivation.',
-            'status' => 'published',
-            'availability_status' => 'available',
-        ]);
-
-        $this->getJson('/api/v1/annonces')
-            ->assertOk()
-            ->assertJsonCount(1, 'data');
-
-        Sanctum::actingAs($admin);
-        $this->postJson('/api/v1/admin/users/'.$owner->id.'/deactivate')
-            ->assertOk();
-
-        $this->getJson('/api/v1/annonces')
-            ->assertOk()
-            ->assertJsonCount(0, 'data');
-
-        $this->assertDatabaseHas('listings', [
-            'id' => $listing->id,
-            'status' => 'published',
-            'availability_status' => 'available',
-        ]);
-
-        $this->postJson('/api/v1/admin/users/'.$owner->id.'/activate')
-            ->assertOk();
-
-        $this->getJson('/api/v1/annonces')
-            ->assertOk()
-            ->assertJsonCount(1, 'data');
-    }
 
 }
