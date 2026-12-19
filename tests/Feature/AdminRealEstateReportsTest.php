@@ -68,6 +68,9 @@ class AdminRealEstateReportsTest extends TestCase
             ->assertJsonPath('data.summary.total_accounts', 3)
             ->assertJsonPath('data.summary.owner_accounts', 1)
             ->assertJsonPath('data.summary.tenant_accounts', 1)
+            ->assertJsonPath('data.comparison.metrics.registrations.current', 3)
+            ->assertJsonPath('data.comparison.metrics.registrations.previous', 0)
+            ->assertJsonPath('data.comparison.metrics.registrations.change_percent', null)
             ->assertJsonStructure(['data' => ['rows' => ['data', 'current_page', 'last_page', 'total']]]);
 
         $this->getJson('/api/v1/admin/reports/listings?period=30d&timezone=Africa/Kinshasa')
