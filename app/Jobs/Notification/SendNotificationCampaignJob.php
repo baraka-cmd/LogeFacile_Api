@@ -76,11 +76,12 @@ class SendNotificationCampaignJob implements ShouldQueue
         $processed = $sent + $failed + $skipped;
         $pending = (int) ($counts['pending'] ?? 0) + (int) ($counts['processing'] ?? 0);
 
+        $notSent = $failed + $skipped;
         $status = $pending > 0
             ? 'sending'
-            : ($campaign->total_recipients === 0
+            : ($campaign->total_recipients === 0 || ($notSent > 0 && $sent === 0)
                 ? 'failed'
-                : ($failed > 0 ? ($sent > 0 ? 'partially_sent' : 'failed') : 'sent'));
+                : ($notSent > 0 ? 'partially_sent' : 'sent'));
 
         $campaign->forceFill([
             'status' => $status,
@@ -91,7 +92,7 @@ class SendNotificationCampaignJob implements ShouldQueue
             'completed_at' => $pending === 0 ? now() : null,
             'last_error' => $campaign->total_recipients === 0
                 ? 'Aucun destinataire admissible au moment du lancement.'
-                : ($failed > 0 ? 'Une ou plusieurs notifications n’ont pas pu être enregistrées.' : null),
+                : ($notSent > 0 ? 'Certains destinataires ont été exclus ou leur notification a échoué.' : null),
         ])->save();
     }
 
