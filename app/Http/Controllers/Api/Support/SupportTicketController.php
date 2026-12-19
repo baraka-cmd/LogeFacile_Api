@@ -50,7 +50,7 @@ class SupportTicketController extends Controller
 
         try {
             $query = SupportTicket::query()
-                ->with(['latestMessage', 'listing.image'])
+                ->with(['latestMessage', 'listing.image', 'visit'])
                 ->withCount('messages')
                 ->withCount(['messages as unread_admin_messages_count' => fn ($messages) => $messages
                     ->where('sender_type', 'admin')
@@ -108,10 +108,17 @@ class SupportTicketController extends Controller
                 );
             }
 
+            $visit = $request->filled('visit_id')
+                ? Visit::query()->whereKey($request->validated('visit_id'))
+                    ->where(fn ($query) => $query->where('tenant_id', Auth::id())->orWhere('owner_id', Auth::id()))
+                    ->firstOrFail()
+                : null;
+
             $ticket = SupportTicket::create([
                 'ticket_number' => SupportTicket::generateTicketNumber(),
                 'user_id' => Auth::id(),
-                'annonce_id' => $request->annonce_id,
+                'annonce_id' => $visit?->listing_id ?? $request->annonce_id,
+                'visit_id' => $visit?->id,
                 'subject' => $request->subject,
                 'description' => $request->description,
                 'attachment' => $attachmentPath,
