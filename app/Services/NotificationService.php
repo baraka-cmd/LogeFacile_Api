@@ -357,7 +357,7 @@ class NotificationService
             $targetId,
             $priority,
         ) {
-            $existing = Notification::query()
+            $existing = Notification::withTrashed()
                 ->where('user_id', $userId)
                 ->where('deduplication_key', $deduplicationKey)
                 ->first();
