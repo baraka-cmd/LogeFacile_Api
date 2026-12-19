@@ -87,13 +87,13 @@ class SupportTicketQueryService
         if (array_key_exists('assigned_to', $filters) && $filters['assigned_to'] !== null) {
             $query->where('assigned_to', $filters['assigned_to']);
         }
-        if (($filters['unassigned_only'] ?? false) === true) {
+        if (filter_var($filters['unassigned_only'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
             $query->whereNull('assigned_to');
         }
-        if (($filters['urgent_only'] ?? false) === true) {
+        if (filter_var($filters['urgent_only'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
             $query->where('priority', 'urgent');
         }
-        if (($filters['unread_only'] ?? false) === true) {
+        if (filter_var($filters['unread_only'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
             $query->whereHas('messages', fn ($messages) => $messages
                 ->where('sender_type', 'user')
                 ->where('is_read', false));
