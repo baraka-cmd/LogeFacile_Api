@@ -366,12 +366,6 @@ class AdminNotificationCampaignController extends Controller
             Response::HTTP_FORBIDDEN, 'Vous ne disposez pas de la permission nécessaire.');
     }
 
-    private function requirePermission(Request $request, string $permission): void
-    {
-        $user = $request->user();
-        abort_unless($user && ($user->isAdmin() || $user->hasPermission($permission)),
-            Response::HTTP_FORBIDDEN, 'Vous ne disposez pas de la permission nécessaire.');
-    }
 
     private function logChange(Request $request, string $action, NotificationCampaign $campaign, ?array $old, ?array $new): void
     {
