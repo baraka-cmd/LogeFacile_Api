@@ -273,7 +273,7 @@ class AdminSupportController extends Controller
 
             try {
                 app(NotificationService::class)->notifySupportTicketReply($message);
-            } catch (\\Throwable $notificationException) {
+            } catch (\Throwable $notificationException) {
                 report($notificationException);
             }
 
