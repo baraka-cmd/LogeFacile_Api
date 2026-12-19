@@ -9,6 +9,7 @@ use App\Support\PlatformSettingRegistry;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class SettingManagementService
@@ -88,33 +89,41 @@ class SettingManagementService
 
     public function setActive(Request $request, Setting $setting, bool $active): Setting
     {
-        $oldValue = (bool) $setting->is_active;
-        $setting->is_active = $active;
-        $setting->save();
+        $updated = DB::transaction(function () use ($request, $setting, $active): Setting {
+            $setting = Setting::query()->whereKey($setting->getKey())->lockForUpdate()->firstOrFail();
+            $oldValue = (bool) $setting->is_active;
+            if ($oldValue === $active) {
+                return $setting;
+            }
 
-        SettingHistory::create([
-            'setting_key' => $setting->key,
-            'old_value' => $oldValue ? 'true' : 'false',
-            'new_value' => $active ? 'true' : 'false',
-            'effective_at' => now(),
-            'status' => 'applied',
-            'changed_by' => $request->user()->id,
-            'reason' => null,
-            'created_at' => now(),
-        ]);
+            $setting->is_active = $active;
+            $setting->save();
 
-        AdminLog::log(
-            $request->user(),
-            $active ? 'activate_setting' : 'deactivate_setting',
-            'settings',
-            'Modification du statut du paramètre '.$setting->key,
-            ['is_active' => $oldValue],
-            ['is_active' => $active],
-        );
+            SettingHistory::create([
+                'setting_key' => $setting->key,
+                'old_value' => $oldValue ? 'true' : 'false',
+                'new_value' => $active ? 'true' : 'false',
+                'effective_at' => now(),
+                'status' => 'applied',
+                'changed_by' => $request->user()->id,
+                'reason' => null,
+                'created_at' => now(),
+            ]);
+
+            AdminLog::log(
+                $request->user(),
+                $active ? 'activate_setting' : 'deactivate_setting',
+                'settings',
+                'Modification du statut du paramètre '.$setting->key,
+                ['is_active' => $oldValue],
+                ['is_active' => $active],
+            );
+
+            return $setting->fresh();
+        });
 
         Cache::forget('settings_all');
         Cache::forget('setting_'.$setting->key);
 
-        return $setting->fresh();
-    }
-}
+        return $updated;
+    }}
