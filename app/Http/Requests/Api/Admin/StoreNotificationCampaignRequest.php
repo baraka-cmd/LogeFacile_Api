@@ -19,7 +19,7 @@ class StoreNotificationCampaignRequest extends FormRequest
             'body' => ['required', 'string', 'min:1', 'max:10000'],
             'audience' => [
                 'required',
-                Rule::in(['all', 'tenant', 'owner', 'client', 'seller', 'delivery_driver']),
+                Rule::in(['all', 'tenant', 'owner', 'client', 'seller']),
             ],
             'channels' => ['required', 'array', 'min:1', 'max:1'],
             'channels.*' => ['required', Rule::in(['in_app'])],

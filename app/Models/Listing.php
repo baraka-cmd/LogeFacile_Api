@@ -15,6 +15,7 @@ class Listing extends Model
     use HasFactory, SoftDeletes;
 
     public const PROPERTY_TYPES = ['apartment', 'house', 'studio', 'villa'];
+    public const MAX_PHOTOS = 8;
 
     protected $table = 'annonces';
 

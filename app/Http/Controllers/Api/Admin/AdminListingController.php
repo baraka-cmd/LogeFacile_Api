@@ -102,7 +102,12 @@ class AdminListingController extends Controller
         ModerateListingRequest $request,
         Listing $listing,
     ): JsonResponse {
-        abort_unless($request->user()->isAdmin(), 403, 'Action réservée aux administrateurs.');
+        abort_unless(
+            $request->user()->isAdmin()
+            || $request->user()->hasAnyPermission(['admin.listings.moderate', 'admin.listings.manage']),
+            403,
+            'Vous ne disposez pas de la permission de modération des annonces.',
+        );
 
         $listing = $this->service->moderate(
             $listing,

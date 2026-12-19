@@ -36,6 +36,10 @@ use App\Http\Controllers\Api\Listing\PublicOwnerController;
 use App\Http\Controllers\Api\Admin\AdminDashboardController;
 use App\Http\Controllers\Api\Admin\AdminListingController;
 use App\Http\Controllers\Api\Admin\AdminListingReviewController;
+use App\Http\Controllers\Api\Admin\AdminOwnerController;
+use App\Http\Controllers\Api\Admin\AdminVisitController;
+use App\Http\Controllers\Api\Admin\AdminSupportController;
+use App\Http\Controllers\Api\Admin\AdminPropertyReportController;
 use App\Http\Controllers\Api\Support\FaqController;
 use App\Http\Controllers\Api\Support\FaqCategoryController;
 use App\Http\Controllers\Api\Support\SupportTicketController;
@@ -52,6 +56,9 @@ use App\Http\Controllers\Api\Store\StoreController;
 use App\Http\Controllers\Api\Driver\DriverShipmentLocationController;
 use App\Http\Controllers\Api\Owner\OwnerDashboardController;
 use App\Http\Controllers\Api\Visit\VisitController;
+use App\Http\Controllers\Api\Messaging\ConversationController;
+use App\Http\Controllers\Api\Messaging\MessageController;
+use App\Http\Controllers\Api\Messaging\ContactEmailController;
 
 
 
@@ -171,6 +178,26 @@ if (config('legacy.commerce_enabled', false)) {
 // 🔒 ROUTES PROTÉGÉES (AUTHENTIFICATION REQUISE)
 // ============================================
 Route::prefix('v1')->middleware(['auth:sanctum', 'user.active'])->group(function () {
+    // ============ MESSAGERIE PRIVÉE LOCATAIRE–PROPRIÉTAIRE ============
+    Route::prefix('conversations')
+        ->middleware('role:owner,tenant,client')
+        ->group(function () {
+            Route::get('/', [ConversationController::class, 'index']);
+            Route::post('/', [ConversationController::class, 'start'])
+                ->middleware('throttle:20,1');
+            Route::get('/{conversation}', [ConversationController::class, 'show']);
+            Route::patch('/{conversation}/archive', [ConversationController::class, 'archive']);
+            Route::patch('/{conversation}/unarchive', [ConversationController::class, 'unarchive']);
+            Route::patch('/{conversation}/mute', [ConversationController::class, 'mute']);
+            Route::get('/{conversation}/messages/search', [MessageController::class, 'search']);
+            Route::get('/{conversation}/messages', [MessageController::class, 'index']);
+            Route::post('/{conversation}/messages', [MessageController::class, 'store'])
+                ->middleware('throttle:30,1');
+            Route::post('/{conversation}/read', [ConversationController::class, 'read']);
+            Route::post('/{conversation}/email', [ContactEmailController::class, 'store'])
+                ->middleware('throttle:5,1');
+        });
+
     Route::get('/me/profile-summary', ProfileSummaryController::class)
         ->middleware('role:tenant,client,owner');
     Route::get('/me/preferences', [UserPreferencesController::class, 'show']);
@@ -407,6 +434,40 @@ Route::prefix('v1/admin')->middleware(['auth:sanctum', 'user.active', 'admin.pan
             ->whereNumber('report');
     });
 
+    Route::get('/listing-reviews', [AdminListingReviewController::class, 'index']);
+
+    Route::prefix('owners')->group(function () {
+        Route::get('/', [AdminOwnerController::class, 'index']);
+        Route::get('/{owner}', [AdminOwnerController::class, 'show'])->whereNumber('owner');
+    });
+
+    Route::prefix('visits')->group(function () {
+        Route::get('/stats', [AdminVisitController::class, 'stats']);
+        Route::get('/', [AdminVisitController::class, 'index']);
+        Route::get('/{visit}/history', [AdminVisitController::class, 'history'])->whereNumber('visit');
+        Route::get('/{visit}', [AdminVisitController::class, 'show'])->whereNumber('visit');
+    });
+
+    Route::get('/support/agents', [AdminSupportController::class, 'agents']);
+
+    Route::prefix('support/tickets')->group(function () {
+        Route::get('/stats', [AdminSupportController::class, 'stats']);
+        Route::get('/', [AdminSupportController::class, 'index']);
+        Route::get('/{ticket}/attachment', [AdminSupportController::class, 'attachment'])->whereNumber('ticket');
+        Route::get('/{ticket}/messages/{message}/attachment', [AdminSupportController::class, 'messageAttachment'])
+            ->whereNumber(['ticket', 'message']);
+        Route::post('/{ticket}/assign', [AdminSupportController::class, 'assign'])->whereNumber('ticket');
+        Route::patch('/{ticket}/priority', [AdminSupportController::class, 'updatePriority'])->whereNumber('ticket');
+        Route::get('/{ticket}', [AdminSupportController::class, 'show'])->whereNumber('ticket');
+        Route::post('/{ticket}/messages', [AdminSupportController::class, 'reply'])->whereNumber('ticket');
+        Route::patch('/{ticket}/status', [AdminSupportController::class, 'updateStatus'])->whereNumber('ticket');
+    });
+
+    Route::prefix('reports/properties')->group(function () {
+        Route::get('/', [AdminPropertyReportController::class, 'index']);
+        Route::get('/export', [AdminPropertyReportController::class, 'export']);
+    });
+
     Route::get('/dashboard', [AdminDashboardController::class, 'index']);
 
     Route::prefix('annonces')->group(function () {
@@ -547,6 +608,7 @@ Route::prefix('users')->group(function () {
         Route::get('/{id}/versions', [AdminLegalDocumentController::class, 'versions'])->whereNumber('id');
         Route::post('/{id}/submit-review', [AdminLegalDocumentController::class, 'submitForReview'])->whereNumber('id');
         Route::post('/{id}/approve', [AdminLegalDocumentController::class, 'approve'])->whereNumber('id');
+        Route::post('/{id}/request-changes', [AdminLegalDocumentController::class, 'requestChanges'])->whereNumber('id');
         Route::get('/{id}', [AdminLegalDocumentController::class, 'show'])->whereNumber('id');
         Route::put('/{id}', [AdminLegalDocumentController::class, 'update'])->whereNumber('id');
         Route::post('/{id}/publish', [AdminLegalDocumentController::class, 'publish'])->whereNumber('id');
@@ -559,6 +621,7 @@ Route::prefix('users')->group(function () {
         Route::get('/stats', [AdminFaqController::class, 'stats']);
         Route::get('/', [AdminFaqController::class, 'index']);
         Route::post('/', [AdminFaqController::class, 'store']);
+        Route::put('/reorder', [AdminFaqController::class, 'reorder']);
         Route::get('/{id}', [AdminFaqController::class, 'show'])->whereNumber('id');
         Route::put('/{id}', [AdminFaqController::class, 'update'])->whereNumber('id');
         Route::post('/{id}/publish', [AdminFaqController::class, 'publish'])->whereNumber('id');
@@ -782,6 +845,7 @@ Route::prefix('users')->group(function () {
         Route::get('/', [AdminSettingController::class, 'index']);
         Route::get('/grouped', [AdminSettingController::class, 'grouped']);
         Route::get('/public', [AdminSettingController::class, 'publicSettings']);
+        Route::post('/logo', [AdminSettingController::class, 'uploadLogo']);
         Route::get('/check-key/{key}', [AdminSettingController::class, 'checkKey']);
         Route::get('/stats/count', [AdminSettingController::class, 'statsCount']);
         Route::get('/stats/by-group', [AdminSettingController::class, 'statsByGroup']);

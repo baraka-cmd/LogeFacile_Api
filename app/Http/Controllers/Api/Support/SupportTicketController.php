@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Support\StoreTicketRequest;
 use App\Http\Resources\Api\Support\SupportTicketResource;
 use App\Models\Support\SupportTicket;
+use App\Services\NotificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -49,7 +50,7 @@ class SupportTicketController extends Controller
 
         try {
             $query = SupportTicket::query()
-                ->with(['latestMessage', 'listing.image'])
+                ->with(['latestMessage', 'listing.image', 'visit.listing'])
                 ->withCount('messages')
                 ->withCount(['messages as unread_admin_messages_count' => fn ($messages) => $messages
                     ->where('sender_type', 'admin')
@@ -107,10 +108,17 @@ class SupportTicketController extends Controller
                 );
             }
 
+            $visit = $request->filled('visit_id')
+                ? Visit::query()->whereKey($request->validated('visit_id'))
+                    ->where(fn ($query) => $query->where('tenant_id', Auth::id())->orWhere('owner_id', Auth::id()))
+                    ->firstOrFail()
+                : null;
+
             $ticket = SupportTicket::create([
                 'ticket_number' => SupportTicket::generateTicketNumber(),
                 'user_id' => Auth::id(),
-                'annonce_id' => $request->annonce_id,
+                'annonce_id' => $visit?->listing_id ?? $request->annonce_id,
+                'visit_id' => $visit?->id,
                 'subject' => $request->subject,
                 'description' => $request->description,
                 'attachment' => $attachmentPath,
@@ -121,6 +129,12 @@ class SupportTicketController extends Controller
 
             // Charger les relations disponibles
             $ticket->load(['latestMessage', 'listing.image']);
+
+            try {
+                app(NotificationService::class)->notifyUrgentSupportTicketCreated($ticket);
+            } catch (\Throwable $notificationException) {
+                report($notificationException);
+            }
 
             return response()->json([
                 'success' => true,
@@ -149,7 +163,7 @@ class SupportTicketController extends Controller
     public function show(int $id): JsonResponse
     {
         try {
-            $ticket = SupportTicket::with(['messages', 'order', 'user'])
+            $ticket = SupportTicket::with(['messages', 'user.profile', 'listing.image', 'visit.listing'])
                 ->forUser(Auth::id())
                 ->findOrFail($id);
 

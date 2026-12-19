@@ -228,6 +228,12 @@ class VisitController extends Controller
                         });
                 }
             });
+        } elseif (($filters['category'] ?? null) === 'pending') {
+            $query->whereIn('status', [
+                'pending',
+                'awaiting_tenant_confirmation',
+                'reschedule_pending',
+            ]);
         } elseif (($filters['category'] ?? null) === 'confirmed') {
             $query->where('status', 'confirmed');
         } elseif (($filters['category'] ?? null) === 'today') {
@@ -281,6 +287,7 @@ class VisitController extends Controller
         $now = now();
 
         $counts = $query->selectRaw("
+            COALESCE(SUM(CASE WHEN status IN ('pending', 'awaiting_tenant_confirmation', 'reschedule_pending') THEN 1 ELSE 0 END), 0) AS in_progress,
             COALESCE(SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END), 0) AS pending_action,
             COALESCE(SUM(CASE WHEN status = 'awaiting_tenant_confirmation' THEN 1 ELSE 0 END), 0) AS tenant_confirmation,
             COALESCE(SUM(CASE WHEN status = 'reschedule_pending' AND proposed_by <> {$participantColumn} THEN 1 ELSE 0 END), 0) AS reschedule_action,
@@ -295,6 +302,7 @@ class VisitController extends Controller
         ", [$today, $now])->first();
 
         return [
+            'in_progress' => (int) $counts->in_progress,
             'pending_action' => (int) $counts->pending_action,
             'tenant_confirmation' => (int) $counts->tenant_confirmation,
             'reschedule_action' => (int) $counts->reschedule_action,

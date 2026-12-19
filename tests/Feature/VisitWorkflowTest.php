@@ -83,6 +83,11 @@ class VisitWorkflowTest extends TestCase
             ->assertJsonPath('data.tenant.name', 'Aline Mubenga')
             ->assertJsonCount(1, 'data.history');
 
+        $this->getJson('/api/v1/me/visits?category=pending')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('summary.in_progress', 1);
+
         $visitId = $response->json('data.id');
         $this->assertDatabaseHas('notifications', [
             'user_id' => $this->owner->id,
@@ -314,8 +319,7 @@ class VisitWorkflowTest extends TestCase
     {
         $visit = $this->requestVisit(now()->addDays(2));
         DB::table('visits')->where('id', $visit->id)->update([
-            'created_at' => now()->subHours(49),
-            'updated_at' => now()->subHours(49),
+            'expires_at' => now()->subMinute(),
         ]);
 
         $this->artisan('visits:expire')->assertExitCode(0);
@@ -397,6 +401,7 @@ class VisitWorkflowTest extends TestCase
             ->assertJsonPath('pagination.per_page', 1)
             ->assertJsonPath('pagination.has_more', true)
             ->assertJsonPath('summary.pending_action', 3)
+            ->assertJsonPath('summary.in_progress', 3)
             ->assertJsonPath('summary.confirmed', 0);
     }
 

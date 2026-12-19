@@ -5,6 +5,7 @@ namespace App\Models\Support;
 use App\Models\User;
 use App\Models\Order\Order;
 use App\Models\Listing;
+use App\Models\Visit;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -26,6 +27,7 @@ class SupportTicket extends Model
         'user_id',
         'order_id',
         'annonce_id',
+        'visit_id',
         'subject',
         'description',
         'attachment',
@@ -33,6 +35,7 @@ class SupportTicket extends Model
         'status',
         'priority',
         'assigned_to',
+        'assigned_at',
         'resolved_at',
         'closed_at',
         'last_reply_at',
@@ -45,6 +48,7 @@ class SupportTicket extends Model
      * @var array<string, string>
      */
     protected $casts = [
+        'assigned_at' => 'datetime',
         'resolved_at' => 'datetime',
         'closed_at' => 'datetime',
         'last_reply_at' => 'datetime',
@@ -92,6 +96,14 @@ class SupportTicket extends Model
     }
 
     /**
+     * Agent administratif actuellement responsable du ticket.
+     */
+    public function assignedAgent(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'assigned_to');
+    }
+
+    /**
      * La commande liée au ticket (optionnelle).
      */
     public function order(): BelongsTo
@@ -102,6 +114,11 @@ class SupportTicket extends Model
     public function listing(): BelongsTo
     {
         return $this->belongsTo(Listing::class, 'annonce_id');
+    }
+
+    public function visit(): BelongsTo
+    {
+        return $this->belongsTo(Visit::class, 'visit_id');
     }
 
     /**

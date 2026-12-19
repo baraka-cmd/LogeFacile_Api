@@ -18,8 +18,10 @@ use App\Models\Review\Review;
 use App\Models\Seller\SellerPayout;
 use App\Models\Listing;
 use App\Models\Support\Notification;
+use App\Models\Support\SupportTicket;
 use App\Models\Visit;
 use App\Models\ListingReview;
+use App\Models\Conversation;
 use App\Models\Order\OrderItem;
 
 // Policies
@@ -31,8 +33,10 @@ use App\Policies\ReviewPolicy;
 use App\Policies\PayoutPolicy;
 use App\Policies\ListingPolicy;
 use App\Policies\NotificationPolicy;
+use App\Policies\Support\SupportTicketPolicy;
 use App\Policies\VisitPolicy;
 use App\Policies\ListingReviewPolicy;
+use App\Policies\ConversationPolicy;
 
 // Observers
 use App\Observers\UserObserver;
@@ -79,7 +83,9 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(Listing::class,       ListingPolicy::class);
         Gate::policy(Visit::class,         VisitPolicy::class);
         Gate::policy(ListingReview::class, ListingReviewPolicy::class);
+        Gate::policy(Conversation::class, ConversationPolicy::class);
         Gate::policy(Notification::class,  NotificationPolicy::class);
+        Gate::policy(SupportTicket::class, SupportTicketPolicy::class);
 
         // ============================================
         // OBSERVERS

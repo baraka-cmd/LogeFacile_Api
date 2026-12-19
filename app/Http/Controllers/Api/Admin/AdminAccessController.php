@@ -26,6 +26,19 @@ class AdminAccessController extends Controller
         'admin.kyc.approve',
         'admin.kyc.reject',
         'admin.kyc.view_sensitive',
+        'admin.dashboard.view',
+        'admin.owners.view',
+        'admin.visits.view',
+        'admin.reviews.view',
+        'admin.reviews.moderate',
+        'admin.support.view',
+        'admin.support.reply',
+        'admin.support.manage',
+        'admin.notifications.view',
+        'admin.notifications.campaigns.view',
+        'admin.notifications.campaigns.manage',
+        'admin.content.view',
+        'admin.listings.moderate',
         'admin.users.view',
         'admin.users.create',
         'admin.users.update',
@@ -35,6 +48,10 @@ class AdminAccessController extends Controller
         'admin.audit.view',
         'admin.products.view',
         'admin.products.manage',
+        'admin.listings.view',
+        'admin.listings.manage',
+        'admin.banners.view',
+        'admin.banners.manage',
         'admin.catalog.view',
         'admin.catalog.manage',
         'admin.orders.view',
@@ -50,6 +67,7 @@ class AdminAccessController extends Controller
         'admin.settings.update',
         'admin.audit.export',
         'admin.legal.manage',
+        'admin.legal.approve',
         'admin.legal.publish',
         'admin.faq.manage',
         'admin.faq.publish',
@@ -92,7 +110,7 @@ class AdminAccessController extends Controller
     public function updateStaffRolePermissions(Request $request)
     {
         $data = $request->validate([
-            'permission_names' => ['present', 'array', 'max:50'],
+            'permission_names' => ['present', 'array', 'max:' . count(self::MANAGEABLE_PERMISSIONS)],
             'permission_names.*' => ['required', 'string', 'distinct', 'in:' . implode(',', self::MANAGEABLE_PERMISSIONS)],
         ]);
 

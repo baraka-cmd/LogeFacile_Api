@@ -26,6 +26,18 @@ class CheckAdminPanelAccess
 
         $path = preg_replace('#^api/v1/admin/?#', '', $request->path());
         $method = $request->method();
+
+        // Les permissions administratives personnalisées sont réservées aux
+        // comptes portant aussi le rôle système admin_staff.
+        if (!$user->hasRole('admin_staff')) {
+            $this->recordDeniedAccess($request, $user->id, $path);
+            return response()->json([
+                'success' => false,
+                'message' => 'Cette ressource est réservée au personnel administratif.',
+                'code' => 'FORBIDDEN',
+            ], Response::HTTP_FORBIDDEN);
+        }
+
         if (str_starts_with($path, 'access/') || preg_match('#^users/[^/]+/role$#', $path)) {
             $this->recordDeniedAccess($request, $user->id, $path);
             return response()->json([
@@ -37,6 +49,7 @@ class CheckAdminPanelAccess
 
         if (str_starts_with($path, 'legal-documents') && in_array($method, ['GET', 'HEAD'], true)) {
             $legalReadPermissions = [
+                'admin.content.view',
                 'admin.legal.manage',
                 'admin.legal.approve',
                 'admin.legal.publish',
@@ -54,10 +67,10 @@ class CheckAdminPanelAccess
             ], Response::HTTP_FORBIDDEN);
         }
 
-        $permission = $this->permissionFor($path, $method);
+        $permissions = $this->permissionsFor($path, $method);
 
-        if (!$permission || !$user->hasPermission($permission)) {
-            $this->recordDeniedAccess($request, $user->id, $path, $permission);
+        if ($permissions === [] || ! $user->hasAnyPermission($permissions)) {
+            $this->recordDeniedAccess($request, $user->id, $path, implode('|', $permissions));
             return response()->json([
                 'success' => false,
                 'message' => 'Vous ne disposez pas de la permission nécessaire.',
@@ -68,12 +81,136 @@ class CheckAdminPanelAccess
         return $next($request);
     }
 
+    /**
+     * Plusieurs permissions peuvent autoriser la même lecture pendant la
+     * migration des anciens identifiants vers la matrice LogeFacile.
+     *
+     * @return array<int, string>
+     */
+    private function permissionsFor(string $path, string $method): array
+    {
+        $path = trim($path, '/');
+
+        if (in_array($method, ['GET', 'HEAD'], true) && (
+            $path === 'dashboard' || str_starts_with($path, 'dashboard/')
+        )) {
+            return ['admin.dashboard.view', 'admin.reports.view'];
+        }
+
+        if (preg_match('#^owners(?:/.*)?$#', $path) && in_array($method, ['GET', 'HEAD'], true)) {
+            return ['admin.owners.view'];
+        }
+
+        if (preg_match('#^visits(?:/.*)?$#', $path) && in_array($method, ['GET', 'HEAD'], true)) {
+            return ['admin.visits.view'];
+        }
+
+        if (preg_match('#^listing-reviews(?:/.*)?$#', $path) && in_array($method, ['GET', 'HEAD'], true)) {
+            return ['admin.reviews.view'];
+        }
+
+        if (preg_match('#^listing-review-reports(?:/.*)?$#', $path)) {
+            return in_array($method, ['GET', 'HEAD'], true)
+                ? ['admin.reviews.view', 'admin.reviews.moderate', 'moderate-review']
+                : ['admin.reviews.moderate', 'moderate-review'];
+        }
+
+        if ($path === 'support/agents' && in_array($method, ['GET', 'HEAD'], true)) {
+            return ['admin.support.view'];
+        }
+
+        if (preg_match('#^support/tickets(?:/.*)?$#', $path)) {
+            if (preg_match('#^support/tickets/[^/]+(?:/messages/[^/]+)?/attachment$#', $path) && in_array($method, ['GET', 'HEAD'], true)) {
+                return ['admin.support.view_attachments', 'admin.support.manage'];
+            }
+            if (preg_match('#^support/tickets/[^/]+/assign$#', $path) && $method === 'POST') {
+                return ['admin.support.assign', 'admin.support.manage'];
+            }
+            if (preg_match('#^support/tickets/[^/]+/priority$#', $path) && in_array($method, ['PATCH', 'PUT'], true)) {
+                return ['admin.support.change_priority', 'admin.support.manage'];
+            }
+            if (preg_match('#^support/tickets/[^/]+/messages$#', $path) && $method === 'POST') {
+                return ['admin.support.reply'];
+            }
+            if (preg_match('#^support/tickets/[^/]+/status$#', $path) && in_array($method, ['PATCH', 'PUT'], true)) {
+                return ['admin.support.manage'];
+            }
+            return in_array($method, ['GET', 'HEAD'], true)
+                ? ['admin.support.view']
+                : [];
+        }
+
+        if ($path === 'reports/properties/export' && $method === 'GET') {
+            return ['admin.reports.export'];
+        }
+        if ($path === 'reports/properties' && in_array($method, ['GET', 'HEAD'], true)) {
+            return ['admin.reports.view'];
+        }
+
+        if (preg_match('#^notifications/campaigns/[^/]+/(?:send|schedule)$#', $path)) {
+            return ['admin.notifications.campaigns.manage', 'admin.notifications.broadcast'];
+        }
+        if (preg_match('#^notifications/campaigns(?:/.*)?$#', $path)) {
+            return in_array($method, ['GET', 'HEAD'], true)
+                ? [
+                    'admin.notifications.campaigns.view',
+                    'admin.notifications.campaigns.manage',
+                    'admin.notifications.manage',
+                ]
+                : ['admin.notifications.campaigns.manage', 'admin.notifications.manage'];
+        }
+        if (preg_match('#^notifications(?:/.*)?$#', $path)) {
+            return in_array($method, ['GET', 'HEAD'], true)
+                ? ['admin.notifications.view', 'admin.notifications.manage']
+                : ['admin.notifications.manage'];
+        }
+
+        if (preg_match('#^(?:faqs?|faq-categories)(?:/.*)?$#', $path) && in_array($method, ['GET', 'HEAD'], true)) {
+            return ['admin.content.view', 'admin.faq.manage'];
+        }
+
+        if (str_starts_with($path, 'legal-documents') && in_array($method, ['GET', 'HEAD'], true)) {
+            return [
+                'admin.content.view',
+                'admin.legal.manage',
+                'admin.legal.approve',
+                'admin.legal.publish',
+            ];
+        }
+
+        if (preg_match('#^annonces/[^/]+/moderation$#', $path) && in_array($method, ['PATCH', 'PUT'], true)) {
+            return ['admin.listings.moderate', 'admin.listings.manage'];
+        }
+
+        if (preg_match('#^settings(?:/.*)?$#', $path)) {
+            return in_array($method, ['GET', 'HEAD'], true)
+                ? [
+                    'admin.settings.view',
+                    'admin.settings.history.view',
+                    'admin.settings.general.view',
+                    'admin.settings.real_estate.view',
+                    'admin.settings.communication.view',
+                    'admin.settings.security.view',
+                ]
+                : [
+                    'admin.settings.update',
+                    'admin.settings.general.update',
+                    'admin.settings.real_estate.update',
+                    'admin.settings.communication.update',
+                    'admin.settings.security.update',
+                ];
+        }
+
+        $legacyPermission = $this->permissionFor($path, $method);
+        return $legacyPermission === null ? [] : [$legacyPermission];
+    }
+
     private function permissionFor(string $path, string $method): ?string
     {
         $path = trim($path, '/');
 
         if (preg_match('#^listing-review-reports(?:/.*)?$#', $path)) {
-            return 'moderate-review';
+            return 'admin.reviews.moderate';
         }
 
         if (preg_match('#^sellers(?:/[^/]+)?$#', $path) && $method === 'GET') {
@@ -176,12 +313,6 @@ class CheckAdminPanelAccess
             return in_array($method, ['GET', 'HEAD'], true) ? 'admin.stocks.view' : 'admin.stocks.adjust';
         }
 
-        if (preg_match('#^settings(?:/.*)?$#', $path)) {
-            return in_array($method, ['GET', 'HEAD'], true)
-                ? 'admin.settings.view'
-                : 'admin.settings.update';
-        }
-
         if (preg_match('#^audit/(?:logs|security|technical)$#', $path) && $method === 'GET') {
             return 'admin.audit.view';
         }
@@ -190,7 +321,7 @@ class CheckAdminPanelAccess
         }
 
         if (preg_match('#^legal-documents(?:/.*)?$#', $path)) {
-            if (preg_match('#^legal-documents/[^/]+/approve$#', $path)) {
+            if (preg_match('#^legal-documents/[^/]+/(?:approve|request-changes)$#', $path)) {
                 return 'admin.legal.approve';
             }
             if (preg_match('#^legal-documents/[^/]+/(?:publish|unpublish)$#', $path)) {

@@ -7,13 +7,14 @@ use App\Http\Requests\Api\Support\TicketMessageRequest;
 use App\Http\Resources\Api\Support\TicketMessageResource;
 use App\Models\Support\SupportTicket;
 use App\Models\Support\TicketMessage;
+use App\Services\NotificationService;
 use Illuminate\Http\JsonResponse;
-use Symfony\Component\HttpFoundation\BinaryFileResponse;
-use Symfony\Component\HttpFoundation\Response;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\Response;
 
 class TicketMessageController extends Controller
 {
@@ -22,112 +23,101 @@ class TicketMessageController extends Controller
         $ticket = SupportTicket::forUser(Auth::id())->findOrFail($ticketId);
         $message = $ticket->messages()->findOrFail($messageId);
 
-        if (!$message->attachment || !Storage::disk('local')->exists($message->attachment)) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Pièce jointe introuvable.',
-            ], Response::HTTP_NOT_FOUND);
+        if (! $message->attachment || ! Storage::disk('local')->exists($message->attachment)) {
+            return response()->json(['success' => false, 'message' => 'Pièce jointe introuvable.'], Response::HTTP_NOT_FOUND);
         }
 
-        return response()->file(
-            Storage::disk('local')->path($message->attachment),
-            [
-                'X-Content-Type-Options' => 'nosniff',
-            ],
-        );
+        return response()->file(Storage::disk('local')->path($message->attachment), [
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
-    /**
-     * Afficher les messages d'un ticket.
-     *
-     * @param int $ticketId
-     * @return JsonResponse
-     */
+
     public function index(int $ticketId): JsonResponse
     {
         try {
-            // Vérifier que le ticket appartient à l'utilisateur
             $ticket = SupportTicket::forUser(Auth::id())->findOrFail($ticketId);
-
-            $messages = $ticket->messages()
-                ->with('user')
-                ->orderBy('created_at', 'asc')
-                ->get();
+            $messages = $ticket->messages()->with('user')->orderBy('created_at')->orderBy('id')->get();
 
             return response()->json([
                 'success' => true,
                 'message' => 'Messages récupérés avec succès',
                 'data' => TicketMessageResource::collection($messages),
-            ], 200);
-
-        } catch (\Exception $e) {
-            Log::error('TicketMessageController::index', ['error' => $e]);
-            return response()->json([
-                'success' => false,
-                'message' => 'Ticket introuvable',
-            ], 404);
+            ]);
+        } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $exception) {
+            return response()->json(['success' => false, 'message' => 'Ticket introuvable'], Response::HTTP_NOT_FOUND);
         }
     }
 
-    /**
-     * Envoyer un nouveau message dans un ticket.
-     *
-     * @param TicketMessageRequest $request
-     * @param int $ticketId
-     * @return JsonResponse
-     */
     public function store(TicketMessageRequest $request, int $ticketId): JsonResponse
     {
         $attachmentPath = null;
+
         try {
-            // Vérifier que le ticket appartient à l'utilisateur
-            $ticket = SupportTicket::forUser(Auth::id())->findOrFail($ticketId);
+            $message = DB::transaction(function () use ($request, $ticketId, &$attachmentPath) {
+                $ticket = SupportTicket::query()
+                    ->whereKey($ticketId)
+                    ->where('user_id', Auth::id())
+                    ->lockForUpdate()
+                    ->firstOrFail();
 
-            // Vérifier que le ticket n'est pas fermé
-            if ($ticket->isClosed()) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Ce ticket est fermé. Vous ne pouvez plus envoyer de messages.',
-                ], 422);
-            }
+                abort_if($ticket->isClosed(), Response::HTTP_UNPROCESSABLE_ENTITY, 'Ce ticket est fermé. Vous ne pouvez plus envoyer de messages.');
 
-            if ($request->hasFile('attachment')) {
-                $attachment = $request->file('attachment');
-                $attachmentPath = $attachment->storeAs(
-                    'support/messages',
-                    Str::uuid().'.'.$attachment->extension(),
-                    'local',
-                );
-            }
+                if ($request->hasFile('attachment')) {
+                    $file = $request->file('attachment');
+                    $attachmentPath = $file->storeAs(
+                        'support/messages',
+                        Str::uuid().'.'.$file->extension(),
+                        'local',
+                    );
+                }
 
-            $message = TicketMessage::create([
-                'ticket_id' => $ticket->id,
-                'user_id' => Auth::id(),
-                'message' => $request->message,
-                'attachment' => $attachmentPath,
-                'sender_type' => 'user',
-                'is_read' => false,
-            ]);
+                $message = TicketMessage::create([
+                    'ticket_id' => $ticket->id,
+                    'user_id' => Auth::id(),
+                    'message' => $request->validated('message'),
+                    'attachment' => $attachmentPath,
+                    'sender_type' => 'user',
+                    'is_read' => false,
+                ]);
 
-            // Mettre à jour le statut du ticket si nécessaire
-            if ($ticket->isOpen()) {
-                $ticket->markAsWaitingUser();
+                $nextStatus = match ($ticket->status) {
+                    'resolved' => 'reopened',
+                    'waiting_user' => 'in_progress',
+                    'pending' => 'open',
+                    default => $ticket->status,
+                };
+
+                $ticket->forceFill([
+                    'status' => $nextStatus,
+                    'last_reply_at' => now(),
+                    'resolved_at' => $nextStatus === 'reopened' ? null : $ticket->resolved_at,
+                    'closed_at' => $nextStatus === 'reopened' ? null : $ticket->closed_at,
+                ])->save();
+
+                return $message->load('user.profile');
+            });
+
+            try {
+                app(NotificationService::class)->notifySupportTicketRequesterReply($message);
+            } catch (\Throwable $notificationException) {
+                report($notificationException);
             }
 
             return response()->json([
                 'success' => true,
                 'message' => 'Message envoyé avec succès',
                 'data' => new TicketMessageResource($message),
-            ], 201);
-
-        } catch (\Exception $e) {
-            Log::error('TicketMessageController::store', ['error' => $e]);
+            ], Response::HTTP_CREATED);
+        } catch (\Throwable $exception) {
             if ($attachmentPath) {
                 Storage::disk('local')->delete($attachmentPath);
             }
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors de l\'envoi du message',
-            ], Response::HTTP_INTERNAL_SERVER_ERROR);
+
+            if ($exception instanceof \Illuminate\Database\Eloquent\ModelNotFoundException) {
+                return response()->json(['success' => false, 'message' => 'Ticket introuvable'], Response::HTTP_NOT_FOUND);
+            }
+
+            throw $exception;
         }
     }
 }

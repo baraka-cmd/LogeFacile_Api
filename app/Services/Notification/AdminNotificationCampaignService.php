@@ -12,7 +12,7 @@ class AdminNotificationCampaignService
     public function audienceQuery(string $audience): Builder
     {
         $roleNames = match ($audience) {
-            'all' => ['tenant', 'owner', 'client', 'seller', 'delivery_driver'],
+            'all' => ['tenant', 'owner', 'client', 'seller'],
             'client' => ['tenant', 'client'],
             'tenant' => ['tenant', 'client'],
             'seller' => ['owner', 'seller'],

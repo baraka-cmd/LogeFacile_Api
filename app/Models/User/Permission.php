@@ -64,6 +64,7 @@ class Permission extends Model
             'categories' => 'Catégories',
             'payments' => 'Paiements',
             'reviews' => 'Avis',
+            'support' => 'Support',
             'settings' => 'Paramètres',
             default => $this->group ?? 'Autre',
         };
@@ -82,6 +83,10 @@ class Permission extends Model
             'update' => 'Modifier',
             'delete' => 'Supprimer',
             'manage' => 'Gérer',
+            'assign' => 'Affecter',
+            'priority' => 'Modifier la priorité',
+            'view_sensitive' => 'Consulter les données sensibles',
+            'view_attachments' => 'Consulter les pièces jointes',
             default => $this->action ?? 'Autre',
         };
     }
