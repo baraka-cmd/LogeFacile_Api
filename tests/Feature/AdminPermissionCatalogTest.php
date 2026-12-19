@@ -70,8 +70,9 @@ class AdminPermissionCatalogTest extends TestCase
 
     public function test_owner_and_tenant_cannot_enter_admin_panel_even_if_permission_is_attached(): void
     {
-        $permission = Permission::create([
-            'name' => 'admin.listings.view',
+        $permission = Permission::firstOrCreate(
+            ['name' => 'admin.listings.view'],
+            [
             'display_name' => 'Consulter les annonces immobilières',
             'group' => 'listings',
             'action' => 'read',
@@ -80,8 +81,9 @@ class AdminPermissionCatalogTest extends TestCase
         ]);
 
         foreach (['owner', 'tenant'] as $roleName) {
-            $role = Role::create([
-                'name' => $roleName,
+            $role = Role::firstOrCreate(
+                ['name' => $roleName],
+                [
                 'display_name' => ucfirst($roleName),
                 'is_active' => true,
                 'is_system' => true,
