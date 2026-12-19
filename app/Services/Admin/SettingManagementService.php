@@ -92,6 +92,17 @@ class SettingManagementService
         $setting->is_active = $active;
         $setting->save();
 
+        SettingHistory::create([
+            'setting_key' => $setting->key,
+            'old_value' => $oldValue ? 'true' : 'false',
+            'new_value' => $active ? 'true' : 'false',
+            'effective_at' => now(),
+            'status' => 'applied',
+            'changed_by' => $request->user()->id,
+            'reason' => null,
+            'created_at' => now(),
+        ]);
+
         AdminLog::log(
             $request->user(),
             $active ? 'activate_setting' : 'deactivate_setting',
