@@ -33,8 +33,11 @@ class AdminVisitLegacySupervisionTest extends TestCase
             ['name' => 'admin_custom_visit_observer'],
             ['display_name' => 'Observateur des visites', 'is_active' => true, 'level' => 80, 'is_system' => false],
         );
-        $visitPermission = Permission::where('name', 'admin.visits.view')->firstOrFail();
-        $visitRole->permissions()->sync([$visitPermission->id]);
+        $visitPermissions = Permission::query()
+            ->whereIn('name', ['admin.visits.view', 'admin.visits.view_details', 'admin.visits.view_history'])
+            ->pluck('id')
+            ->all();
+        $visitRole->permissions()->sync($visitPermissions);
 
         $this->adminStaff = User::factory()->create(['is_active' => true]);
         $this->adminStaff->roles()->attach([$baseRole->id, $visitRole->id]);
