@@ -85,7 +85,7 @@ class BannerController extends Controller
         $filters = $request->validate([
             'position' => ['nullable', 'string', Rule::in(['home_top', 'home_middle', 'home_bottom'])],
             'audience' => ['nullable', 'string', Rule::in(['all', 'tenant', 'owner'])],
-            'status' => ['nullable', 'string', Rule::in(['active', 'inactive'])],
+            'status' => ['nullable', 'string', Rule::in(['active', 'inactive', 'scheduled', 'expired'])],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:50'],
             'sort_by' => ['nullable', 'string', Rule::in(['sort_order', 'created_at', 'title'])],
             'sort_direction' => ['nullable', 'string', Rule::in(['asc', 'desc'])],
@@ -98,10 +98,24 @@ class BannerController extends Controller
         if (! empty($filters['audience'])) {
             $query->where('audience', $filters['audience']);
         }
+        $today = today();
         if (($filters['status'] ?? null) === 'active') {
-            $query->where('is_active', true);
+            $query->where('is_active', true)
+                ->where(fn ($dates) => $dates
+                    ->whereNull('start_date')
+                    ->orWhereDate('start_date', '<=', $today))
+                ->where(fn ($dates) => $dates
+                    ->whereNull('end_date')
+                    ->orWhereDate('end_date', '>=', $today));
         } elseif (($filters['status'] ?? null) === 'inactive') {
             $query->where('is_active', false);
+        } elseif (($filters['status'] ?? null) === 'scheduled') {
+            $query->where('is_active', true)
+                ->whereDate('start_date', '>', $today);
+        } elseif (($filters['status'] ?? null) === 'expired') {
+            $query->where('is_active', true)
+                ->whereNotNull('end_date')
+                ->whereDate('end_date', '<', $today);
         }
 
         $banners = $query
