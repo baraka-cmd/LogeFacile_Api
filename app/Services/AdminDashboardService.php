@@ -475,7 +475,11 @@ class AdminDashboardService
             }
         }
 
-        usort($events, static fn (array $left, array $right) => strcmp($right['occurred_at'], $left['occurred_at']));
+        usort($events, static function (array $left, array $right): int {
+            $byDate = strcmp($right['occurred_at'], $left['occurred_at']);
+
+            return $byDate !== 0 ? $byDate : strcmp($left['id'], $right['id']);
+        });
         $offset = ($page - 1) * $perPage;
         $items = array_slice($events, $offset, $perPage);
 
