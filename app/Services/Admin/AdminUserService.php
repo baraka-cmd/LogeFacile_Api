@@ -24,7 +24,7 @@ class AdminUserService
 
         // Les comptes supprimés logiquement ne sont inclus que dans la vue dédiée.
         if (($filters['status'] ?? null) === 'deleted') {
-            $query->withTrashed();
+            $query->withTrashed()->whereNotNull('users.deleted_at');
         }
 
         $query->with([
@@ -45,7 +45,12 @@ class AdminUserService
 
             // Si la saisie correspond à un ID existant, l’ID exact prévaut.
             // Sinon, la recherche textuelle couvre nom, email, téléphone et nom de profil.
-            if (ctype_digit($search) && User::query()->whereKey((int) $search)->exists()) {
+            $idLookup = User::query();
+            if (($filters['status'] ?? null) === 'deleted') {
+                $idLookup->withTrashed();
+            }
+
+            if (ctype_digit($search) && $idLookup->whereKey((int) $search)->exists()) {
                 $query->whereKey((int) $search);
             } else {
                 $normalizedPhone = preg_replace('/\\D+/', '', $search) ?? '';
@@ -96,6 +101,7 @@ class AdminUserService
                                 ->where('users.is_active', false);
                         });
                 }),
+                'deleted' => null,
                 default => $query->where('users.account_status', $filters['status']),
             };
         }
