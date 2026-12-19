@@ -14,7 +14,7 @@ class SupportTicketWorkflowService
 {
     private const TRANSITIONS = [
         'open' => ['in_progress', 'waiting_user', 'pending', 'resolved'],
-        'pending' => ['in_progress', 'waiting_user', 'open', 'resolved', 'closed'],
+        'pending' => ['in_progress', 'waiting_user', 'open', 'resolved'],
         'in_progress' => ['waiting_user', 'pending', 'resolved'],
         'waiting_user' => ['in_progress', 'resolved'],
         'resolved' => ['reopened', 'closed'],
