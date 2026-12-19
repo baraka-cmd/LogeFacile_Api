@@ -148,7 +148,7 @@ class CheckAdminPanelAccess
         }
 
         if (preg_match('#^notifications/campaigns/[^/]+/recipients$#', $path)) {
-            return ['admin.notifications.campaigns.view_recipients', 'admin.notifications.campaigns.manage', 'admin.notifications.broadcast'];
+            return ['admin.notifications.campaigns.view', 'admin.notifications.campaigns.view_recipients', 'admin.notifications.campaigns.manage', 'admin.notifications.broadcast'];
         }
         if (preg_match('#^notifications/campaigns/[^/]+/(?:approve|reject-review|cancel|retry)$#', $path)) {
             return ['admin.notifications.broadcast'];
