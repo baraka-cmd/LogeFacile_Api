@@ -190,7 +190,7 @@ class ListingReviewService
             ->where('listing_id', $listing->id)
             ->where('status', 'published');
 
-        $query = (clone $baseQuery)->with(['tenant.profile', 'images', 'response']);
+        $query = (clone $baseQuery)->with(['tenant.profile', 'images', 'response', 'listing']);
         if (isset($filters['rating'])) {
             $query->where('rating', $filters['rating']);
         }
