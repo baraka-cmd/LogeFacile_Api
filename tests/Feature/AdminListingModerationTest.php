@@ -95,7 +95,7 @@ class AdminListingModerationTest extends TestCase
 
         Sanctum::actingAs($tenant);
 
-        $response = $this->postJson("/api/v1/annonces/{$listing->id}/reports", [
+        $response = $this->postJson("/api/v1/me/annonces/{$listing->id}/reports", [
             'reason_code' => 'photos_mismatch',
             'description' => 'Les photos ne semblent pas représenter ce logement.',
         ])->assertCreated()
@@ -109,7 +109,7 @@ class AdminListingModerationTest extends TestCase
             'status' => 'open',
         ]);
 
-        $this->postJson("/api/v1/annonces/{$listing->id}/reports", [
+        $this->postJson("/api/v1/me/annonces/{$listing->id}/reports", [
             'reason_code' => 'photos_mismatch',
             'description' => 'Signalement répété.',
         ])->assertStatus(409);
