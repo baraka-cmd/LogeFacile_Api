@@ -64,6 +64,15 @@ class AdminListingModerationTest extends TestCase
             ->assertJsonPath('data.publication_status', 'published');
 
         $this->patchJson("/api/v1/admin/annonces/{$listing->id}/moderation", [
+            'action' => 'remove',
+            'reason_code' => 'duplicate_removal',
+            'reason' => 'Cette annonce est déjà retirée.',
+            'removal_scope' => 'temporary',
+        ])->assertStatus(409);
+
+        $this->assertDatabaseCount('listing_moderation_events', 2);
+
+        $this->patchJson("/api/v1/admin/annonces/{$listing->id}/moderation", [
             'action' => 'reinstate',
             'reason_code' => 'issue_corrected',
             'reason' => 'Les éléments ayant motivé le retrait ont été corrigés.',
@@ -79,6 +88,16 @@ class AdminListingModerationTest extends TestCase
             'moderation_status' => 'reinstated',
         ]);
         $this->assertSame(3, ListingModerationEvent::query()->where('listing_id', $listing->id)->count());
+        $this->assertDatabaseHas('notifications', [
+            'user_id' => $owner->id,
+            'type' => 'listing_moderation_compliant',
+            'target_id' => (string) $listing->id,
+        ]);
+        $this->assertDatabaseHas('notifications', [
+            'user_id' => $owner->id,
+            'type' => 'listing_moderation_removed',
+            'target_id' => (string) $listing->id,
+        ]);
     }
 
     public function test_tenant_listing_report_is_separate_from_moderation_and_can_be_resolved(): void
