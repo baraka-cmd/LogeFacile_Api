@@ -16,6 +16,7 @@ class AdminListingReportIndexRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'search' => ['nullable', 'string', 'max:120'],
             'status' => ['nullable', 'string', Rule::in(ListingReport::STATUSES)],
             'reason_code' => ['nullable', 'string', Rule::in(ListingReport::REASONS)],
             'listing_id' => ['nullable', 'integer', 'min:1'],
