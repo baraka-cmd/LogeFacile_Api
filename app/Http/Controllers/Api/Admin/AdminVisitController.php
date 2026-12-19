@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\Api\Visit\VisitResource;
 use App\Models\Visit;
+use App\Models\Admin\Setting;
 use App\Models\VisitStatusHistory;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -13,6 +14,9 @@ class AdminVisitController extends Controller
 {
     public function stats(): JsonResponse
     {
+        $responseTargetHours = max(1, (int) Setting::get('real_estate.visit_response_target_hours', 24));
+        $responseCutoff = now()->subHours($responseTargetHours);
+
         $counts = Visit::query()
             ->selectRaw('status, COUNT(*) as total')
             ->groupBy('status')
@@ -26,6 +30,11 @@ class AdminVisitController extends Controller
                 'by_status' => $counts,
                 'absence_reported' => (int) Visit::query()
                     ->whereNotNull('no_show_reported_by')
+                    ->count(),
+                'response_target_hours' => $responseTargetHours,
+                'pending_response_overdue' => (int) Visit::query()
+                    ->where('status', 'pending')
+                    ->where('created_at', '<=', $responseCutoff)
                     ->count(),
                 'upcoming_confirmed' => (int) Visit::query()
                     ->where('status', 'confirmed')

@@ -6,29 +6,18 @@ use App\Http\Controllers\Controller;
 use App\Models\Admin\Setting;
 use App\Models\Admin\SettingHistory;
 use App\Models\Admin\AdminLog;
+use App\Services\Admin\SettingManagementService;
+use App\Support\PlatformSettingRegistry;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 class AdminSettingController extends Controller
 {
-    private const EDITABLE_KEYS = [
-        'site_name',
-        'site_description',
-        'site_logo',
-        'about_mission',
-        'about_features',
-        'website_url',
-        'contact_email',
-        'contact_phone',
-        'default_currency',
-        'meta_title',
-        'meta_description',
-        'facebook_url',
-        'instagram_url',
-        'whatsapp_number',
-    ];
+    private const MAX_HISTORY_ITEMS = 100;
 
     /**
      * Récupérer tous les paramètres.
@@ -40,48 +29,31 @@ class AdminSettingController extends Controller
      */
     public function index(Request $request)
     {
-        try {
-            $request->validate([
-                'group' => ['nullable', 'string', 'max:100'],
-                'is_public' => ['nullable', 'boolean'],
-                'is_active' => ['nullable', 'boolean'],
-            ]);
-            $query = Setting::query();
+        $validated = $request->validate([
+            'group' => ['nullable', 'string', 'max:100'],
+            'is_public' => ['nullable', 'boolean'],
+            'is_active' => ['nullable', 'boolean'],
+        ]);
 
-            // Filtres
-            if ($request->has('group') && !empty($request->query('group'))) {
-                $query->where('group', $request->query('group'));
-            }
-
-            if ($request->has('is_public')) {
-                $query->where('is_public', $request->boolean('is_public'));
-            }
-
-            if ($request->has('is_active')) {
-                $query->where('is_active', $request->boolean('is_active'));
-            }
-
-            $settings = $query
-                ->orderBy('group')
-                ->orderBy('key')
-                ->get()
-                ->reject(fn (Setting $setting) => $this->isSecretKey($setting->key));
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Paramètres récupérés avec succès',
-                'data' => $settings->map(function ($setting) {
-                    return $this->formatSetting($setting);
-                }),
-            ], 200);
-
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors de la récupération des paramètres',
-                'error' => $e->getMessage(),
-            ], 500);
+        $filters = [];
+        if (array_key_exists('is_public', $validated)) {
+            $filters['is_public'] = $request->boolean('is_public');
         }
+        if (array_key_exists('is_active', $validated)) {
+            $filters['is_active'] = $request->boolean('is_active');
+        }
+
+        $settings = app(SettingManagementService::class)->visibleSettings(
+            $request->user(),
+            $validated['group'] ?? null,
+            $filters,
+        );
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Paramètres récupérés avec succès',
+            'data' => $settings->map(fn (Setting $setting) => $this->formatSetting($setting)),
+        ]);
     }
 
     /**
@@ -89,33 +61,21 @@ class AdminSettingController extends Controller
      *
      * Endpoint : GET /api/v1/admin/settings/grouped
      */
-    public function grouped()
+    public function grouped(Request $request)
     {
-        try {
-            $settings = Setting::query()
-                ->orderBy('group')
-                ->orderBy('key')
-                ->get()
-                ->reject(fn (Setting $setting) => $this->isSecretKey($setting->key));
+        $settings = app(SettingManagementService::class)->visibleSettings($request->user());
+        $grouped = [];
 
-            $grouped = [];
-            foreach ($settings as $setting) {
-                $grouped[$setting->group][] = $this->formatSetting($setting);
-            }
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Paramètres groupés récupérés',
-                'data' => $grouped,
-            ], 200);
-
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors de la récupération des paramètres groupés',
-                'error' => $e->getMessage(),
-            ], 500);
+        foreach ($settings as $setting) {
+            $formatted = $this->formatSetting($setting);
+            $grouped[$formatted['group']][] = $formatted;
         }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Paramètres groupés récupérés',
+            'data' => $grouped,
+        ]);
     }
 
     /**
@@ -123,37 +83,22 @@ class AdminSettingController extends Controller
      *
      * Endpoint : GET /api/v1/admin/settings/{key}
      */
-    public function show($key)
+    public function show(string $key)
     {
-        try {
-            $setting = Setting::where('key', $key)->first();
+        $setting = app(SettingManagementService::class)->findVisibleSetting(request()->user(), $key);
 
-            if (!$setting) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Paramètre introuvable',
-                ], 404);
-            }
-            if ($this->isSecretKey($setting->key)) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Paramètre introuvable',
-                ], 404);
-            }
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Paramètre récupéré avec succès',
-                'data' => $this->formatSetting($setting),
-            ], 200);
-
-        } catch (\Exception $e) {
+        if ($setting === null) {
             return response()->json([
                 'success' => false,
-                'message' => 'Erreur lors de la récupération du paramètre',
-                'error' => $e->getMessage(),
-            ], 500);
+                'message' => 'Paramètre introuvable',
+            ], 404);
         }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Paramètre récupéré avec succès',
+            'data' => $this->formatSetting($setting),
+        ]);
     }
 
     /**
@@ -161,29 +106,69 @@ class AdminSettingController extends Controller
      *
      * Endpoint : GET /api/v1/admin/settings/group/{group}
      */
-    public function byGroup($group)
+    public function byGroup(string $group)
     {
-        try {
-            $settings = Setting::where('group', $group)
-                ->orderBy('key')
-                ->get()
-                ->reject(fn (Setting $setting) => $this->isSecretKey($setting->key));
+        $settings = app(SettingManagementService::class)->visibleSettings(request()->user(), $group);
 
-            return response()->json([
-                'success' => true,
-                'message' => 'Paramètres du groupe récupérés',
-                'data' => $settings->map(function ($setting) {
-                    return $this->formatSetting($setting);
-                }),
-            ], 200);
+        return response()->json([
+            'success' => true,
+            'message' => 'Paramètres du groupe récupérés',
+            'data' => $settings->map(fn (Setting $setting) => $this->formatSetting($setting)),
+        ]);
+    }
 
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors de la récupération des paramètres du groupe',
-                'error' => $e->getMessage(),
-            ], 500);
+    /**
+     * Téléverser le logo officiel avec un nom généré côté serveur.
+     */
+    public function uploadLogo(Request $request)
+    {
+        $validated = $request->validate([
+            'logo' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048', 'dimensions:min_width=128,min_height=128'],
+            'reason' => ['nullable', 'string', 'max:500'],
+            'expected_updated_at' => ['nullable', 'date'],
+            'expected_version' => ['nullable', 'integer', 'min:1'],
+        ]);
+
+        $setting = Setting::query()->where('key', 'site_logo')->firstOrFail();
+        $this->assertEditable($setting, true);
+
+        $file = $request->file('logo');
+        $extension = strtolower($file->guessExtension() ?: 'jpg');
+        $path = $file->storeAs(
+            'platform/branding',
+            'logo-'.Str::uuid()->toString().'.'.$extension,
+            'public',
+        );
+
+        if (! $path) {
+            throw new \RuntimeException('Impossible d’enregistrer le logo.');
         }
+
+        $oldPath = $setting->value;
+        try {
+            $updated = DB::transaction(fn () => $this->applySettingUpdate(
+                $request,
+                $setting,
+                $path,
+                null,
+                $validated['reason'] ?? 'Remplacement du logo officiel',
+                $validated['expected_updated_at'] ?? null,
+                $validated['expected_version'] ?? null,
+            ));
+        } catch (\Throwable $exception) {
+            Storage::disk('public')->delete($path);
+            throw $exception;
+        }
+
+        if (is_string($oldPath) && $oldPath !== '' && ! filter_var($oldPath, FILTER_VALIDATE_URL)) {
+            Storage::disk('public')->delete($oldPath);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Logo officiel mis à jour.',
+            'data' => ['setting' => $this->formatSetting($updated)],
+        ]);
     }
 
     /**
@@ -191,31 +176,15 @@ class AdminSettingController extends Controller
      *
      * Endpoint : GET /api/v1/admin/settings/public
      */
-    public function publicSettings()
+    public function publicSettings(Request $request)
     {
-        try {
-            $settings = Setting::where('is_public', true)
-                ->where('is_active', true)
-                ->orderBy('group')
-                ->orderBy('key')
-                ->get()
-                ->reject(fn (Setting $setting) => $this->isSecretKey($setting->key));
+        $settings = app(SettingManagementService::class)->publicSettings($request->user());
 
-            return response()->json([
-                'success' => true,
-                'message' => 'Paramètres publics récupérés',
-                'data' => $settings->map(function ($setting) {
-                    return $this->formatSetting($setting);
-                }),
-            ], 200);
-
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors de la récupération des paramètres publics',
-                'error' => $e->getMessage(),
-            ], 500);
-        }
+        return response()->json([
+            'success' => true,
+            'message' => 'Paramètres publics récupérés',
+            'data' => $settings->map(fn (Setting $setting) => $this->formatSetting($setting)),
+        ]);
     }
 
     /**
@@ -253,12 +222,15 @@ class AdminSettingController extends Controller
             $validated = $request->validate([
                 'value' => ['present', 'nullable'],
                 'effective_at' => ['nullable', 'date', 'after:now'],
+                'reason' => ['nullable', 'string', 'max:500'],
+                'expected_updated_at' => ['nullable', 'date'],
+                'expected_version' => ['nullable', 'integer', 'min:1'],
             ]);
 
             $this->validateTypedValue($setting, $validated['value']);
-            if (!empty($validated['effective_at']) && !$this->isFinancialSetting($setting)) {
+            if (!empty($validated['effective_at'])) {
                 throw ValidationException::withMessages([
-                    'effective_at' => 'Une date d’effet est réservée aux paramètres financiers.',
+                    'effective_at' => 'La programmation des paramètres n’est pas activée dans LogeFacile.',
                 ]);
             }
 
@@ -266,7 +238,10 @@ class AdminSettingController extends Controller
                 $request,
                 $setting,
                 $validated['value'],
-                $validated['effective_at'] ?? null
+                $validated['effective_at'] ?? null,
+                $validated['reason'] ?? null,
+                $validated['expected_updated_at'] ?? null,
+                $validated['expected_version'] ?? null,
             ));
 
             return response()->json([
@@ -304,6 +279,9 @@ class AdminSettingController extends Controller
                 'settings.*.key' => ['required', 'string', 'distinct', 'max:100'],
                 'settings.*.value' => ['present', 'nullable'],
                 'settings.*.effective_at' => ['nullable', 'date', 'after:now'],
+                'settings.*.reason' => ['nullable', 'string', 'max:500'],
+                'settings.*.expected_updated_at' => ['nullable', 'date'],
+                'settings.*.expected_version' => ['nullable', 'integer', 'min:1'],
             ]);
 
             $count = DB::transaction(function () use ($data, $request) {
@@ -312,13 +290,13 @@ class AdminSettingController extends Controller
                     $this->assertEditable($setting);
                     $this->validateTypedValue($setting, $item['value']);
                     $effectiveAt = $item['effective_at'] ?? null;
-                    if ($effectiveAt && !$this->isFinancialSetting($setting)) {
+                    if ($effectiveAt) {
                         throw ValidationException::withMessages([
                             "settings.{$setting->key}.effective_at" =>
                                 'Une date d’effet est réservée aux paramètres financiers.',
                         ]);
                     }
-                    $this->applySettingUpdate($request, $setting, $item['value'], $effectiveAt);
+                    $this->applySettingUpdate($request, $setting, $item['value'], $effectiveAt, $item['reason'] ?? null, $item['expected_updated_at'] ?? null, $item['expected_version'] ?? null);
                 }
 
                 return count($data['settings']);
@@ -355,13 +333,19 @@ class AdminSettingController extends Controller
                 'settings.*.key' => ['required', 'string', 'distinct', 'max:100'],
                 'settings.*.value' => ['present', 'nullable'],
                 'settings.*.effective_at' => ['nullable', 'date', 'after:now'],
+                'settings.*.reason' => ['nullable', 'string', 'max:500'],
+                'settings.*.expected_updated_at' => ['nullable', 'date'],
+                'settings.*.expected_version' => ['nullable', 'integer', 'min:1'],
             ]);
 
             $count = DB::transaction(function () use ($data, $request, $group) {
                 foreach ($data['settings'] as $item) {
                     $setting = Setting::query()
                         ->where('key', $item['key'])
-                        ->where('group', $group)
+                        ->whereIn('key', array_keys(array_filter(
+                            PlatformSettingRegistry::definitions(),
+                            fn (array $definition) => ($definition['domain'] ?? null) === $group,
+                        )))
                         ->firstOrFail();
                     $this->assertEditable($setting);
                     $this->validateTypedValue($setting, $item['value']);
@@ -371,7 +355,7 @@ class AdminSettingController extends Controller
                             'settings' => 'Une date d’effet est réservée aux paramètres financiers.',
                         ]);
                     }
-                    $this->applySettingUpdate($request, $setting, $item['value'], $effectiveAt);
+                    $this->applySettingUpdate($request, $setting, $item['value'], $effectiveAt, $item['reason'] ?? null, $item['expected_updated_at'] ?? null, $item['expected_version'] ?? null);
                 }
 
                 return count($data['settings']);
@@ -397,17 +381,19 @@ class AdminSettingController extends Controller
 
     public function history(string $key)
     {
-        $setting = Setting::query()->where('key', $key)->firstOrFail();
-        $this->assertEditable($setting);
+        $user = request()->user();
+        abort_unless($user && ($user->isAdmin() || $user->hasAnyPermission([
+            'admin.settings.history.view',
+            'admin.settings.view',
+        ])), 403);
+
+        $setting = app(SettingManagementService::class)->findVisibleSetting($user, $key);
+        abort_if($setting === null, 404);
 
         return response()->json([
             'success' => true,
-            'data' => SettingHistory::query()
-                ->with('changedBy:id,name,email')
-                ->where('setting_key', $key)
-                ->orderByDesc('created_at')
-                ->limit(100)
-                ->get()
+            'data' => app(SettingManagementService::class)
+                ->history($setting, self::MAX_HISTORY_ITEMS)
                 ->map(fn (SettingHistory $history) => [
                     'old_value' => $history->old_value,
                     'new_value' => $history->new_value,
@@ -415,6 +401,8 @@ class AdminSettingController extends Controller
                     'status' => $history->status,
                     'changed_by' => $history->changedBy?->only(['id', 'name']),
                     'created_at' => $history->created_at?->toIso8601String(),
+                    'reason' => $history->reason,
+                    'change_type' => $history->change_type,
                 ]),
         ]);
     }
@@ -451,10 +439,7 @@ class AdminSettingController extends Controller
             }
 
             $this->assertEditable($setting);
-            $oldValue = (bool) $setting->is_active;
-            $setting->is_active = true;
-            $setting->save();
-            $this->logActivation($request, $setting, $oldValue);
+            $setting = app(SettingManagementService::class)->setActive($request, $setting, true);
 
             return response()->json([
                 'success' => true,
@@ -490,10 +475,7 @@ class AdminSettingController extends Controller
             }
 
             $this->assertEditable($setting);
-            $oldValue = (bool) $setting->is_active;
-            $setting->is_active = false;
-            $setting->save();
-            $this->logActivation($request, $setting, $oldValue);
+            $setting = app(SettingManagementService::class)->setActive($request, $setting, false);
 
             return response()->json([
                 'success' => true,
@@ -531,7 +513,7 @@ class AdminSettingController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de la vérification de la clé',
-                'error' => $e->getMessage(),
+                'code' => 'SETTINGS_OPERATION_FAILED',
             ], 500);
         }
     }
@@ -543,30 +525,18 @@ class AdminSettingController extends Controller
      */
     public function statsCount()
     {
-        try {
-            $total = Setting::count();
-            $public = Setting::where('is_public', true)->count();
-            $private = Setting::where('is_public', false)->count();
-            $active = Setting::where('is_active', true)->count();
+        $stats = app(SettingManagementService::class)->statistics(request()->user());
 
-            return response()->json([
-                'success' => true,
-                'message' => 'Statistiques récupérées',
-                'data' => [
-                    'total' => (int) $total,
-                    'public' => (int) $public,
-                    'private' => (int) $private,
-                    'active' => (int) $active,
-                ],
-            ], 200);
-
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors de la récupération des statistiques',
-                'error' => $e->getMessage(),
-            ], 500);
-        }
+        return response()->json([
+            'success' => true,
+            'message' => 'Statistiques récupérées',
+            'data' => [
+                'total' => (int) $stats['total'],
+                'public' => (int) $stats['public'],
+                'private' => (int) $stats['private'],
+                'active' => (int) $stats['active'],
+            ],
+        ]);
     }
 
     /**
@@ -576,25 +546,13 @@ class AdminSettingController extends Controller
      */
     public function statsByGroup()
     {
-        try {
-            $groups = Setting::select('group', DB::raw('COUNT(*) as count'))
-                ->groupBy('group')
-                ->pluck('count', 'group')
-                ->toArray();
+        $stats = app(SettingManagementService::class)->statistics(request()->user());
 
-            return response()->json([
-                'success' => true,
-                'message' => 'Paramètres par groupe récupérés',
-                'data' => $groups,
-            ], 200);
-
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors de la récupération des paramètres par groupe',
-                'error' => $e->getMessage(),
-            ], 500);
-        }
+        return response()->json([
+            'success' => true,
+            'message' => 'Paramètres par groupe récupérés',
+            'data' => $stats['groups'],
+        ]);
     }
 
     /**
@@ -605,10 +563,16 @@ class AdminSettingController extends Controller
     public function refreshCache()
     {
         try {
-            Cache::forget('settings_all');
+            $this->clearSettingsCache();
 
-            $settings = Setting::where('is_active', true)->get();
+            $settings = Setting::query()
+                ->whereIn('key', array_keys(PlatformSettingRegistry::definitions()))
+                ->where('is_active', true)
+                ->get();
             Cache::put('settings_all', $settings, now()->addHours(1));
+            foreach (array_keys(PlatformSettingRegistry::definitions()) as $key) {
+                Setting::get($key);
+            }
 
             return response()->json([
                 'success' => true,
@@ -619,7 +583,7 @@ class AdminSettingController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors du rafraîchissement du cache',
-                'error' => $e->getMessage(),
+                'code' => 'SETTINGS_CACHE_OPERATION_FAILED',
             ], 500);
         }
     }
@@ -632,7 +596,7 @@ class AdminSettingController extends Controller
     public function clearCache()
     {
         try {
-            Cache::forget('settings_all');
+            $this->clearSettingsCache();
 
             return response()->json([
                 'success' => true,
@@ -648,132 +612,61 @@ class AdminSettingController extends Controller
         }
     }
 
-    private function assertEditable(Setting $setting): void
+    private function clearSettingsCache(): void
     {
-        abort_unless(
-            in_array($setting->key, self::EDITABLE_KEYS, true),
-            403,
-            'Ce paramètre est géré par le système et ne peut pas être modifié ici.'
-        );
+        Cache::forget('settings_all');
+        foreach (array_keys(PlatformSettingRegistry::definitions()) as $key) {
+            Cache::forget('setting_'.$key);
+        }
     }
 
-    private function isSecretKey(string $key): bool
+    private function assertEditable(Setting $setting, bool $allowUpload = false): void
     {
-        return preg_match('/password|secret|token|private|api[_-]?key/i', $key) === 1;
-    }
+        $definition = PlatformSettingRegistry::definition($setting->key);
+        abort_unless($definition !== null, 403, 'Ce paramètre n’est pas administrable.');
+        abort_unless(! ($definition['upload_only'] ?? false) || $allowUpload, 403, 'Ce paramètre doit être modifié par son mécanisme de téléversement sécurisé.');
 
-    private function isValidJson(string $value): bool
-    {
-        json_decode($value);
-
-        return json_last_error() === JSON_ERROR_NONE;
-    }
-
-    private function isFinancialSetting(Setting $setting): bool
-    {
-        return preg_match('/commission|tax|fee|threshold/i', $setting->key) === 1;
+        $user = request()->user();
+        $permission = $definition['permission'] ?? 'admin.settings.update';
+        $authorized = $user && PlatformSettingRegistry::canUpdate($user, $setting->key);
+        if (! $authorized) {
+            if ($user) {
+                AdminLog::log(
+                    $user,
+                    'denied_setting_update',
+                    'settings',
+                    'Tentative de modification non autorisée du paramètre '.$setting->key,
+                    null,
+                    ['key' => $setting->key, 'required_permission' => $permission],
+                );
+            }
+            abort(403, 'Vous ne disposez pas de la permission nécessaire pour ce domaine.');
+        }
     }
 
     private function validateTypedValue(Setting $setting, mixed $value): void
     {
-        if ($value === null) {
-            if (in_array($setting->type, ['string', 'file'], true)) {
-                return;
-            }
-            throw ValidationException::withMessages([
-                'value' => 'Cette valeur ne peut pas être vide.',
-            ]);
-        }
-
-        $valid = match ($setting->type) {
-            'integer' => filter_var($value, FILTER_VALIDATE_INT) !== false,
-            'float' => is_numeric($value),
-            'boolean' => in_array($value, [true, false, 0, 1, '0', '1', 'true', 'false'], true),
-            'json', 'array' => is_array($value) || is_object($value)
-                || (is_string($value) && $this->isValidJson($value)),
-            'string', 'file' => is_string($value) && mb_strlen($value) <= 10000,
-            default => false,
-        };
-        if (!$valid) {
-            throw ValidationException::withMessages([
-                'value' => "La valeur ne correspond pas au type {$setting->type}.",
-            ]);
-        }
-
-        if (is_numeric($value)) {
-            $number = (float) $value;
-            if ($number < 0 || (str_contains($setting->key, 'rate') && $number > 100)) {
-                throw ValidationException::withMessages([
-                    'value' => 'La valeur numérique est hors limites.',
-                ]);
-            }
-        }
+        PlatformSettingRegistry::validate($setting, $value);
     }
 
     private function applySettingUpdate(
         Request $request,
         Setting $setting,
         mixed $value,
-        ?string $effectiveAt
+        ?string $effectiveAt,
+        ?string $reason = null,
+        ?string $expectedUpdatedAt = null,
+        ?int $expectedVersion = null,
     ): Setting {
-        $serializedValue = is_array($value) || is_object($value)
-            ? json_encode($value, JSON_THROW_ON_ERROR)
-            : (string) $value;
-        $oldValue = $setting->value;
-        $scheduledAt = $effectiveAt ? \Illuminate\Support\Carbon::parse($effectiveAt) : null;
-        $isScheduled = $scheduledAt?->isFuture() ?? false;
-
-        if ($this->isFinancialSetting($setting) && !$isScheduled) {
-            SettingHistory::query()
-                ->where('setting_key', $setting->key)
-                ->where('status', 'scheduled')
-                ->where('effective_at', '>', now())
-                ->update(['status' => 'cancelled']);
-        }
-
-        SettingHistory::create([
-            'setting_key' => $setting->key,
-            'old_value' => $oldValue,
-            'new_value' => $serializedValue,
-            'effective_at' => $scheduledAt ?? now(),
-            'status' => $isScheduled ? 'scheduled' : 'applied',
-            'changed_by' => $request->user()->id,
-            'created_at' => now(),
-        ]);
-
-        if (!$isScheduled) {
-            $setting->update(['value' => $serializedValue]);
-        }
-
-        AdminLog::log(
-            $request->user(),
-            $isScheduled ? 'schedule_setting_update' : 'update_setting',
-            'settings',
-            $isScheduled
-                ? 'Modification planifiée du paramètre ' . $setting->key
-                : 'Modification du paramètre ' . $setting->key,
-            ['value' => $oldValue],
-            ['value' => $serializedValue, 'effective_at' => $scheduledAt?->toIso8601String()]
+        return app(SettingManagementService::class)->update(
+            $request,
+            $setting,
+            $value,
+            $effectiveAt,
+            $reason,
+            $expectedUpdatedAt,
+            $expectedVersion,
         );
-
-        Cache::forget('settings_all');
-        Cache::forget('setting_' . $setting->key);
-
-        return $setting->fresh();
-    }
-
-    private function logActivation(Request $request, Setting $setting, bool $oldValue): void
-    {
-        AdminLog::log(
-            $request->user(),
-            $setting->is_active ? 'activate_setting' : 'deactivate_setting',
-            'settings',
-            'Modification du statut du paramètre ' . $setting->key,
-            ['is_active' => $oldValue],
-            ['is_active' => (bool) $setting->is_active]
-        );
-        Cache::forget('settings_all');
-        Cache::forget('setting_' . $setting->key);
     }
 
     /**
@@ -784,14 +677,24 @@ class AdminSettingController extends Controller
         return [
             'id' => $setting->id,
             'key' => $setting->key,
+            'label' => PlatformSettingRegistry::definition($setting->key)['label'] ?? $setting->key,
             'value' => $setting->value,
-            'group' => $setting->group,
+            'group' => PlatformSettingRegistry::definition($setting->key)['domain'] ?? $setting->group,
+            'domain' => PlatformSettingRegistry::definition($setting->key)['domain'] ?? null,
+            'permission' => PlatformSettingRegistry::definition($setting->key)['permission'] ?? 'admin.settings.update',
+            'view_permission' => PlatformSettingRegistry::definition($setting->key)['view_permission'] ?? 'admin.settings.view',
+            'editable' => PlatformSettingRegistry::isEditable($setting->key),
+            'update_mode' => (PlatformSettingRegistry::definition($setting->key)['upload_only'] ?? false) ? 'upload' : 'value',
+            'is_sensitive' => false,
+            'impact' => PlatformSettingRegistry::definition($setting->key)['impact'] ?? 'controlled',
+            'validation' => array_intersect_key(PlatformSettingRegistry::definition($setting->key) ?? [], array_flip(['min', 'max', 'allowed', 'options', 'format'])),
             'type' => $setting->type,
             'description' => $setting->description,
             'is_public' => (bool) $setting->is_public,
             'is_active' => (bool) $setting->is_active,
             'created_at' => $setting->created_at ? $setting->created_at->toIso8601String() : null,
             'updated_at' => $setting->updated_at ? $setting->updated_at->toIso8601String() : null,
+            'version' => (int) $setting->version,
         ];
     }
 }
