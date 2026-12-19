@@ -55,6 +55,11 @@ class OwnerVerificationCasePolicy
         );
     }
 
+    public function reverify(User $user, OwnerVerificationCase $case): bool
+    {
+        return $user->isAdmin() || $user->hasPermission('admin.owners.verification.reverify');
+    }
+
     public function reject(User $user, OwnerVerificationCase $case): bool
     {
         return $user->isAdmin() || (
