@@ -46,7 +46,7 @@ Transitions contrôlées par `SupportTicketWorkflowService` et verrouillage de l
 - `closed` → `reopened`
 - `reopened` → `in_progress`, `waiting_user`, `resolved`, `closed`
 
-La réouverture exige un motif. Un ticket résolu ou fermé doit être rouvert avant réaffectation ou réponse administrative. Un ticket `fraud_suspicion` conserve obligatoirement la priorité `urgent`.
+La fermeture administrative suit une résolution : les tickets actifs doivent d'abord être marqués comme résolus. La réouverture exige un motif. Un ticket résolu ou fermé doit être rouvert avant réaffectation ou réponse administrative. Un ticket `fraud_suspicion` conserve obligatoirement la priorité `urgent`.
 
 ## Traçabilité et notifications
 
