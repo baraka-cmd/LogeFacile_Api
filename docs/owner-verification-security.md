@@ -24,6 +24,7 @@ Les permissions ajoutées sont :
 - `admin.owners.verification.correct`
 - `admin.owners.verification.approve`
 - `admin.owners.verification.reject`
+- `admin.owners.verification.reverify`
 - `admin.owners.verification.documents.view`
 - `admin.owners.verification.documents.download`
 
@@ -74,6 +75,7 @@ Administration :
 - `PATCH /api/v1/admin/owner-verifications/cases/{case}/documents/{document}/review`
 - `POST /api/v1/admin/owner-verifications/cases/{case}/approve`
 - `POST /api/v1/admin/owner-verifications/cases/{case}/reject`
+- `POST /api/v1/admin/owner-verifications/cases/{case}/request-reverification`
 - `GET /api/v1/admin/owner-verifications/cases/{case}/documents/{document}/download` (permission `admin.owners.verification.documents.download`)
 - `GET /api/v1/admin/owner-verifications/cases/{case}/documents/{document}`
 
