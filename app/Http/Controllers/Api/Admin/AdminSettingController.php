@@ -740,7 +740,7 @@ class AdminSettingController extends Controller
 
     private function isFinancialSetting(Setting $setting): bool
     {
-        return $setting->key === 'default_currency';
+        return false;
     }
 
     private function validateTypedValue(Setting $setting, mixed $value): void
