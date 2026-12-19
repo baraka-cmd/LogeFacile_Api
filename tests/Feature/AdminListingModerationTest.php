@@ -4,7 +4,7 @@ namespace Tests\\Feature;
 
 use App\\Models\\Listing;
 use App\\Models\\ListingModerationEvent;
-use App\\Models\\ListingReport;
+use App\\Models\\ListingReport;\nuse App\\Models\\Visit;\nuse App\\Services\\ListingService;
 use App\\Models\\User;
 use App\\Models\\User\\Permission;
 use App\\Models\\User\\Role;
@@ -185,6 +185,95 @@ class AdminListingModerationTest extends TestCase
         ])->assertForbidden();
 
         $this->assertSame('normal', $listing->fresh()->moderation_status);
+    }
+
+    public function test_temporary_removal_preserves_confirmed_visits_and_permanent_removal_cancels_future_visits(): void
+    {
+        [$admin, $owner] = $this->createAdminAndOwner();
+        $tenantRole = Role::create([
+            'name' => 'tenant',
+            'display_name' => 'Locataire',
+            'is_active' => true,
+        ]);
+        $tenant = User::factory()->create();
+        $tenant->roles()->attach($tenantRole);
+
+        $temporaryListing = $this->createListing($owner, 'published', 'available', 'normal');
+        $pending = Visit::create([
+            'reference' => 'VST-TEMP-PENDING-1',
+            'listing_id' => $temporaryListing->id,
+            'tenant_id' => $tenant->id,
+            'owner_id' => $owner->id,
+            'requested_for' => now()->addDays(2),
+            'status' => 'pending',
+        ]);
+        $confirmed = Visit::create([
+            'reference' => 'VST-TEMP-CONFIRMED-1',
+            'listing_id' => $temporaryListing->id,
+            'tenant_id' => $tenant->id,
+            'owner_id' => $owner->id,
+            'requested_for' => now()->addDays(3),
+            'scheduled_at' => now()->addDays(3),
+            'status' => 'confirmed',
+        ]);
+
+        Sanctum::actingAs($admin);
+        $this->patchJson("/api/v1/admin/annonces/{$temporaryListing->id}/moderation", [
+            'action' => 'remove',
+            'reason_code' => 'temporary_investigation',
+            'reason' => 'Une vérification complémentaire est nécessaire.',
+            'removal_scope' => 'temporary',
+        ])->assertOk();
+
+        $this->assertSame('cancelled', $pending->fresh()->status);
+        $this->assertSame('confirmed', $confirmed->fresh()->status);
+
+        $permanentListing = $this->createListing($owner, 'published', 'available', 'normal');
+        $permanentConfirmed = Visit::create([
+            'reference' => 'VST-PERM-CONFIRMED-1',
+            'listing_id' => $permanentListing->id,
+            'tenant_id' => $tenant->id,
+            'owner_id' => $owner->id,
+            'requested_for' => now()->addDays(4),
+            'scheduled_at' => now()->addDays(4),
+            'status' => 'confirmed',
+        ]);
+
+        $this->patchJson("/api/v1/admin/annonces/{$permanentListing->id}/moderation", [
+            'action' => 'remove',
+            'reason_code' => 'confirmed_policy_violation',
+            'reason' => 'La non-conformité confirmée nécessite le retrait définitif.',
+            'removal_scope' => 'permanent',
+        ])->assertOk();
+
+        $this->assertSame('cancelled', $permanentConfirmed->fresh()->status);
+        $this->assertDatabaseHas('visit_status_histories', [
+            'visit_id' => $permanentConfirmed->id,
+            'new_status' => 'cancelled',
+            'changed_by' => $admin->id,
+        ]);
+    }
+
+    public function test_new_owner_listing_starts_pending_moderation(): void
+    {
+        [, $owner] = $this->createAdminAndOwner();
+
+        $listing = app(ListingService::class)->create([
+            'title' => 'Maison neuve',
+            'property_type' => 'house',
+            'neighborhood' => 'Himbi',
+            'monthly_rent' => 250,
+            'currency' => 'USD',
+            'bedrooms' => 2,
+            'description' => 'Maison neuve avec deux chambres.',
+        ], $owner->id);
+
+        $this->assertSame('pending', $listing->moderation_status);
+        $this->assertSame('draft', $listing->status);
+        $this->assertDatabaseMissing('annonces', [
+            'id' => $listing->id,
+            'moderation_status' => 'compliant',
+        ]);
     }
 
     private function createAdminAndOwner(): array
