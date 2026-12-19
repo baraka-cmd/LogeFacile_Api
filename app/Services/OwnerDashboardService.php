@@ -27,7 +27,7 @@ class OwnerDashboardService
             'logements_disponibles' => (clone $listings)
                 ->where('status', 'published')
                 ->where('availability_status', 'available')
-                ->where('moderation_status', 'normal')
+                ->whereIn('moderation_status', ['normal', 'compliant', 'reinstated'])
                 ->count(),
             'logements_loues' => (clone $listings)
                 ->where('availability_status', 'rented')
@@ -35,7 +35,7 @@ class OwnerDashboardService
             'annonces_brouillon' => (clone $listings)->where('status', 'draft')->count(),
             // Le modèle de modération actuel expose normal, flagged et removed.
             'annonces_a_corriger' => (clone $listings)
-                ->whereIn('moderation_status', ['flagged', 'removed'])
+                ->whereIn('moderation_status', ['pending', 'flagged', 'under_review', 'removed'])
                 ->count(),
             'visites_en_attente' => (clone $visits)->where(function ($query) {
                 $query->where('status', 'pending')
