@@ -205,7 +205,13 @@ class AdminListingReviewService
         });
 
         if (in_array($action, ['hide', 'restore'], true)) {
-            $this->notifications->notifyListingReviewModerated($result[0], $result[0]->status, (int) $result[1]->id);
+            $this->notifications->notifyListingReviewModerated(
+                $result[0],
+                $result[0]->status,
+                (int) $result[1]->id,
+                $action,
+                $result[1]->old_status,
+            );
         }
 
         return $result[0];
@@ -294,6 +300,7 @@ class AdminListingReviewService
             return [
                 'report' => $report->fresh(),
                 'review' => $review->fresh(['listing', 'tenant']),
+                'old_review_status' => $oldReviewStatus,
             ];
         });
 
@@ -302,6 +309,8 @@ class AdminListingReviewService
                 $result['review'],
                 $result['review']->status,
                 $reportId,
+                $decision,
+                $result['old_review_status'],
             );
         }
 
