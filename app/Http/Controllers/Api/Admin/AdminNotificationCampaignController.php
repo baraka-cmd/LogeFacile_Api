@@ -342,7 +342,7 @@ class AdminNotificationCampaignController extends Controller
             $query->where('status', $filters['status']);
         }
         if (! empty($filters['search'])) {
-            $term = '%'.addcslashes($filters['search'], '%_\\\\').'%';
+            $term = '%'.addcslashes($filters['search'], '%_\\').'%';
             $query->whereHas('user', fn ($userQuery) => $userQuery
                 ->where('name', 'like', $term)
                 ->orWhere('email', 'like', $term));
