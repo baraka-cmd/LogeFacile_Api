@@ -893,48 +893,27 @@ class AdminUserController extends Controller
      */
     public function statsCount()
     {
-        try {
-            $total = User::count();
-            $active = User::where('is_active', true)->where('account_status', 'active')->count();
-            $inactive = User::where('account_status', 'deactivated')->count();
-            $suspended = User::where('account_status', 'suspended')->count();
-            $banned = User::where('account_status', 'banned')->count();
-            $admins = User::whereHas('roles', function ($q) {
-                $q->where('name', 'admin');
-            })->count();
-            $sellers = User::whereHas('roles', function ($q) {
-                $q->where('name', 'seller');
-            })->count();
-            $clients = User::whereHas('roles', function ($q) {
-                $q->where('name', 'client');
-            })->count();
-            $staff = User::whereHas('roles', function ($q) {
-                $q->where('name', 'admin_staff');
-            })->count();
+        $counts = [
+            'total' => User::query()->count(),
+            'active' => User::query()->where('is_active', true)->where('account_status', 'active')->count(),
+            'inactive' => User::query()->where(function ($query) {
+                $query->where('account_status', 'deactivated')
+                    ->orWhere(fn ($legacy) => $legacy->whereNull('account_status')->where('is_active', false));
+            })->count(),
+            'suspended' => User::query()->where('account_status', 'suspended')->count(),
+            'banned' => User::query()->where('account_status', 'banned')->count(),
+            'admins' => User::query()->whereHas('roles', fn ($query) => $query->where('name', 'admin'))->count(),
+            'staff' => User::query()->whereHas('roles', fn ($query) => $query->where('name', 'admin_staff'))->count(),
+            'owners' => User::query()->whereHas('roles', fn ($query) => $query->where('name', 'owner'))->count(),
+            'tenants' => User::query()->whereHas('roles', fn ($query) => $query->whereIn('name', ['tenant', 'client']))->count(),
+            'new_this_month' => User::query()->where('created_at', '>=', now()->startOfMonth())->count(),
+        ];
 
-            return response()->json([
-                'success' => true,
-                'message' => 'Statistiques récupérées',
-                'data' => [
-                    'total' => (int) $total,
-                    'active' => (int) $active,
-                    'inactive' => (int) $inactive,
-                    'suspended' => (int) $suspended,
-                    'banned' => (int) $banned,
-                    'admins' => (int) $admins,
-                    'staff' => (int) $staff,
-                    'sellers' => (int) $sellers,
-                    'clients' => (int) $clients,
-                    'new_this_month' => User::where('created_at', '>=', now()->startOfMonth())->count(),
-                ],
-            ], 200);
-
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors de la récupération des statistiques',
-            ], 500);
-        }
+        return response()->json([
+            'success' => true,
+            'message' => 'Statistiques des comptes récupérées.',
+            'data' => $counts,
+        ]);
     }
 
     /**
@@ -944,34 +923,16 @@ class AdminUserController extends Controller
      */
     public function statsByRole()
     {
-        try {
-            $stats = [
-                'admin' => User::whereHas('roles', function ($q) {
-                    $q->where('name', 'admin');
-                })->count(),
-                'seller' => User::whereHas('roles', function ($q) {
-                    $q->where('name', 'seller');
-                })->count(),
-                'client' => User::whereHas('roles', function ($q) {
-                    $q->where('name', 'client');
-                })->count(),
-                'admin_staff' => User::whereHas('roles', function ($q) {
-                    $q->where('name', 'admin_staff');
-                })->count(),
-            ];
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Utilisateurs par rôle récupérés',
-                'data' => $stats,
-            ], 200);
-
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors de la récupération par rôle',
-            ], 500);
-        }
+        return response()->json([
+            'success' => true,
+            'message' => 'Répartition des profils et rôles récupérée.',
+            'data' => [
+                'admin' => User::query()->whereHas('roles', fn ($query) => $query->where('name', 'admin'))->count(),
+                'admin_staff' => User::query()->whereHas('roles', fn ($query) => $query->where('name', 'admin_staff'))->count(),
+                'owner' => User::query()->whereHas('roles', fn ($query) => $query->where('name', 'owner'))->count(),
+                'tenant' => User::query()->whereHas('roles', fn ($query) => $query->whereIn('name', ['tenant', 'client']))->count(),
+            ],
+        ]);
     }
 
     // ============================================
