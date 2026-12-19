@@ -15,10 +15,6 @@ return new class extends Migration
         }
 
         if (Schema::hasColumn('legal_documents', 'requires_acceptance')) {
-            Schema::table('legal_document_versions', function (Blueprint $table) {
-                // Existing snapshots inherit the requirement of the current logical document.
-                $table->boolean('requires_acceptance')->default(false)->change();
-            });
             \Illuminate\Support\Facades\DB::table('legal_document_versions')
                 ->join('legal_documents', 'legal_documents.id', '=', 'legal_document_versions.legal_document_id')
                 ->update([
