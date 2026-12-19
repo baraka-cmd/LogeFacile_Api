@@ -4,7 +4,7 @@ Les événements sont agrégés depuis les créations de comptes, créations d'a
 
 Chaque entrée expose uniquement un identifiant d'événement, un type, un libellé générique, une date ISO-8601 et une cible typée. Aucun email, téléphone, contenu de ticket, motif privé, document KYC ou message n'est exposé dans le flux.
 
-La pagination est bornée (20 pages maximum, 25 éléments par page). Les événements sont triés du plus récent au plus ancien.
+La pagination est bornée (20 pages maximum, 25 éléments par page). Les événements sont triés du plus récent au plus ancien, avec un identifiant stable comme second critère afin d'éviter les doublons entre pages lorsque plusieurs événements ont le même horodatage.
 
 Limites assumées :
 - l'historique des rôles ne permet pas de qualifier avec certitude chaque création de compte comme « nouveau propriétaire » ;
