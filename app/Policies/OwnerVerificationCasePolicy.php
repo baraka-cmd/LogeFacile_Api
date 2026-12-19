@@ -19,11 +19,7 @@ class OwnerVerificationCasePolicy
             return true;
         }
 
-        return $user->hasPermission('admin.owners.verification.view')
-            && (
-                (int) $case->assigned_to === (int) $user->id
-                || ($case->assigned_to === null && $user->hasPermission('admin.owners.verification.assign'))
-            );
+        return $user->hasPermission('admin.owners.verification.view');
     }
 
     public function assign(User $user, ?OwnerVerificationCase $case = null): bool
