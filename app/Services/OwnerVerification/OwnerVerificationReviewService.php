@@ -10,6 +10,7 @@ use App\Models\OwnerVerification\OwnerVerificationRequest;
 use App\Models\Support\Notification;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\ForbiddenHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -258,6 +259,49 @@ class OwnerVerificationReviewService
             $this->notifyAfterCommit($locked, 'Action requise sur votre vérification', 'Votre dossier nécessite un complément. Connectez-vous à LogeFacile pour consulter les instructions.');
 
             return $locked->fresh(['documents', 'requests.requester', 'assignedAgent']);
+        });
+    }
+
+    public function requestReverification(OwnerVerificationCase $case, User $actor, string $reason): OwnerVerificationCase
+    {
+        return DB::transaction(function () use ($case, $actor, $reason) {
+            $lockedCase = OwnerVerificationCase::query()->lockForUpdate()->findOrFail($case->id);
+            if ($lockedCase->status !== 'approved') {
+                throw new ConflictHttpException('Une nouvelle vérification ne peut être demandée que pour un dossier approuvé.');
+            }
+
+            $owner = User::query()->lockForUpdate()->findOrFail($lockedCase->owner_id);
+            $latest = OwnerVerificationCase::query()
+                ->where('owner_id', $owner->id)
+                ->latest('id')
+                ->first();
+
+            if (!$latest || (int) $latest->id !== (int) $lockedCase->id) {
+                throw new ConflictHttpException('Une vérification plus récente existe déjà pour ce propriétaire.');
+            }
+
+            $newCase = OwnerVerificationCase::create([
+                'owner_id' => $owner->id,
+                'reference' => 'OV-' . Str::upper((string) Str::ulid()),
+                'representation_type' => $lockedCase->representation_type,
+                'status' => 'draft',
+                'identity_status' => 'pending',
+                'authority_status' => 'pending',
+            ]);
+
+            $this->record($lockedCase, $actor, 'reverification_requested', 'approved', 'approved', trim($reason), [
+                'new_case_id' => $newCase->id,
+            ]);
+            $this->record($newCase, $actor, 'case_created_for_reverification', null, 'draft', trim($reason), [
+                'previous_case_id' => $lockedCase->id,
+            ]);
+            $this->notifyAfterCommit(
+                $newCase,
+                'Nouvelle vérification requise',
+                'LogeFacile demande une nouvelle vérification de votre dossier. Connectez-vous pour consulter les étapes à suivre.'
+            );
+
+            return $newCase->fresh(['documents', 'requests', 'assignedAgent']);
         });
     }
 
