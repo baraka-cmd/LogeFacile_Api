@@ -24,8 +24,15 @@ class ListingReviewReport extends Model
         return $this->belongsTo(ListingReview::class, 'listing_review_id');
     }
 
-    public function owner(): BelongsTo
+    /** The legacy owner_id column stores the authenticated report author. */
+    public function reporter(): BelongsTo
     {
         return $this->belongsTo(User::class, 'owner_id');
+    }
+
+    /** @deprecated Use reporter(); retained for existing owner-report code. */
+    public function owner(): BelongsTo
+    {
+        return $this->reporter();
     }
 }
