@@ -21,6 +21,7 @@ class LegalDocumentVersion extends Model
         'published_at',
         'effective_at',
         'reviewed_at',
+        'review_note',
         'is_active',
         'status',
         'created_at',
