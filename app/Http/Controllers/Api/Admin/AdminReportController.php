@@ -32,7 +32,7 @@ class AdminReportController extends Controller
         $reports = [];
         foreach ($domains as $domain => $permission) {
             if ($actor->isAdmin() || $actor->hasPermission($permission)) {
-                $reports[$domain] = $this->reportService->generate($domain, $request->validated(), false)['summary'];
+                $reports[$domain] = $this->reportService->generate($domain, $request->validated(), false, false)['summary'];
             }
         }
 
