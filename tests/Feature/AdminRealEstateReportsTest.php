@@ -137,9 +137,12 @@ class AdminRealEstateReportsTest extends TestCase
             ->assertUnprocessable();
     }
 
-    public function test_visit_report_counts_requests_transitions_and_owner_status_actions(): void
+    public function test_visit_report_counts_requests_transitions_owner_actions_and_first_response_delay(): void
     {
         [$admin, $owner, $tenant, $listing] = $this->createReportActorsAndListing();
+        $requestCreatedAt = now()->subMinutes(30);
+        $firstOwnerActionAt = now()->subMinutes(10);
+
         $visit = Visit::create([
             'reference' => 'VIS-REPORT-0001',
             'listing_id' => $listing->id,
@@ -148,32 +151,47 @@ class AdminRealEstateReportsTest extends TestCase
             'requested_for' => now()->addDay(),
             'status' => 'completed',
         ]);
-        VisitStatusHistory::create([
+        $visit->forceFill(['created_at' => $requestCreatedAt])->saveQuietly();
+
+        $firstAction = VisitStatusHistory::create([
             'visit_id' => $visit->id,
             'action' => 'confirm',
             'old_status' => 'pending',
             'new_status' => 'confirmed',
             'changed_by' => $owner->id,
         ]);
-        VisitStatusHistory::create([
+        $firstAction->forceFill(['created_at' => $firstOwnerActionAt])->saveQuietly();
+
+        $completion = VisitStatusHistory::create([
             'visit_id' => $visit->id,
             'action' => 'complete',
             'old_status' => 'confirmed',
             'new_status' => 'completed',
             'changed_by' => $owner->id,
         ]);
+        $completion->forceFill(['created_at' => now()->subMinutes(5)])->saveQuietly();
+
+        Visit::create([
+            'reference' => 'VIS-REPORT-0002',
+            'listing_id' => $listing->id,
+            'tenant_id' => $tenant->id,
+            'owner_id' => $owner->id,
+            'requested_for' => now()->addDays(2),
+            'status' => 'pending',
+        ]);
 
         Sanctum::actingAs($admin);
         $this->getJson('/api/v1/admin/reports/visits?period=30d')
             ->assertOk()
-            ->assertJsonPath('data.summary.requests_received', 1)
+            ->assertJsonPath('data.summary.requests_received', 2)
             ->assertJsonPath('data.summary.eligible_for_decision', 1)
             ->assertJsonPath('data.summary.confirmed_requests', 1)
             ->assertJsonPath('data.summary.confirmation_rate', 100)
             ->assertJsonPath('data.summary.confirmations_in_period', 1)
             ->assertJsonPath('data.summary.completed_in_period', 1)
             ->assertJsonPath('data.summary.owner_status_actions_in_period', 1)
-            ->assertJsonPath('data.summary.requests_without_owner_action', 0)
+            ->assertJsonPath('data.summary.average_first_owner_action_minutes', 20)
+            ->assertJsonPath('data.summary.requests_without_owner_action', 1)
             ->assertJsonPath('data.rows.data.0.reference', 'VIS-REPORT-0001');
     }
 
