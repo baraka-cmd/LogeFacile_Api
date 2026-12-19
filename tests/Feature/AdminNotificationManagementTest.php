@@ -477,6 +477,19 @@ class AdminNotificationManagementTest extends TestCase
 
     private function createStaff(array $permissionNames): User
     {
+        $staffRole = Role::firstOrCreate(
+            ['name' => 'admin_staff'],
+            [
+                'display_name' => 'Personnel administratif',
+                'level' => 80,
+                'is_active' => true,
+                'is_system' => true,
+            ]
+        );
+        // Keep the middleware's staff role marker, but do not inherit its
+        // global seeded permissions; each fixture receives a scoped role below.
+        $staffRole->permissions()->detach();
+
         $permissionIds = collect($permissionNames)->map(function (string $name) {
             $permission = Permission::firstOrCreate(
                 ['name' => $name],
@@ -507,7 +520,7 @@ class AdminNotificationManagementTest extends TestCase
             'is_active' => true,
             'account_status' => 'active',
         ]);
-        $staff->roles()->attach($permissionRole->id);
+        $staff->roles()->attach([$staffRole->id, $permissionRole->id]);
 
         return $staff;
     }
