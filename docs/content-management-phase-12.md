@@ -59,7 +59,7 @@ La ressource publique expose notamment `audience`, `version`, `requires_acceptan
 - `PUT /api/v1/admin/banners/{id}`
 - `DELETE /api/v1/admin/banners/{id}` — archivage.
 
-La diffusion est filtrée côté serveur par audience, position, statut et période ; cinq bannières au maximum sont retournées par position. Audience et position sont deux champs distincts. Les médias sont validés, nommés par le stockage, et leurs anciens fichiers sont nettoyés après remplacement réussi. Les destinations sont limitées aux routes internes connues ou aux URL HTTPS.
+La liste administrative accepte les filtres `position`, `audience` et `status`, ainsi que `per_page` et les paramètres de page Laravel. La diffusion est filtrée côté serveur par audience, position, statut et période ; cinq bannières au maximum sont retournées par position. Audience et position sont deux champs distincts. Les médias sont validés, nommés par le stockage, et leurs anciens fichiers sont nettoyés après remplacement réussi. Les destinations sont limitées aux routes internes connues ou aux URL HTTPS.
 
 ## Permissions et audit
 
