@@ -40,6 +40,7 @@ class VisitDispute extends Model
     public function subject(): BelongsTo { return $this->belongsTo(User::class, 'subject_user_id'); }
     public function assignee(): BelongsTo { return $this->belongsTo(User::class, 'assigned_to'); }
     public function resolver(): BelongsTo { return $this->belongsTo(User::class, 'resolved_by'); }
+    public function escalatedTo(): BelongsTo { return $this->belongsTo(User::class, 'escalated_to'); }
     public function messages(): HasMany { return $this->hasMany(VisitDisputeMessage::class, 'dispute_id')->orderBy('created_at'); }
     public function evidences(): HasMany { return $this->hasMany(VisitDisputeEvidence::class, 'dispute_id')->orderBy('created_at'); }
     public function events(): HasMany { return $this->hasMany(VisitDisputeEvent::class, 'dispute_id')->orderBy('created_at'); }
