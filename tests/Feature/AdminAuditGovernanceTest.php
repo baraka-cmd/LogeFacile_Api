@@ -259,6 +259,31 @@ class AdminAuditGovernanceTest extends TestCase
         $this->assertNotEmpty($log->correlation_id);
     }
 
+    public function test_secret_settings_are_never_returned_by_administrative_read_endpoints(): void
+    {
+        $admin = $this->createAdmin();
+        Setting::query()->updateOrCreate(
+            ['key' => 'oauth_credential'],
+            [
+                'value' => 'TOP-SECRET-CREDENTIAL',
+                'group' => 'integrations',
+                'type' => 'string',
+                'is_public' => false,
+                'is_active' => true,
+            ],
+        );
+
+        Sanctum::actingAs($admin);
+
+        $this->getJson('/api/v1/admin/settings')
+            ->assertOk()
+            ->assertJsonMissing(['key' => 'oauth_credential'])
+            ->assertJsonMissing(['value' => 'TOP-SECRET-CREDENTIAL']);
+
+        $this->getJson('/api/v1/admin/settings/oauth_credential')
+            ->assertNotFound();
+    }
+
     private function createAdmin(): User
     {
         $role = Role::firstOrCreate(
