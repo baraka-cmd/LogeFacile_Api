@@ -32,6 +32,10 @@ class SendNotificationCampaignJob implements ShouldQueue
 
     public function handle(CampaignAudienceService $audiences): void
     {
+        if (! config('notifications.campaigns_enabled', true)) {
+            return;
+        }
+
         $campaign = NotificationCampaign::query()->find($this->campaignId);
         if (! $campaign || ! in_array($campaign->status, ['scheduled', 'processing', 'sending'], true)) {
             return;
@@ -61,6 +65,9 @@ class SendNotificationCampaignJob implements ShouldQueue
             ->orderBy('id')
             ->chunkById(100, function ($deliveries) use ($campaign) {
                 foreach ($deliveries as $delivery) {
+                    if (! config('notifications.campaigns_enabled', true)) {
+                        break;
+                    }
                     $this->deliver($campaign, $delivery);
                 }
             });
