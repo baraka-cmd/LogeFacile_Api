@@ -47,7 +47,6 @@ class LegalDocumentPublicationService
                 'title' => $scheduled->title,
                 'slug' => $scheduled->slug,
                 'type' => $scheduled->type,
-                'requires_acceptance' => (bool) $scheduled->requires_acceptance,
                 'content' => $scheduled->content,
                 'version' => $scheduled->version,
                 'published_at' => $scheduled->published_at,
