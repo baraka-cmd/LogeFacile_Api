@@ -2,6 +2,7 @@
 
 namespace App\Services\OwnerVerification;
 
+use App\Models\Admin\AdminLog;
 use App\Models\Admin\SecurityEvent;
 use App\Models\OwnerVerification\OwnerVerificationCase;
 use App\Models\OwnerVerification\OwnerVerificationDocument;
@@ -108,6 +109,11 @@ class OwnerVerificationReviewService
                 'previous_agent_id' => $previous,
                 'assigned_agent_id' => $agentId,
             ]);
+            $this->recordAdminAudit($actor, 'owner_verification_assignment', $locked, [
+                'assigned_to' => $previous,
+            ], [
+                'assigned_to' => $agentId,
+            ]);
             return $locked->fresh(['assignedAgent', 'documents', 'requests']);
         });
     }
@@ -129,6 +135,12 @@ class OwnerVerificationReviewService
                 'assigned_to' => $locked->assigned_to ?: $actor->id,
             ]);
             $this->record($locked, $actor, 'review_started', $from, 'under_review');
+            $this->recordAdminAudit($actor, 'owner_verification_review_started', $locked, [
+                'status' => $from,
+            ], [
+                'status' => 'under_review',
+                'assigned_to' => $locked->assigned_to,
+            ]);
             return $locked->fresh(['assignedAgent', 'documents', 'requests']);
         });
     }
@@ -207,6 +219,14 @@ class OwnerVerificationReviewService
                 'document_type' => $lockedDocument->document_type,
                 'review_status' => $reviewStatus,
             ]);
+            $this->recordAdminAudit($actor, 'owner_verification_document_reviewed', $locked, [
+                'document_id' => $lockedDocument->id,
+                'review_status' => $document->review_status,
+            ], [
+                'document_id' => $lockedDocument->id,
+                'document_type' => $lockedDocument->document_type,
+                'review_status' => $reviewStatus,
+            ]);
 
             return $locked->fresh(['documents', 'requests', 'assignedAgent']);
         });
@@ -256,6 +276,14 @@ class OwnerVerificationReviewService
                 'document_id' => $documentId,
                 'category' => $category,
             ]);
+            $this->recordAdminAudit($actor, 'owner_verification_correction_requested', $locked, [
+                'status' => $from,
+            ], [
+                'status' => 'correction_required',
+                'request_id' => $request->id,
+                'document_id' => $documentId,
+                'category' => $category,
+            ]);
             $this->notifyAfterCommit($locked, 'Action requise sur votre vérification', 'Votre dossier nécessite un complément. Connectez-vous à LogeFacile pour consulter les instructions.');
 
             return $locked->fresh(['documents', 'requests.requester', 'assignedAgent']);
@@ -295,6 +323,12 @@ class OwnerVerificationReviewService
             $this->record($newCase, $actor, 'case_created_for_reverification', null, 'draft', trim($reason), [
                 'previous_case_id' => $lockedCase->id,
             ]);
+            $this->recordAdminAudit($actor, 'owner_verification_reverification_requested', $lockedCase, [
+                'status' => 'approved',
+            ], [
+                'status' => 'approved',
+                'new_case_id' => $newCase->id,
+            ]);
             $this->notifyAfterCommit(
                 $newCase,
                 'Nouvelle vérification requise',
@@ -303,6 +337,30 @@ class OwnerVerificationReviewService
 
             return $newCase->fresh(['documents', 'requests', 'assignedAgent']);
         });
+    }
+
+    private function recordAdminAudit(
+        User $actor,
+        string $action,
+        OwnerVerificationCase $case,
+        array $oldData,
+        array $newData,
+    ): void {
+        AdminLog::create([
+            'user_id' => $actor->id,
+            'action' => $action,
+            'module' => 'owner_verification',
+            'description' => "Action administrative sur le dossier {$case->reference}.",
+            'target_type' => OwnerVerificationCase::class,
+            'target_id' => (string) $case->id,
+            'old_data' => $oldData,
+            'new_data' => $newData,
+            'ip_address' => request()->ip(),
+            'user_agent' => request()->userAgent(),
+            'url' => request()->fullUrl(),
+            'method' => request()->method(),
+            'is_successful' => true,
+        ]);
     }
 
     private function assertOwner(OwnerVerificationCase $case, User $owner): void
