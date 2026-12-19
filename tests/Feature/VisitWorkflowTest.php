@@ -319,8 +319,7 @@ class VisitWorkflowTest extends TestCase
     {
         $visit = $this->requestVisit(now()->addDays(2));
         DB::table('visits')->where('id', $visit->id)->update([
-            'created_at' => now()->subHours(49),
-            'updated_at' => now()->subHours(49),
+            'expires_at' => now()->subMinute(),
         ]);
 
         $this->artisan('visits:expire')->assertExitCode(0);

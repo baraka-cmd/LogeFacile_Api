@@ -2,10 +2,15 @@
 
 namespace Tests\Feature;
 
+use App\Models\Legal\LegalDocument;
 use App\Models\User;
+use App\Services\NotificationService;
+use Database\Seeders\LegalDocumentsSeeder;
 use App\Models\User\Permission;
 use App\Models\User\Role;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -77,12 +82,18 @@ class AdminGovernanceWorkflowTest extends TestCase
         Sanctum::actingAs($admin);
 
         $document = $this->postJson('/api/v1/admin/legal-documents', [
-            'title' => 'Conditions ShopPro',
-            'slug' => 'conditions-shoppro',
+            'title' => 'Conditions LogeFacile',
+            'slug' => 'conditions-logefacile',
             'type' => 'terms_conditions',
             'content' => '<p>Version initiale.</p>',
             'version' => '1.0',
+            'audience' => 'all',
+            'requires_acceptance' => true,
         ])->assertCreated()->json('data');
+
+        $this->getJson('/api/v1/admin/legal-documents')
+            ->assertOk()
+            ->assertJsonPath('data.data.0.requires_acceptance', true);
 
         $this->postJson("/api/v1/admin/legal-documents/{$document['id']}/submit-review")
             ->assertOk()
@@ -95,8 +106,8 @@ class AdminGovernanceWorkflowTest extends TestCase
             ->assertJsonPath('data.version', '1.0');
 
         $this->putJson("/api/v1/admin/legal-documents/{$document['id']}", [
-            'title' => 'Conditions ShopPro',
-            'slug' => 'conditions-shoppro',
+            'title' => 'Conditions LogeFacile',
+            'slug' => 'conditions-logefacile',
             'type' => 'terms_conditions',
             'content' => '<script>alert(1)</script><p>Nouvelle version.</p>',
             'version' => '1.1',
@@ -106,7 +117,8 @@ class AdminGovernanceWorkflowTest extends TestCase
         $this->getJson('/api/v1/legal/document/type/terms_conditions')
             ->assertOk()
             ->assertJsonPath('data.version', '1.0')
-            ->assertJsonPath('data.content', '<p>Version initiale.</p>');
+            ->assertJsonPath('data.content', '<p>Version initiale.</p>')
+            ->assertJsonPath('data.requires_acceptance', true);
 
         $client = $this->createClient();
         Sanctum::actingAs($client);
@@ -114,6 +126,9 @@ class AdminGovernanceWorkflowTest extends TestCase
             'context' => 'checkout',
         ])->assertOk()
             ->assertJsonPath('data.version', '1.0');
+        $this->getJson('/api/v1/legal/document/type/terms_conditions')
+            ->assertOk()
+            ->assertJsonPath('data.is_accepted', true);
 
         Sanctum::actingAs($admin);
         $this->postJson("/api/v1/admin/legal-documents/{$document['id']}/submit-review")
@@ -125,6 +140,11 @@ class AdminGovernanceWorkflowTest extends TestCase
         $this->postJson("/api/v1/admin/legal-documents/{$document['id']}/publish")
             ->assertOk()
             ->assertJsonPath('data.version', '1.1');
+
+        $this->getJson('/api/v1/legal/document/type/terms_conditions')
+            ->assertOk()
+            ->assertJsonPath('data.version', '1.1')
+            ->assertJsonPath('data.requires_acceptance', true);
 
         Sanctum::actingAs($client);
         $this->postJson("/api/v1/legal/documents/{$document['id']}/accept")
@@ -196,14 +216,297 @@ class AdminGovernanceWorkflowTest extends TestCase
         ]);
     }
 
+    public function test_legal_reviewer_can_request_corrections_and_editor_can_resubmit(): void
+    {
+        $editor = $this->createStaff(['admin.legal.manage']);
+        Sanctum::actingAs($editor);
+        $document = $this->postJson('/api/v1/admin/legal-documents', [
+            'title' => 'Règles de publication des annonces',
+            'slug' => 'regles-publication-annonces-corrections',
+            'type' => 'listing_rules',
+            'content' => '<p>Version à réviser.</p>',
+            'version' => '1.0',
+        ])->assertCreated()->json('data');
+
+        $this->postJson("/api/v1/admin/legal-documents/{$document['id']}/submit-review")
+            ->assertOk()
+            ->assertJsonPath('data.status', 'in_review');
+
+        $reviewer = $this->createStaff(['admin.legal.approve']);
+        Sanctum::actingAs($reviewer);
+        $this->postJson("/api/v1/admin/legal-documents/{$document['id']}/request-changes", [
+            'reason' => 'Préciser les justificatifs acceptés.',
+        ])->assertOk()
+            ->assertJsonPath('data.status', 'draft')
+            ->assertJsonPath('data.review_note', 'Préciser les justificatifs acceptés.');
+
+        $resubmitter = $this->createStaff(['admin.legal.manage']);
+        auth()->forgetGuards();
+        Sanctum::actingAs($resubmitter);
+        $this->postJson("/api/v1/admin/legal-documents/{$document['id']}/submit-review")
+            ->assertOk()
+            ->assertJsonPath('data.status', 'in_review')
+            ->assertJsonPath('data.review_note', null);
+    }
+
+    public function test_legal_seeder_does_not_overwrite_an_existing_published_document(): void
+    {
+        $document = LegalDocument::create([
+            'title' => 'Conditions personnalisées',
+            'slug' => 'conditions-utilisation',
+            'type' => 'terms_conditions',
+            'content' => '<p>Contenu validé par l’administration.</p>',
+            'version' => '9.9.0',
+            'published_at' => now()->subDays(2),
+            'effective_at' => now()->subDays(2),
+            'audience' => 'all',
+            'requires_acceptance' => false,
+            'is_active' => true,
+            'status' => 'published',
+        ]);
+
+        (new LegalDocumentsSeeder)->run();
+
+        $this->assertSame(
+            '<p>Contenu validé par l’administration.</p>',
+            $document->fresh()->content,
+        );
+        $this->assertSame('9.9.0', $document->fresh()->version);
+        $this->assertDatabaseHas('legal_document_versions', [
+            'legal_document_id' => $document->id,
+            'version' => '9.9.0',
+            'status' => 'published',
+        ]);
+    }
+
+    public function test_legal_publication_time_is_distinct_from_effective_time(): void
+    {
+        Sanctum::actingAs($this->createAdmin());
+        $document = $this->postJson('/api/v1/admin/legal-documents', [
+            'title' => 'Règles relatives aux visites',
+            'slug' => 'regles-visites',
+            'type' => 'visit_rules',
+            'content' => '<p>Les demandes de visite suivent le parcours prévu.</p>',
+            'version' => '1.0',
+            'audience' => 'all',
+        ])->assertCreated()->json('data');
+
+        $this->postJson("/api/v1/admin/legal-documents/{$document['id']}/submit-review")
+            ->assertOk();
+        $reviewer = $this->createStaff(['admin.legal.approve', 'admin.legal.publish']);
+        Sanctum::actingAs($reviewer);
+        $this->postJson("/api/v1/admin/legal-documents/{$document['id']}/approve")
+            ->assertOk();
+
+        $effectiveAt = now()->addDays(3)->startOfDay();
+        $this->postJson("/api/v1/admin/legal-documents/{$document['id']}/publish", [
+            'effective_at' => $effectiveAt->toIso8601String(),
+        ])->assertAccepted();
+
+        $version = DB::table('legal_document_versions')
+            ->where('legal_document_id', $document['id'])
+            ->where('version', '1.0')
+            ->first();
+        $this->assertNull($version->published_at);
+        $this->assertNotNull($version->effective_at);
+        $this->assertTrue(
+            now()->lt(Carbon::parse($version->effective_at))
+        );
+
+        auth()->forgetGuards();
+        $this->getJson('/api/v1/legal/document/type/visit_rules')->assertNotFound();
+
+        $this->travelTo($effectiveAt->copy()->addMinute());
+        $this->getJson('/api/v1/legal/document/type/visit_rules')
+            ->assertOk()
+            ->assertJsonPath('data.version', '1.0');
+
+        $activatedVersion = DB::table('legal_document_versions')
+            ->where('legal_document_id', $document['id'])
+            ->where('version', '1.0')
+            ->first();
+        $this->assertNotNull($activatedVersion->published_at);
+        $this->assertTrue(
+            Carbon::parse($activatedVersion->published_at)
+                ->equalTo($effectiveAt->copy()->addMinute())
+        );
+        $this->assertTrue(
+            Carbon::parse($activatedVersion->effective_at)
+                ->equalTo($effectiveAt)
+        );
+
+        $this->assertDatabaseHas('admin_logs', [
+            'user_id' => $reviewer->id,
+            'action' => 'activate_scheduled_legal_document',
+            'module' => 'legal',
+            'is_successful' => true,
+        ]);
+        $this->travelBack();
+    }
+
+    public function test_published_legal_document_notifies_only_matching_audience_once(): void
+    {
+        $tenant = $this->createClient();
+        $ownerRole = Role::firstOrCreate(
+            ['name' => 'owner'],
+            ['display_name' => 'Propriétaire', 'level' => 20, 'is_active' => true, 'is_system' => true]
+        );
+        $owner = $this->createUser('legal-owner');
+        $owner->roles()->attach($ownerRole->id);
+
+        $document = LegalDocument::query()->create([
+            'title' => 'Conditions de publication',
+            'slug' => 'conditions-publication-notification',
+            'type' => 'listing_rules',
+            'content' => '<p>Règles de publication.</p>',
+            'version' => '1.0',
+            'audience' => 'tenant',
+            'requires_acceptance' => true,
+            'is_active' => true,
+            'status' => 'published',
+            'published_at' => now(),
+            'effective_at' => now(),
+        ]);
+
+        $service = app(NotificationService::class);
+        $service->notifyLegalDocumentPublished($document);
+        $service->notifyLegalDocumentPublished($document);
+
+        $this->assertDatabaseHas('notifications', [
+            'user_id' => $tenant->id,
+            'type' => 'system',
+            'target_type' => 'legal_document',
+            'target_id' => (string) $document->id,
+            'deduplication_key' => 'legal-document:'.$document->id.':version:1.0',
+        ]);
+        $this->assertDatabaseMissing('notifications', [
+            'user_id' => $owner->id,
+            'type' => 'legal_document_published',
+            'target_id' => (string) $document->id,
+        ]);
+        $notification = DB::table('notifications')
+            ->where('user_id', $tenant->id)
+            ->where('deduplication_key', 'legal-document:'.$document->id.':version:1.0')
+            ->first();
+        $this->assertSame(
+            'legal_document_published',
+            json_decode($notification->data, true)['event'] ?? null
+        );
+        $this->assertSame(
+            1,
+            DB::table('notifications')
+                ->where('user_id', $tenant->id)
+                ->where('deduplication_key', 'legal-document:'.$document->id.':version:1.0')
+                ->count()
+        );
+    }
+
+    public function test_public_legal_documents_are_filtered_by_authenticated_audience(): void
+    {
+        Sanctum::actingAs($this->createAdmin());
+        $document = $this->postJson('/api/v1/admin/legal-documents', [
+            'title' => 'Politique de vérification des propriétaires',
+            'slug' => 'politique-verification-proprietaires',
+            'type' => 'owner_verification_policy',
+            'content' => '<p>Les propriétaires doivent fournir les informations demandées.</p>',
+            'version' => '1.0',
+            'audience' => 'owner',
+        ])->assertCreated()->json('data');
+
+        $this->postJson("/api/v1/admin/legal-documents/{$document['id']}/submit-review")
+            ->assertOk();
+        $reviewer = $this->createStaff(['admin.legal.approve', 'admin.legal.publish']);
+        Sanctum::actingAs($reviewer);
+        $this->postJson("/api/v1/admin/legal-documents/{$document['id']}/approve")
+            ->assertOk();
+        $this->postJson("/api/v1/admin/legal-documents/{$document['id']}/publish")
+            ->assertOk();
+
+        $this->getJson('/api/v1/admin/legal-documents')
+            ->assertOk()
+            ->assertJsonPath('data.data.0.audience', 'owner');
+
+        auth()->forgetGuards();
+        $this->getJson('/api/v1/legal/document/type/owner_verification_policy')
+            ->assertNotFound();
+
+        $ownerRole = Role::firstOrCreate(
+            ['name' => 'owner'],
+            [
+                'display_name' => 'Propriétaire',
+                'level' => 20,
+                'is_active' => true,
+                'is_system' => true,
+            ]
+        );
+        $owner = $this->createUser('legal-owner');
+        $owner->roles()->attach($ownerRole);
+        auth()->forgetGuards();
+        $ownerToken = $owner->createToken('legal-owner-audience-test')->plainTextToken;
+        $this->withToken($ownerToken)->getJson('/api/v1/legal/document/type/owner_verification_policy')
+            ->assertOk()
+            ->assertJsonPath('data.audience', 'owner');
+
+        auth()->forgetGuards();
+        $tenant = $this->createClient();
+        $tenantToken = $tenant->createToken('legal-tenant-audience-test')->plainTextToken;
+        $this->withToken($tenantToken)->getJson('/api/v1/legal/document/type/owner_verification_policy')
+            ->assertNotFound();
+    }
+
+    public function test_faq_questions_can_be_reordered_with_audit_records(): void
+    {
+        Sanctum::actingAs($this->createAdmin());
+
+        $category = $this->postJson('/api/v1/admin/faq-categories', [
+            'name' => 'Aide LogeFacile',
+            'slug' => 'aide-logefacile-reorder',
+        ])->assertCreated()->json('data');
+        $this->postJson("/api/v1/admin/faq-categories/{$category['id']}/publish")
+            ->assertOk();
+
+        $first = $this->postJson('/api/v1/admin/faqs', [
+            'faq_category_id' => $category['id'],
+            'question' => 'Comment rechercher un logement ?',
+            'answer' => 'Utilisez les filtres de recherche.',
+            'audience' => 'all',
+        ])->assertCreated()->json('data');
+        $second = $this->postJson('/api/v1/admin/faqs', [
+            'faq_category_id' => $category['id'],
+            'question' => 'Comment demander une visite ?',
+            'answer' => 'Ouvrez une annonce et demandez une visite.',
+            'audience' => 'tenant',
+        ])->assertCreated()->json('data');
+
+        $this->putJson('/api/v1/admin/faqs/reorder', [
+            'items' => [
+                ['id' => $second['id'], 'sort_order' => 1],
+                ['id' => $first['id'], 'sort_order' => 2],
+            ],
+        ])->assertOk();
+
+        $this->assertDatabaseHas('faqs', [
+            'id' => $second['id'],
+            'sort_order' => 1,
+        ]);
+        $this->assertDatabaseHas('faqs', [
+            'id' => $first['id'],
+            'sort_order' => 2,
+        ]);
+        $this->assertDatabaseHas('admin_logs', [
+            'action' => 'reorder_faq',
+            'is_successful' => true,
+        ]);
+    }
+
     public function test_faq_publication_requires_a_publish_permission_and_respects_audience(): void
     {
         $admin = $this->createAdmin();
         Sanctum::actingAs($admin);
 
         $category = $this->postJson('/api/v1/admin/faq-categories', [
-            'name' => 'Commandes',
-            'slug' => 'commandes',
+            'name' => 'Visites',
+            'slug' => 'visites',
         ])->assertCreated()->json('data');
         $this->postJson("/api/v1/admin/faq-categories/{$category['id']}/publish")
             ->assertOk();
@@ -212,8 +515,8 @@ class AdminGovernanceWorkflowTest extends TestCase
         Sanctum::actingAs($manager);
         $faq = $this->postJson('/api/v1/admin/faqs', [
             'faq_category_id' => $category['id'],
-            'question' => 'Comment suivre ma commande ?',
-            'answer' => 'Depuis la page Mes commandes.',
+            'question' => 'Comment demander une visite ?',
+            'answer' => 'Ouvrez l’annonce du logement et utilisez le parcours de demande de visite proposé.',
             'audience' => 'client',
         ])->assertCreated()->json('data');
 
@@ -221,20 +524,25 @@ class AdminGovernanceWorkflowTest extends TestCase
             ->assertForbidden();
         $this->getJson('/api/v1/faqs')
             ->assertOk()
-            ->assertJsonMissing(['question' => 'Comment suivre ma commande ?']);
+            ->assertJsonMissing(['question' => 'Comment demander une visite ?']);
 
         Sanctum::actingAs($admin);
         $this->postJson("/api/v1/admin/faqs/{$faq['id']}/publish")
             ->assertOk();
         $this->getJson('/api/v1/faqs')
             ->assertOk()
-            ->assertJsonMissing(['question' => 'Comment suivre ma commande ?']);
+            ->assertJsonMissing(['question' => 'Comment demander une visite ?']);
 
-        Sanctum::actingAs($this->createClient());
-        $this->getJson('/api/v1/faqs')
+        $client = $this->createClient();
+        auth()->forgetGuards();
+        $token = $client->createToken('faq-audience-test')->plainTextToken;
+        $this->withToken($token)->getJson('/api/v1/faqs')
             ->assertOk()
-            ->assertJsonFragment(['question' => 'Comment suivre ma commande ?'])
-            ->assertJsonPath('data.0.category.name', 'Commandes');
+            ->assertJsonFragment(['question' => 'Comment demander une visite ?'])
+            ->assertJsonPath('data.0.category.name', 'Visites');
+        $this->withToken($token)->getJson('/api/v1/faq-categories')
+            ->assertOk()
+            ->assertJsonFragment(['name' => 'Visites']);
     }
 
     private function createAdmin(): User

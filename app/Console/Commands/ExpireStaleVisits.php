@@ -27,7 +27,15 @@ class ExpireStaleVisits extends Command
             ->where(function ($query) use ($ownerCutoff, $proposalCutoff) {
                 $query->where(function ($pending) use ($ownerCutoff) {
                     $pending->where('status', 'pending')
-                        ->where('created_at', '<=', $ownerCutoff);
+                        ->where(function ($expiry) use ($ownerCutoff) {
+                            $expiry->where(function ($configured) {
+                                $configured->whereNotNull('expires_at')
+                                    ->where('expires_at', '<=', now());
+                            })->orWhere(function ($legacy) use ($ownerCutoff) {
+                                $legacy->whereNull('expires_at')
+                                    ->where('created_at', '<=', $ownerCutoff);
+                            });
+                        });
                 })->orWhere(function ($awaiting) use ($proposalCutoff) {
                     $awaiting->whereIn('status', [
                         'awaiting_tenant_confirmation',

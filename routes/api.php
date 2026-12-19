@@ -608,6 +608,7 @@ Route::prefix('users')->group(function () {
         Route::get('/{id}/versions', [AdminLegalDocumentController::class, 'versions'])->whereNumber('id');
         Route::post('/{id}/submit-review', [AdminLegalDocumentController::class, 'submitForReview'])->whereNumber('id');
         Route::post('/{id}/approve', [AdminLegalDocumentController::class, 'approve'])->whereNumber('id');
+        Route::post('/{id}/request-changes', [AdminLegalDocumentController::class, 'requestChanges'])->whereNumber('id');
         Route::get('/{id}', [AdminLegalDocumentController::class, 'show'])->whereNumber('id');
         Route::put('/{id}', [AdminLegalDocumentController::class, 'update'])->whereNumber('id');
         Route::post('/{id}/publish', [AdminLegalDocumentController::class, 'publish'])->whereNumber('id');
@@ -620,6 +621,7 @@ Route::prefix('users')->group(function () {
         Route::get('/stats', [AdminFaqController::class, 'stats']);
         Route::get('/', [AdminFaqController::class, 'index']);
         Route::post('/', [AdminFaqController::class, 'store']);
+        Route::put('/reorder', [AdminFaqController::class, 'reorder']);
         Route::get('/{id}', [AdminFaqController::class, 'show'])->whereNumber('id');
         Route::put('/{id}', [AdminFaqController::class, 'update'])->whereNumber('id');
         Route::post('/{id}/publish', [AdminFaqController::class, 'publish'])->whereNumber('id');
@@ -843,6 +845,7 @@ Route::prefix('users')->group(function () {
         Route::get('/', [AdminSettingController::class, 'index']);
         Route::get('/grouped', [AdminSettingController::class, 'grouped']);
         Route::get('/public', [AdminSettingController::class, 'publicSettings']);
+        Route::post('/logo', [AdminSettingController::class, 'uploadLogo']);
         Route::get('/check-key/{key}', [AdminSettingController::class, 'checkKey']);
         Route::get('/stats/count', [AdminSettingController::class, 'statsCount']);
         Route::get('/stats/by-group', [AdminSettingController::class, 'statsByGroup']);

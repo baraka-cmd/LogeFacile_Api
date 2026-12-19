@@ -5,14 +5,16 @@ namespace App\Http\Controllers\Api\Legal;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\Api\Legal\LegalDocumentResource;
 use App\Models\Legal\LegalDocument;
+use App\Services\Content\LegalDocumentPublicationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 class LegalDocumentController extends Controller
 {
-    public function accept(Request $request, int $id): JsonResponse
+    public function accept(Request $request, int $id, LegalDocumentPublicationService $publicationService): JsonResponse
     {
         $data = $request->validate([
             'context' => ['nullable', 'string', 'max:80'],
@@ -21,7 +23,7 @@ class LegalDocumentController extends Controller
             ->whereKey($id)
             ->with('versions')
             ->firstOrFail();
-        $document = $this->applyEffectiveVersion($document);
+        $document = $publicationService->activateDueVersion($document);
 
         DB::table('legal_document_acceptances')->insertOrIgnore([
             'user_id' => $request->user()->id,
@@ -51,7 +53,7 @@ class LegalDocumentController extends Controller
      * @param string $slug
      * @return JsonResponse
      */
-    public function show(string $slug): JsonResponse
+    public function show(string $slug, LegalDocumentPublicationService $publicationService): JsonResponse
     {
         try {
             $document = $this->publishedQuery()
@@ -60,7 +62,7 @@ class LegalDocumentController extends Controller
                         ->orWhereHas('versions', fn ($versions) => $versions
                             ->where('slug', $slug)
                             ->where('status', 'scheduled')
-                            ->where('published_at', '<=', now()));
+                            ->where('effective_at', '<=', now()));
                 })
                 ->with('versions')
                 ->first();
@@ -71,7 +73,7 @@ class LegalDocumentController extends Controller
                     'message' => 'Document introuvable',
                 ], 404);
             }
-            $document = $this->applyEffectiveVersion($document);
+            $document = $publicationService->activateDueVersion($document);
 
             return response()->json([
                 'success' => true,
@@ -94,7 +96,7 @@ class LegalDocumentController extends Controller
      * @param string $type
      * @return JsonResponse
      */
-    public function showByType(string $type): JsonResponse
+    public function showByType(string $type, LegalDocumentPublicationService $publicationService): JsonResponse
     {
         try {
             $document = $this->publishedQuery()
@@ -103,7 +105,7 @@ class LegalDocumentController extends Controller
                         ->orWhereHas('versions', fn ($versions) => $versions
                             ->where('type', $type)
                             ->where('status', 'scheduled')
-                            ->where('published_at', '<=', now()));
+                            ->where('effective_at', '<=', now()));
                 })
                 ->with('versions')
                 ->latest()
@@ -115,7 +117,7 @@ class LegalDocumentController extends Controller
                     'message' => 'Document introuvable',
                 ], 404);
             }
-            $document = $this->applyEffectiveVersion($document);
+            $document = $publicationService->activateDueVersion($document);
 
             return response()->json([
                 'success' => true,
@@ -138,7 +140,7 @@ class LegalDocumentController extends Controller
      * @param Request $request
      * @return JsonResponse
      */
-    public function index(Request $request): JsonResponse
+    public function index(Request $request, LegalDocumentPublicationService $publicationService): JsonResponse
     {
         try {
             $documents = $this->publishedQuery()
@@ -146,7 +148,7 @@ class LegalDocumentController extends Controller
                 ->with('versions')
                 ->get();
             $documents->transform(
-                fn (LegalDocument $document) => $this->applyEffectiveVersion($document)
+                fn (LegalDocument $document) => $publicationService->activateDueVersion($document)
             );
 
             return response()->json([
@@ -165,38 +167,32 @@ class LegalDocumentController extends Controller
 
     }
 
+    /** @return list<string> */
+    private function allowedAudiences(): array
+    {
+        $user = Auth::guard('sanctum')->user();
+        if (!$user || !$user->canAccessApplication()) {
+            return ['all'];
+        }
+        if ($user->isOwner() || $user->isSeller()) {
+            return ['all', 'owner'];
+        }
+        if ($user->isTenant()) {
+            return ['all', 'tenant'];
+        }
+        return ['all'];
+    }
+
     private function publishedQuery()
     {
-        return LegalDocument::query()->where(function ($query) {
+        return LegalDocument::query()
+            ->whereIn('audience', $this->allowedAudiences())
+            ->where(function ($query) {
             $query->where(fn ($current) => $current->active()->published())
                 ->orWhereHas('versions', fn ($versions) => $versions
                     ->where('status', 'scheduled')
-                    ->where('published_at', '<=', now()));
+                    ->where('effective_at', '<=', now()));
         });
     }
 
-    private function applyEffectiveVersion(LegalDocument $document): LegalDocument
-    {
-        $version = $document->versions()
-            ->where('status', 'scheduled')
-            ->where('published_at', '<=', now())
-            ->orderByDesc('published_at')
-            ->orderByDesc('id')
-            ->first();
-
-        if (!$version) {
-            return $document;
-        }
-
-        $document->setAttribute('title', $version->title);
-        $document->setAttribute('slug', $version->slug);
-        $document->setAttribute('type', $version->type);
-        $document->setAttribute('content', $version->content);
-        $document->setAttribute('version', $version->version);
-        $document->setAttribute('published_at', $version->published_at);
-        $document->setAttribute('is_active', true);
-        $document->setAttribute('status', 'published');
-
-        return $document;
-    }
 }

@@ -18,6 +18,8 @@ class FaqsSeeder extends Seeder
                 'espace-proprietaire',
                 'favoris-disponibilite',
                 'compte-securite',
+                'avis-signalements',
+                'aide-assistance',
             ])
             ->pluck('id', 'slug');
 
@@ -44,7 +46,7 @@ class FaqsSeeder extends Seeder
                 'category' => 'contact-visites',
                 'audience' => 'tenant',
                 'question' => 'Comment contacter le propriétaire d’un logement ?',
-                'answer' => "Ouvrez l'annonce et utilisez les coordonnées ou l'action de contact proposées sur sa fiche. Présentez votre demande clairement et confirmez les modalités avec le propriétaire. Ne partagez jamais votre mot de passe ni un code de vérification.",
+                'answer' => "Ouvrez l'annonce et utilisez les coordonnées ou l'action de contact proposées sur sa fiche. Pour demander un rendez-vous, privilégiez l'action Demander une visite lorsqu'elle est disponible. Ne partagez jamais votre mot de passe ni un code de vérification.",
                 'slug' => 'contacter-proprietaire-logement',
                 'is_popular' => true,
                 'sort_order' => 1,
@@ -53,7 +55,7 @@ class FaqsSeeder extends Seeder
                 'category' => 'contact-visites',
                 'audience' => 'tenant',
                 'question' => 'Comment organiser une visite ?',
-                'answer' => "Contactez le propriétaire depuis l'annonce pour convenir directement d'un jour, d'une heure et du lieu de rendez-vous. Confirmez les informations avant de partir et ne versez pas d'argent avant d'avoir vérifié le logement, l'identité de votre interlocuteur et les conditions convenues.",
+                'answer' => "Ouvrez l'annonce, utilisez l'action Demander une visite et transmettez votre demande. Suivez ensuite son statut dans la rubrique Mes visites et attendez la réponse du propriétaire avant de vous déplacer. Vérifiez les informations du rendez-vous et ne versez pas d'argent avant les vérifications nécessaires.",
                 'slug' => 'organiser-visite-logement',
                 'is_popular' => true,
                 'sort_order' => 2,
@@ -75,6 +77,15 @@ class FaqsSeeder extends Seeder
                 'slug' => 'modifier-retirer-annonce',
                 'is_popular' => false,
                 'sort_order' => 2,
+            ],
+            [
+                'category' => 'espace-proprietaire',
+                'audience' => 'owner',
+                'question' => 'Comment faire vérifier mon identité de propriétaire ?',
+                'answer' => 'Ouvrez la rubrique de vérification de votre compte propriétaire, consultez les pièces demandées et transmettez uniquement les documents requis par l’application. Suivez ensuite le statut de votre vérification et répondez aux demandes de complément éventuelles.',
+                'slug' => 'verification-identite-proprietaire',
+                'is_popular' => true,
+                'sort_order' => 3,
             ],
             [
                 'category' => 'favoris-disponibilite',
@@ -143,7 +154,7 @@ class FaqsSeeder extends Seeder
                 'category' => 'espace-proprietaire',
                 'audience' => 'owner',
                 'question' => 'Comment répondre à une demande de visite ?',
-                'answer' => 'Ouvrez la rubrique Mes visites, consultez les informations de la demande et utilisez l’action disponible pour accepter, refuser ou proposer un autre créneau. Vérifiez toujours la date et l’heure avant de confirmer le rendez-vous.',
+                'answer' => 'Ouvrez la rubrique Mes visites, sélectionnez la demande concernée et utilisez l’action disponible pour la confirmer ou la refuser selon son état. Vérifiez la date et l’heure avant de confirmer le rendez-vous.',
                 'slug' => 'repondre-demande-visite-proprietaire',
                 'is_popular' => true,
                 'sort_order' => 4,
@@ -157,6 +168,42 @@ class FaqsSeeder extends Seeder
                 'is_popular' => true,
                 'sort_order' => 3,
             ],
+            [
+                'category' => 'avis-signalements',
+                'audience' => 'tenant',
+                'question' => 'Comment publier un avis sur un logement ?',
+                'answer' => 'Ouvrez la fiche du logement concerné et utilisez l’action de dépôt d’avis lorsqu’elle est disponible pour votre compte. Décrivez votre expérience de manière honnête, précise et respectueuse. Les conditions d’éligibilité affichées par la plateforme s’appliquent.',
+                'slug' => 'publier-avis-logement',
+                'is_popular' => true,
+                'sort_order' => 1,
+            ],
+            [
+                'category' => 'avis-signalements',
+                'audience' => 'all',
+                'question' => 'Comment consulter les avis d’un logement ?',
+                'answer' => 'Ouvrez l’annonce du logement et consultez la section des avis lorsqu’elle est disponible. Les avis affichés concernent le logement sélectionné ; ils ne doivent pas être confondus avec les avis d’autres annonces du même propriétaire.',
+                'slug' => 'consulter-avis-logement',
+                'is_popular' => true,
+                'sort_order' => 2,
+            ],
+            [
+                'category' => 'avis-signalements',
+                'audience' => 'all',
+                'question' => 'Comment signaler un avis ou une annonce inappropriée ?',
+                'answer' => 'Utilisez l’action de signalement disponible sur le contenu concerné ou contactez l’assistance. Indiquez les faits observés sans publier de données personnelles inutiles. L’équipe examinera le signalement selon les règles de modération.',
+                'slug' => 'signaler-avis-annonce-inappropriee',
+                'is_popular' => true,
+                'sort_order' => 3,
+            ],
+            [
+                'category' => 'aide-assistance',
+                'audience' => 'all',
+                'question' => 'Comment contacter l’assistance LogeFacile ?',
+                'answer' => 'Ouvrez la rubrique Aide & Support de votre application et créez une demande en décrivant clairement votre difficulté. Ajoutez uniquement les informations nécessaires au traitement de votre demande et ne communiquez jamais votre mot de passe ni vos codes de vérification.',
+                'slug' => 'contacter-assistance-logefacile',
+                'is_popular' => true,
+                'sort_order' => 1,
+            ],
         ];
 
         foreach ($faqs as $faq) {
@@ -168,7 +215,7 @@ class FaqsSeeder extends Seeder
             }
 
             unset($faq['category']);
-            Faq::query()->updateOrCreate(
+            Faq::query()->firstOrCreate(
                 ['slug' => $faq['slug']],
                 [
                     ...$faq,

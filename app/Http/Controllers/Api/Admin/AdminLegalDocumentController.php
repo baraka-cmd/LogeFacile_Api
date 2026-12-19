@@ -6,8 +6,12 @@ use App\Http\Controllers\Controller;
 use App\Models\Admin\AdminLog;
 use App\Models\Legal\LegalDocument;
 use App\Models\Legal\LegalDocumentVersion;
+use App\Services\Content\LegalDocumentPublicationService;
+use App\Services\NotificationService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
@@ -18,6 +22,11 @@ class AdminLegalDocumentController extends Controller
         'privacy_policy',
         'refund_policy',
         'shipping_policy',
+        'listing_rules',
+        'visit_rules',
+        'review_rules',
+        'moderation_policy',
+        'owner_verification_policy',
         'about',
         'other',
     ];
@@ -78,6 +87,8 @@ class AdminLegalDocumentController extends Controller
                 'title' => $data['title'],
                 'slug' => $slug,
                 'type' => $data['type'],
+                'audience' => $data['audience'],
+                'requires_acceptance' => $data['requires_acceptance'],
                 'content' => '',
                 'version' => $data['version'],
                 'published_at' => null,
@@ -104,6 +115,19 @@ class AdminLegalDocumentController extends Controller
     {
         $document = LegalDocument::query()->findOrFail($id);
         $data = $this->validateDocument($request, $document);
+        if ($document->is_active && (
+            $data['audience'] !== ($document->audience ?? 'all')
+            || $data['requires_acceptance'] !== (bool) $document->requires_acceptance
+        )) {
+            abort(409, 'L’audience et l’exigence d’acceptation d’un document publié ne peuvent pas être modifiées sans dépublier le document.');
+        }
+        $versionAlreadyInWorkflow = $document->versions()
+            ->where('version', $data['version'])
+            ->where('status', '<>', 'draft')
+            ->exists();
+        if ($versionAlreadyInWorkflow) {
+            abort(409, 'Ce numéro de version est déjà engagé dans un workflow de révision ou de publication.');
+        }
         $slug = Str::slug($data['slug'] ?? $data['title']);
         if ($slug === '') {
             return response()->json([
@@ -114,8 +138,15 @@ class AdminLegalDocumentController extends Controller
         }
 
         $version = DB::transaction(function () use ($request, $document, $data, $slug) {
+            if (!$document->is_active) {
+                $document->update([
+                    'audience' => $data['audience'],
+                ]);
+            }
+            // Seul un brouillon est modifiable. Une version soumise, approuvée,
+            // programmée ou publiée conserve son contenu et son historique.
             $draft = $document->versions()
-                ->whereIn('status', ['draft', 'in_review', 'approved', 'scheduled'])
+                ->where('status', 'draft')
                 ->latest('created_at')
                 ->first();
 
@@ -135,6 +166,7 @@ class AdminLegalDocumentController extends Controller
                     'published_at' => null,
                     'reviewed_by' => null,
                     'reviewed_at' => null,
+                    'review_note' => null,
                     'is_active' => false,
                 ]);
             } else {
@@ -181,6 +213,7 @@ class AdminLegalDocumentController extends Controller
                 'status' => 'in_review',
                 'reviewed_by' => null,
                 'reviewed_at' => null,
+                'review_note' => null,
             ]);
             $this->logChange($request, 'submit_legal_document_for_review', $document, [
                 'status' => 'draft',
@@ -193,6 +226,59 @@ class AdminLegalDocumentController extends Controller
         return response()->json([
             'success' => true,
             'data' => $this->versionPayload($draft->fresh()),
+        ]);
+    }
+
+    public function requestChanges(Request $request, int $id)
+    {
+        $data = $request->validate([
+            'reason' => ['required', 'string', 'min:5', 'max:2000'],
+        ]);
+
+        $document = LegalDocument::query()->findOrFail($id);
+        $version = $document->versions()
+            ->where('status', 'in_review')
+            ->latest('created_at')
+            ->first();
+
+        if (!$version) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Aucune version n’est en attente de révision.',
+                'code' => 'LEGAL_REVIEW_NOT_FOUND',
+            ], 409);
+        }
+
+        if ($version->changed_by === $request->user()->id && !$request->user()->isAdmin()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'L’auteur ne peut pas demander lui-même les corrections.',
+                'code' => 'LEGAL_REVIEWER_MUST_DIFFER',
+            ], 409);
+        }
+
+        DB::transaction(function () use ($request, $document, $version, $data) {
+            $version->update([
+                'status' => 'draft',
+                'reviewed_by' => $request->user()->id,
+                'reviewed_at' => now(),
+                'review_note' => trim($data['reason']),
+            ]);
+
+            $this->logChange($request, 'request_legal_document_changes', $document, [
+                'version' => $version->version,
+                'status' => 'in_review',
+            ], [
+                'version' => $version->version,
+                'status' => 'draft',
+                'review_note' => trim($data['reason']),
+            ]);
+        });
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Corrections demandées. La version est revenue en brouillon.',
+            'data' => $this->versionPayload($version->fresh()),
         ]);
     }
 
@@ -238,78 +324,112 @@ class AdminLegalDocumentController extends Controller
         ]);
     }
 
-    public function publish(Request $request, int $id)
+    public function publish(Request $request, int $id, LegalDocumentPublicationService $publicationService, NotificationService $notificationService)
     {
         $data = $request->validate([
             'effective_at' => ['nullable', 'date'],
         ]);
-        $document = LegalDocument::query()->findOrFail($id);
-        $draft = $document->versions()
-            ->whereIn('status', ['approved', 'scheduled'])
-            ->latest('created_at')
-            ->first();
-        if (!$draft) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Seule une version approuvée peut être publiée.',
-                'code' => 'LEGAL_VERSION_NOT_APPROVED',
-            ], 409);
-        }
-        $effectiveAt = isset($data['effective_at'])
-            ? \Illuminate\Support\Carbon::parse($data['effective_at'])
-            : now();
 
-        if ($effectiveAt->isFuture()) {
-            $draft->update([
-                'status' => 'scheduled',
-                'published_at' => $effectiveAt,
-                'is_active' => false,
-            ]);
-            $this->logChange($request, 'schedule_legal_document', $document, [
-                'status' => $document->status,
-            ], [
-                'version' => $draft->version,
-                'effective_at' => $effectiveAt->toIso8601String(),
-            ]);
+        return DB::transaction(function () use ($request, $id, $data, $publicationService, $notificationService) {
+            // Le verrou empêche deux publications concurrentes de remplacer
+            // simultanément la version officielle du même document.
+            $document = LegalDocument::query()->lockForUpdate()->findOrFail($id);
+            $document = $publicationService->activateDueVersion($document);
+            $draft = $document->versions()
+                ->whereIn('status', ['approved', 'scheduled'])
+                ->lockForUpdate()
+                ->latest('created_at')
+                ->first();
 
-            return response()->json([
-                'success' => true,
-                'message' => 'Publication programmée.',
-                'data' => $this->versionPayload($draft->fresh()),
-            ], 202);
-        }
+            if (!$draft) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Seule une version approuvée peut être publiée.',
+                    'code' => 'LEGAL_VERSION_NOT_APPROVED',
+                ], 409);
+            }
 
-        DB::transaction(function () use ($document, $draft, $effectiveAt, $request) {
+            $effectiveAt = isset($data['effective_at'])
+                ? Carbon::parse($data['effective_at'])->utc()
+                : now()->utc();
+
+            if ($effectiveAt->isFuture()) {
+                $document->versions()
+                    ->where('status', 'scheduled')
+                    ->where('id', '<>', $draft->id)
+                    ->update(['status' => 'archived', 'is_active' => false]);
+
+                $draft->update([
+                    'status' => 'scheduled',
+                    // Une version programmée n'est pas encore publiée.
+                    'published_at' => null,
+                    'effective_at' => $effectiveAt,
+                    'is_active' => false,
+                ]);
+                $this->logChange($request, 'schedule_legal_document', $document, [
+                    'status' => $document->status,
+                ], [
+                    'version' => $draft->version,
+                    'effective_at' => $effectiveAt->toIso8601String(),
+                ]);
+
+                return response()->json([
+                    'success' => true,
+                    'message' => 'Publication programmée.',
+                    'data' => $this->versionPayload($draft->fresh()),
+                ], 202);
+            }
+
             $document->versions()
                 ->whereIn('status', ['published', 'scheduled'])
-                ->update(['status' => 'archived']);
+                ->where('id', '<>', $draft->id)
+                ->update(['status' => 'archived', 'is_active' => false]);
+
             $draft->update([
                 'status' => 'published',
-                'published_at' => $effectiveAt,
+                'published_at' => now(),
+                'effective_at' => $effectiveAt,
                 'is_active' => true,
             ]);
+
             $document->update([
                 'title' => $draft->title,
                 'slug' => $draft->slug,
                 'type' => $draft->type,
-                'content' => $draft->content,
+                    'content' => $draft->content,
                 'version' => $draft->version,
-                'published_at' => $effectiveAt,
+                'published_at' => now(),
+                'effective_at' => $effectiveAt,
                 'is_active' => true,
                 'status' => 'published',
             ]);
+
+            $publishedDocument = $document->fresh();
+            DB::afterCommit(function () use ($notificationService, $publishedDocument): void {
+                try {
+                    $notificationService->notifyLegalDocumentPublished($publishedDocument);
+                } catch (\Throwable $exception) {
+                    Log::warning('Legal document publication notification failed.', [
+                        'legal_document_id' => $publishedDocument->id,
+                        'exception' => $exception->getMessage(),
+                    ]);
+                }
+            });
+
             $this->logChange($request, 'publish_legal_document', $document, [
                 'status' => 'draft',
             ], [
                 'version' => $draft->version,
                 'status' => 'published',
+                'published_at' => now()->utc()->toIso8601String(),
+                'effective_at' => $effectiveAt->toIso8601String(),
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'data' => $this->documentPayload($document->fresh()->load('versions')),
             ]);
         });
-
-        return response()->json([
-            'success' => true,
-            'data' => $this->documentPayload($document->fresh()->load('versions')),
-        ]);
     }
 
     public function unpublish(Request $request, int $id)
@@ -382,9 +502,13 @@ class AdminLegalDocumentController extends Controller
             'title' => ['required', 'string', 'max:255'],
             'slug' => ['nullable', 'string', 'max:250', $slugRule],
             'type' => ['required', Rule::in(self::TYPES)],
+            'audience' => ['sometimes', 'required', Rule::in(['all', 'tenant', 'owner'])],
+            'requires_acceptance' => ['sometimes', 'boolean'],
             'content' => ['required', 'string', 'min:1', 'max:1000000'],
             'version' => ['required', 'string', 'regex:/^\d+\.\d+(\.\d+)?$/', 'max:20'],
         ]);
+        $data['audience'] = $data['audience'] ?? ($document?->audience ?? 'all');
+        $data['requires_acceptance'] = (bool) ($data['requires_acceptance'] ?? $document?->requires_acceptance ?? false);
         $data['content'] = $this->sanitizeContent($data['content']);
         if (trim(strip_tags($data['content'])) === '') {
             abort(422, 'Le contenu du document ne peut pas être vide.');
@@ -463,6 +587,7 @@ class AdminLegalDocumentController extends Controller
             'content' => $document->content,
             'version' => $document->version,
             'published_at' => $document->published_at,
+            'effective_at' => $document->effective_at,
             'is_active' => true,
             'status' => 'published',
             'created_at' => $document->updated_at ?? now(),
@@ -481,11 +606,14 @@ class AdminLegalDocumentController extends Controller
             'title' => $document->title,
             'slug' => $document->slug,
             'type' => $document->type,
+            'audience' => $document->audience ?? 'all',
+            'requires_acceptance' => (bool) $document->requires_acceptance,
             'content' => $document->content,
             'version' => $document->version,
             'status' => $document->status,
             'is_active' => (bool) $document->is_active,
             'published_at' => $document->published_at?->toIso8601String(),
+            'effective_at' => $document->effective_at?->toIso8601String(),
             'draft' => $draft ? $this->versionPayload($draft) : null,
             'updated_at' => $document->updated_at?->toIso8601String(),
         ];
@@ -503,9 +631,11 @@ class AdminLegalDocumentController extends Controller
             'status' => $version->status,
             'is_active' => (bool) $version->is_active,
             'published_at' => $version->published_at?->toIso8601String(),
+            'effective_at' => $version->effective_at?->toIso8601String(),
             'changed_by' => $version->changedBy?->name,
             'reviewed_by' => $version->reviewedBy?->name,
             'reviewed_at' => $version->reviewed_at?->toIso8601String(),
+            'review_note' => $version->review_note,
             'created_at' => $version->created_at?->toIso8601String(),
         ];
     }

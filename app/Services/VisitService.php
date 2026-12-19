@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Listing;
+use App\Models\Admin\Setting;
 use App\Models\Support\Notification;
 use App\Models\User;
 use App\Models\User\UserNotificationPreference;
@@ -56,6 +57,7 @@ class VisitService
                 'tenant_id' => $tenant->id,
                 'owner_id' => $listing->owner_id,
                 'requested_for' => $requestedFor,
+                'expires_at' => now()->addHours(max(1, (int) Setting::get('real_estate.visit_request_validity_hours', config('visits.expiration.owner_response_hours', 48)))),
                 'message' => $data['message'] ?? null,
                 'status' => 'pending',
             ]);
@@ -302,12 +304,18 @@ class VisitService
                 return false;
             }
 
-            $referenceTime = $locked->status === 'pending'
-                ? $locked->created_at
-                : $locked->updated_at;
+            if ($locked->status === 'pending' && $locked->expires_at !== null) {
+                if ($locked->expires_at->isFuture()) {
+                    return false;
+                }
+            } else {
+                $referenceTime = $locked->status === 'pending'
+                    ? $locked->created_at
+                    : $locked->updated_at;
 
-            if (! $referenceTime || $referenceTime->gt(now()->subHours($timeoutHours))) {
-                return false;
+                if (! $referenceTime || $referenceTime->gt(now()->subHours($timeoutHours))) {
+                    return false;
+                }
             }
 
             $oldStatus = $locked->status;

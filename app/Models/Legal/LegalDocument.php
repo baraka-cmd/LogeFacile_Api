@@ -18,6 +18,11 @@ class LegalDocument extends Model
     public const TYPE_PRIVACY = 'privacy_policy';
     public const TYPE_REFUND = 'refund_policy';
     public const TYPE_SHIPPING = 'shipping_policy';
+    public const TYPE_LISTING_RULES = 'listing_rules';
+    public const TYPE_VISIT_RULES = 'visit_rules';
+    public const TYPE_REVIEW_RULES = 'review_rules';
+    public const TYPE_MODERATION = 'moderation_policy';
+    public const TYPE_OWNER_VERIFICATION = 'owner_verification_policy';
     public const TYPE_ABOUT = 'about';
     public const TYPE_OTHER = 'other';
 
@@ -30,9 +35,12 @@ class LegalDocument extends Model
         'title',
         'slug',
         'type',
+        'audience',
+        'requires_acceptance',
         'content',
         'version',
         'published_at',
+        'effective_at',
         'is_active',
         'status',
     ];
@@ -44,6 +52,8 @@ class LegalDocument extends Model
      */
     protected $casts = [
         'published_at' => 'datetime',
+        'effective_at' => 'datetime',
+        'requires_acceptance' => 'boolean',
         'is_active' => 'boolean',
     ];
 
@@ -85,9 +95,9 @@ class LegalDocument extends Model
      */
     public function scopePublished($query)
     {
-        return $query->whereNotNull('published_at')
+        return $query->whereNotNull('effective_at')
                      ->whereIn('status', ['published', 'scheduled'])
-                     ->where('published_at', '<=', now());
+                     ->where('effective_at', '<=', now());
     }
 
     /**
@@ -163,6 +173,6 @@ class LegalDocument extends Model
      */
     public function isPublished(): bool
     {
-        return $this->published_at !== null && $this->published_at <= now();
+        return $this->effective_at !== null && $this->effective_at <= now();
     }
 }
