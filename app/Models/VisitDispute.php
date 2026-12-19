@@ -20,7 +20,7 @@ class VisitDispute extends Model
 
     public const RESOLUTIONS = [
         'substantiated', 'unsubstantiated', 'insufficient_evidence',
-        'responsibility_undetermined', 'escalated',
+        'responsibility_undetermined',
     ];
 
     protected $fillable = [
