@@ -149,6 +149,7 @@ class AdminReportService
         $events = $transitions->selectRaw('new_status, COUNT(*) as total')->groupBy('new_status')->pluck('total', 'new_status');
         $currentQuery = Visit::query();
         if (!empty($f['listing_id'])) $currentQuery->where('listing_id', (int) $f['listing_id']);
+        if (!empty($f['status'])) $currentQuery->where('status', $f['status']);
         $current = $currentQuery->selectRaw('status, COUNT(*) as total')->groupBy('status')->pluck('total', 'status');
         $eventBreakdown = [];
         foreach (self::VISIT_STATUSES as $status) $eventBreakdown[] = ['label' => $status, 'value' => (int) ($events[$status] ?? 0)];
@@ -187,15 +188,17 @@ class AdminReportService
         if (!empty($f['status'])) $created->where('status', $f['status']);
         if (!empty($f['listing_id'])) $created->where('listing_id', (int) $f['listing_id']);
         $published = ListingReview::query()->where('status', 'published');
+        if (!empty($f['listing_id'])) $published->where('listing_id', (int) $f['listing_id']);
         $reports = ListingReviewReport::query()->where('created_at', '>=', $from)->where('created_at', '<', $to);
         if (!empty($f['listing_id'])) $reports->whereHas('review', fn (Builder $q) => $q->where('listing_id', (int) $f['listing_id']));
-        $reportStatuses = ListingReviewReport::query()->selectRaw('status, COUNT(*) as total')->groupBy('status')->pluck('total', 'status');
+        $reportStatuses = (clone $reports)->selectRaw('status, COUNT(*) as total')->groupBy('status')->pluck('total', 'status');
         $ratingRows = (clone $published)->selectRaw('rating, COUNT(*) as total')->groupBy('rating')->orderBy('rating')->get()
             ->map(fn ($r) => ['label' => (string) $r->rating, 'value' => (int) $r->total])->all();
 
         $responseDelays = DB::table('listing_review_responses as responses')
             ->join('listing_reviews as reviews', 'reviews.id', '=', 'responses.listing_review_id')
             ->where('reviews.created_at', '>=', $from)->where('reviews.created_at', '<', $to)
+            ->when(!empty($f['listing_id']), fn ($q) => $q->where('reviews.listing_id', (int) $f['listing_id']))
             ->select(['reviews.created_at as review_created_at', 'responses.created_at as response_created_at'])
             ->cursor();
         $responseCount = 0;
@@ -210,12 +213,12 @@ class AdminReportService
             'summary' => [
                 'created' => (clone $created)->count(),
                 'currently_published' => (clone $published)->count(),
-                'currently_hidden' => ListingReview::query()->where('status', '!=', 'published')->count(),
+                'currently_hidden' => (clone $published)->where('status', '!=', 'published')->count(),
                 'published_average_rating' => round((float) ((clone $published)->avg('rating') ?? 0), 2),
-                'period_average_rating' => round((float) (ListingReview::query()->where('status', 'published')->where('created_at', '>=', $from)->where('created_at', '<', $to)->avg('rating') ?? 0), 2),
+                'period_average_rating' => round((float) (ListingReview::query()->where('status', 'published')->when(!empty($f['listing_id']), fn ($q) => $q->where('listing_id', (int) $f['listing_id']))->where('created_at', '>=', $from)->where('created_at', '<', $to)->avg('rating') ?? 0), 2),
                 'reviews_with_reports_in_period' => (clone $reports)->distinct('listing_review_id')->count('listing_review_id'),
                 'reports_received_in_period' => (clone $reports)->count(),
-                'reports_open_now' => ListingReviewReport::query()->where('status', 'open')->count(),
+                'reports_open_now' => ListingReviewReport::query()->where('status', 'open')->when(!empty($f['listing_id']), fn ($q) => $q->whereHas('review', fn (Builder $review) => $review->where('listing_id', (int) $f['listing_id'])))->count(),
                 'owner_responses_in_period' => $responseCount,
                 'average_owner_response_minutes' => $responseCount === 0 ? null : round($responseDelayTotal / $responseCount, 2),
             ],
@@ -254,6 +257,7 @@ class AdminReportService
             ->where('tickets.created_at', '>=', $from)->where('tickets.created_at', '<', $to)
             ->when(!empty($f['category']), fn ($q) => $q->where('tickets.category', $f['category']))
             ->when(!empty($f['priority']), fn ($q) => $q->where('tickets.priority', $f['priority']))
+            ->when(!empty($f['status']), fn ($q) => $q->where('tickets.status', $f['status']))
             ->select(['tickets.created_at', 'first_replies.first_response_at']);
         $replyCount = 0;
         $replyDelayTotal = 0;
