@@ -21,11 +21,11 @@ class VisitDisputeEvidence extends Model
     protected static function booted(): void
     {
         static::updating(function (): never {
-            throw new \\LogicException('Les métadonnées des preuves de contestation sont immuables.');
+            throw new \LogicException('Les métadonnées des preuves de contestation sont immuables.');
         });
 
         static::deleting(function (): never {
-            throw new \\LogicException('Les preuves de contestation ne peuvent pas être supprimées.');
+            throw new \LogicException('Les preuves de contestation ne peuvent pas être supprimées.');
         });
     }
 
