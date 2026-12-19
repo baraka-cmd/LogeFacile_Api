@@ -129,3 +129,10 @@ Les modifications programmées ne sont pas proposées dans l'interface Phase 13.
 ## Validation automatisée
 
 Les workflows GitHub Actions exécutent les migrations MariaDB 10.4, PHPUnit, `flutter analyze` ciblé et `flutter test`. Les résultats doivent être contrôlés sur les derniers commits des deux PR avant fusion ; un ancien résultat vert ne valide pas un commit plus récent.
+
+## Corrections de consolidation finale
+
+- Les mises à jour groupées refusent explicitement toute date d'effet tant que la programmation des paramètres n'est pas activée ; aucune méthode financière non définie n'est appelée.
+- La validation de `about_features` respecte désormais la structure réellement utilisée par le seeder (`key`, `title`, `description`, `icon`) et refuse les contenus HTML/scripts.
+- Les tests couvrent ces deux cas, en plus des scénarios de permissions, concurrence, historique, cache, API publique, annonces et échéances des visites.
+- Les routes et permissions de révision des documents légaux ainsi que le réordonnancement des FAQ de la Phase 12 sont conservés dans la branche de Phase 13.
