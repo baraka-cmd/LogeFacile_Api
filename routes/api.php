@@ -32,6 +32,7 @@ use App\Http\Controllers\Api\Admin\AdminProductController;
 use App\Http\Controllers\Api\Admin\AdminReportController;
 use App\Http\Controllers\Api\Listing\PublicListingController;
 use App\Http\Controllers\Api\Listing\ListingReviewController;
+use App\Http\Controllers\Api\Listing\ListingReviewImageController;
 use App\Http\Controllers\Api\Listing\PublicOwnerController;
 use App\Http\Controllers\Api\Admin\AdminDashboardController;
 use App\Http\Controllers\Api\Admin\AdminListingController;
@@ -74,6 +75,12 @@ Route::prefix('v1')->group(function () {
     Route::get('/proprietaires/{owner}', [PublicOwnerController::class, 'show'])
         ->whereNumber('owner')
         ->middleware('throttle:60,1');
+
+    // ============ MÉDIAS DES AVIS IMMOBILIERS ============
+    Route::get('/listing-review-images/{image}', [ListingReviewImageController::class, 'show'])
+        ->whereNumber('image')
+        ->middleware('throttle:60,1')
+        ->name('listing-review-images.show');
 
     // ============ ANNONCES IMMOBILIÈRES (PUBLIC) ============
     Route::prefix('annonces')->group(function () {
