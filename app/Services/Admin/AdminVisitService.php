@@ -31,7 +31,7 @@ class AdminVisitService
         }
 
         $query = $this->filteredQuery($filters, $canSearchPhones)->with([
-            'listing', 'tenant.profile', 'owner.profile', 'histories.actor.profile',
+            'listing', 'tenant.profile', 'owner.profile',
             'disputes' => fn ($q) => $q->latest('created_at'),
         ])->orderByDesc('created_at');
 
