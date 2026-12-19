@@ -62,6 +62,39 @@ class ListingFavoriteAndPublicApiTest extends TestCase
         $this->legacyClient->roles()->attach($clientRole);
     }
 
+    public function test_new_pending_reverification_supersedes_the_previous_public_approval(): void
+    {
+        $listing = Listing::create([
+            'owner_id' => $this->owner->id,
+            'title' => 'Maison approuvée avant réexamen',
+            'property_type' => 'house',
+            'neighborhood' => 'Katindo',
+            'monthly_rent' => 180,
+            'currency' => 'USD',
+            'bedrooms' => 2,
+            'description' => 'Cette annonce doit être masquée pendant le nouveau contrôle.',
+            'status' => 'published',
+            'availability_status' => 'available',
+        ]);
+
+        $this->getJson('/api/v1/annonces')
+            ->assertOk()
+            ->assertJsonFragment(['id' => $listing->id]);
+
+        OwnerVerificationCase::create([
+            'owner_id' => $this->owner->id,
+            'reference' => 'OV-RECHECK-' . $this->owner->id,
+            'representation_type' => 'owner',
+            'status' => 'draft',
+            'identity_status' => 'pending',
+            'authority_status' => 'pending',
+        ]);
+
+        $this->getJson('/api/v1/annonces')
+            ->assertOk()
+            ->assertJsonMissing(['id' => $listing->id]);
+    }
+
     public function test_public_catalog_only_returns_published_listings(): void
     {
         $unverifiedOwner = User::factory()->create(['is_active' => true]);
