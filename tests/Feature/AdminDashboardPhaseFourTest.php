@@ -172,6 +172,15 @@ class AdminDashboardPhaseFourTest extends TestCase
                     ],
                 ],
             ]);
+
+        $firstPageIds = array_column($response->json('data.recent_activity.data'), 'id');
+        $secondPageIds = array_column(
+            $this->getJson('/api/v1/admin/dashboard?period=30d&timezone=Africa/Kinshasa&activity_page=2&activity_per_page=5')
+                ->assertOk()
+                ->json('data.recent_activity.data'),
+            'id',
+        );
+        $this->assertSame([], array_values(array_intersect($firstPageIds, $secondPageIds)));
     }
 
     public function test_dashboard_rejects_invalid_or_excessive_custom_periods(): void
