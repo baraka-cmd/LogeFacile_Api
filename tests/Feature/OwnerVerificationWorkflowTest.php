@@ -327,4 +327,19 @@ class OwnerVerificationWorkflowTest extends TestCase
 
         $this->assertDatabaseHas('owner_verification_events', ['id' => $event->id]);
     }
+    public function test_staff_without_verification_view_permission_cannot_read_global_stats(): void
+    {
+        $staffRole = Role::firstOrCreate(
+            ['name' => 'admin_staff'],
+            ['display_name' => 'Agent administratif', 'is_active' => true],
+        );
+        $staff = User::factory()->create(['is_active' => true, 'account_status' => 'active']);
+        $staff->roles()->attach($staffRole->id);
+
+        Sanctum::actingAs($staff);
+
+        $this->getJson('/api/v1/admin/owner-verifications/stats')
+            ->assertForbidden();
+    }
+
 }
