@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Listing;
 use App\Models\ListingFavorite;
 use App\Models\ListingReview;
+use App\Models\Legal\LegalDocument;
 use App\Models\Support\SupportTicket;
 use App\Models\Support\TicketMessage;
 use App\Models\User;
@@ -279,6 +280,61 @@ class NotificationService
         );
     }
 
+
+    /**
+     * Notify eligible tenant/owner accounts after a legal document version
+     * becomes publicly applicable. Deduplication is per document version.
+     */
+    public function notifyLegalDocumentPublished(LegalDocument $document): void
+    {
+        $document->refresh();
+
+        if (! $document->is_active || $document->status !== 'published') {
+            return;
+        }
+
+        $audience = $document->audience ?? 'all';
+        $deduplicationKey = 'legal-document:'.$document->id.':version:'.$document->version;
+
+        User::query()
+            ->where('is_active', true)
+            ->where('account_status', 'active')
+            ->chunkById(200, function ($users) use ($document, $audience, $deduplicationKey) {
+                foreach ($users as $user) {
+                    if (! $user->canAccessApplication()) {
+                        continue;
+                    }
+
+                    $isEligible = match ($audience) {
+                        'tenant' => $user->isTenant(),
+                        'owner' => $user->isOwner() || $user->isSeller(),
+                        default => true,
+                    };
+
+                    if (! $isEligible || ! $this->notificationsEnabled((int) $user->id, 'legal_document_updates')) {
+                        continue;
+                    }
+
+                    $this->createOnce(
+                        (int) $user->id,
+                        'legal_document_published',
+                        'Mise à jour d’un document officiel',
+                        $document->requires_acceptance
+                            ? 'La version '.$document->version.' de « '.$document->title.' » doit être consultée et acceptée.'
+                            : 'La version '.$document->version.' de « '.$document->title.' » est maintenant disponible.',
+                        [
+                            'legal_document_id' => $document->id,
+                            'slug' => $document->slug,
+                            'version' => $document->version,
+                            'requires_acceptance' => (bool) $document->requires_acceptance,
+                        ],
+                        $deduplicationKey,
+                        'legal_document',
+                        (string) $document->id,
+                    );
+                }
+            });
+    }
 
     public function notifyListingReviewPublished(ListingReview $review): void
     {
