@@ -112,8 +112,11 @@ class AdminLegalDocumentController extends Controller
     {
         $document = LegalDocument::query()->findOrFail($id);
         $data = $this->validateDocument($request, $document);
-        if ($document->is_active && $data['audience'] !== ($document->audience ?? 'all')) {
-            abort(409, 'L’audience d’un document publié ne peut pas être modifiée sans dépublier le document.');
+        if ($document->is_active && (
+            $data['audience'] !== ($document->audience ?? 'all')
+            || $data['requires_acceptance'] !== (bool) $document->requires_acceptance
+        )) {
+            abort(409, 'L’audience et l’exigence d’acceptation d’un document publié ne peuvent pas être modifiées sans dépublier le document.');
         }
         $versionAlreadyInWorkflow = $document->versions()
             ->where('version', $data['version'])
@@ -135,7 +138,6 @@ class AdminLegalDocumentController extends Controller
             if (!$document->is_active) {
                 $document->update([
                     'audience' => $data['audience'],
-                    'requires_acceptance' => $data['requires_acceptance'],
                 ]);
             }
             // Seul un brouillon est modifiable. Une version soumise, approuvée,
