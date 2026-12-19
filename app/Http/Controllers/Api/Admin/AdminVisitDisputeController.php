@@ -8,7 +8,7 @@ use App\Models\User;
 use App\Models\VisitDispute;
 use App\Models\VisitDisputeEvidence;
 use App\Models\Visit;
-use App\Models\Admin\SecurityEvent;
+use App\Models\Admin\AdminLog;
 use App\Services\Admin\AdminVisitService;
 use App\Services\VisitDisputeService;
 use Illuminate\Http\JsonResponse;
@@ -121,13 +121,7 @@ class AdminVisitDisputeController extends Controller
         $dispute->loadMissing('visit');
         Gate::authorize('adminView', $dispute->visit);
         $this->visits->find($dispute->visit, request()->user());
-        SecurityEvent::create([
-            'user_id' => request()->user()->id, 'event_type' => 'admin_visit_dispute_viewed',
-            'severity' => 'info', 'description' => 'Consultation d’un dossier de contestation.',
-            'ip_address' => request()->ip(), 'user_agent' => request()->userAgent(),
-            'url' => request()->fullUrl(), 'method' => request()->method(),
-            'metadata' => ['dispute_id' => $dispute->id], 'created_at' => now(),
-        ]);
+        AdminLog::log(request()->user(), 'view_visit_dispute', 'visits', 'Consultation d’un dossier de contestation.', null, ['dispute_id' => $dispute->id]);
         $dispute->load([
             'visit.listing', 'visit.tenant.profile', 'visit.owner.profile',
             'visit.histories.actor.profile', 'visit.disputes',
@@ -223,13 +217,7 @@ class AdminVisitDisputeController extends Controller
     public function messages(VisitDispute $dispute): JsonResponse
     {
         Gate::authorize('view', $dispute);
-        SecurityEvent::create([
-            'user_id' => request()->user()->id, 'event_type' => 'admin_visit_dispute_messages_viewed',
-            'severity' => 'info', 'description' => 'Consultation des échanges d’une contestation.',
-            'ip_address' => request()->ip(), 'user_agent' => request()->userAgent(),
-            'url' => request()->fullUrl(), 'method' => request()->method(),
-            'metadata' => ['dispute_id' => $dispute->id], 'created_at' => now(),
-        ]);
+        AdminLog::log(request()->user(), 'view_visit_dispute_messages', 'visits', 'Consultation des échanges d’une contestation.', null, ['dispute_id' => $dispute->id]);
         return response()->json(['success' => true, 'data' => $dispute->messages()->with(['sender', 'recipient'])->get()->map(fn ($m) => [
             'id' => $m->id, 'sender_id' => $m->sender_id, 'recipient_id' => $m->recipient_id,
             'sender_name' => $m->sender?->name, 'recipient_name' => $m->recipient?->name,
@@ -334,13 +322,7 @@ class AdminVisitDisputeController extends Controller
     {
         Gate::authorize('viewEvidence', $dispute);
         abort_unless($evidence->dispute_id === $dispute->id, 404);
-        SecurityEvent::create([
-            'user_id' => request()->user()->id, 'event_type' => 'admin_visit_dispute_evidence_downloaded',
-            'severity' => 'warning', 'description' => 'Téléchargement d’une preuve de contestation de visite.',
-            'ip_address' => request()->ip(), 'user_agent' => request()->userAgent(),
-            'url' => request()->fullUrl(), 'method' => request()->method(),
-            'metadata' => ['dispute_id' => $dispute->id, 'evidence_id' => $evidence->id], 'created_at' => now(),
-        ]);
+        AdminLog::log(request()->user(), 'download_visit_dispute_evidence', 'visits', 'Téléchargement d’une preuve de contestation de visite.', null, ['dispute_id' => $dispute->id, 'evidence_id' => $evidence->id]);
         return $this->disputes->download($evidence);
     }
 }
