@@ -78,7 +78,7 @@ class AdminUserService
             };
         }
 
-        if (($filters['needs_attention'] ?? false) === true) {
+        if (filter_var($filters['needs_attention'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
             $query->where(function (Builder $attention): void {
                 $attention->whereHas('supportTickets', fn (Builder $tickets) => $tickets
                     ->whereIn('status', ['open', 'pending', 'reopened']))
