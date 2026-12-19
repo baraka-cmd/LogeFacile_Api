@@ -45,6 +45,11 @@ class ListingReviewModerationEvent extends Model
         return $this->belongsTo(ListingReviewReport::class, 'listing_review_report_id');
     }
 
+    public function report(): BelongsTo
+    {
+        return $this->belongsTo(ListingReviewReport::class, 'listing_review_report_id');
+    }
+
     public function actor(): BelongsTo
     {
         return $this->belongsTo(User::class, 'actor_id');
