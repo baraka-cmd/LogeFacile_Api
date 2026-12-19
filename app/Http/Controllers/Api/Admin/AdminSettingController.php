@@ -228,7 +228,7 @@ class AdminSettingController extends Controller
             ]);
 
             $this->validateTypedValue($setting, $validated['value']);
-            if (!empty($validated['effective_at']) && !$this->isFinancialSetting($setting)) {
+            if (!empty($validated['effective_at'])) {
                 throw ValidationException::withMessages([
                     'effective_at' => 'La programmation des paramètres n’est pas activée dans LogeFacile.',
                 ]);
@@ -290,7 +290,7 @@ class AdminSettingController extends Controller
                     $this->assertEditable($setting);
                     $this->validateTypedValue($setting, $item['value']);
                     $effectiveAt = $item['effective_at'] ?? null;
-                    if ($effectiveAt && !$this->isFinancialSetting($setting)) {
+                    if ($effectiveAt) {
                         throw ValidationException::withMessages([
                             "settings.{$setting->key}.effective_at" =>
                                 'Une date d’effet est réservée aux paramètres financiers.',
@@ -631,11 +631,6 @@ class AdminSettingController extends Controller
             }
             abort(403, 'Vous ne disposez pas de la permission nécessaire pour ce domaine.');
         }
-    }
-
-    private function isFinancialSetting(Setting $setting): bool
-    {
-        return false;
     }
 
     private function validateTypedValue(Setting $setting, mixed $value): void
