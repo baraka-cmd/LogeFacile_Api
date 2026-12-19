@@ -275,6 +275,28 @@ class AdminListingModerationTest extends TestCase
         ]);
     }
 
+    public function test_owner_cannot_set_moderation_or_publication_status_directly(): void
+    {
+        [, $owner] = $this->createAdminAndOwner();
+        $listing = $this->createListing($owner, 'draft', 'available', 'pending');
+
+        Sanctum::actingAs($owner);
+
+        $this->putJson("/api/v1/owner/listings/{$listing->id}", [
+            'title' => 'Titre modifié par le propriétaire',
+            'moderation_status' => 'compliant',
+            'status' => 'published',
+            'moderated_by' => $owner->id,
+        ])->assertOk();
+
+        $this->assertDatabaseHas('annonces', [
+            'id' => $listing->id,
+            'moderation_status' => 'pending',
+            'status' => 'draft',
+            'moderated_by' => null,
+        ]);
+    }
+
     public function test_new_owner_listing_starts_pending_moderation(): void
     {
         [, $owner] = $this->createAdminAndOwner();
