@@ -246,6 +246,36 @@ class AdminGovernanceWorkflowTest extends TestCase
             ->assertJsonPath('data.review_note', null);
     }
 
+    public function test_legal_seeder_does_not_overwrite_an_existing_published_document(): void
+    {
+        $document = LegalDocument::create([
+            'title' => 'Conditions personnalisées',
+            'slug' => 'conditions-utilisation',
+            'type' => 'terms_conditions',
+            'content' => '<p>Contenu validé par l’administration.</p>',
+            'version' => '9.9.0',
+            'published_at' => now()->subDays(2),
+            'effective_at' => now()->subDays(2),
+            'audience' => 'all',
+            'requires_acceptance' => false,
+            'is_active' => true,
+            'status' => 'published',
+        ]);
+
+        (new LegalDocumentsSeeder)->run();
+
+        $this->assertSame(
+            '<p>Contenu validé par l’administration.</p>',
+            $document->fresh()->content,
+        );
+        $this->assertSame('9.9.0', $document->fresh()->version);
+        $this->assertDatabaseHas('legal_document_versions', [
+            'legal_document_id' => $document->id,
+            'version' => '9.9.0',
+            'status' => 'published',
+        ]);
+    }
+
     public function test_legal_publication_time_is_distinct_from_effective_time(): void
     {
         Sanctum::actingAs($this->createAdmin());
