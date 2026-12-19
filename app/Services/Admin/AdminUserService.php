@@ -20,8 +20,14 @@ class AdminUserService
      */
     public function paginate(array $filters): LengthAwarePaginator
     {
-        $query = User::query()
-            ->with([
+        $query = User::query();
+
+        // Les comptes supprimés logiquement ne sont inclus que dans la vue dédiée.
+        if (($filters['status'] ?? null) === 'deleted') {
+            $query->withTrashed();
+        }
+
+        $query->with([
                 'roles:id,name,display_name',
                 'profile:user_id,phone,avatar,city,country',
             ])
