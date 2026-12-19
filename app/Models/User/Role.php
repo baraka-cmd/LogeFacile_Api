@@ -42,6 +42,7 @@ class Role extends Model
         'level' => 'integer',
         'is_active' => 'boolean',
         'is_system' => 'boolean',
+        'lock_version' => 'integer',
     ];
 
     /**

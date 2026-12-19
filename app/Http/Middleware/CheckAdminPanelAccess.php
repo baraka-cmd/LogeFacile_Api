@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Models\Admin\SecurityEvent;
+use App\Support\AdminPermissionCatalog;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -20,13 +21,26 @@ class CheckAdminPanelAccess
             ], Response::HTTP_UNAUTHORIZED);
         }
 
-        if ($user->isAdmin()) {
-            return $next($request);
+        if (!$user->canAccessApplication()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Votre compte ne dispose plus d’un accès actif.',
+                'code' => 'ACCOUNT_INACTIVE',
+            ], Response::HTTP_FORBIDDEN);
+        }
+
+        if (!$user->isAdmin() && !$user->hasRole('admin_staff')) {
+            $this->recordDeniedAccess($request, $user->id, $request->path());
+            return response()->json([
+                'success' => false,
+                'message' => 'Un accès réservé au personnel administratif est requis.',
+                'code' => 'FORBIDDEN',
+            ], Response::HTTP_FORBIDDEN);
         }
 
         $path = preg_replace('#^api/v1/admin/?#', '', $request->path());
         $method = $request->method();
-        if (str_starts_with($path, 'access/') || preg_match('#^users/[^/]+/role$#', $path)) {
+        if (!$user->isAdmin() && (str_starts_with($path, 'access/') || preg_match('#^users/[^/]+/role$#', $path))) {
             $this->recordDeniedAccess($request, $user->id, $path);
             return response()->json([
                 'success' => false,
@@ -35,18 +49,18 @@ class CheckAdminPanelAccess
             ], Response::HTTP_FORBIDDEN);
         }
 
-        if (str_starts_with($path, 'legal-documents') && in_array($method, ['GET', 'HEAD'], true)) {
-            $legalReadPermissions = [
-                'admin.legal.manage',
-                'admin.legal.approve',
-                'admin.legal.publish',
-            ];
-            foreach ($legalReadPermissions as $legalPermission) {
-                if ($user->hasPermission($legalPermission)) {
-                    return $next($request);
-                }
-            }
-            $this->recordDeniedAccess($request, $user->id, $path, implode('|', $legalReadPermissions));
+        $permissions = $this->permissionsFor($path, $method);
+
+        if (
+            $permissions === []
+            || !AdminPermissionCatalog::containsAll($permissions)
+        ) {
+            $this->recordDeniedAccess(
+                $request,
+                $user->id,
+                $path,
+                $permissions === [] ? null : implode('|', $permissions),
+            );
             return response()->json([
                 'success' => false,
                 'message' => 'Vous ne disposez pas de la permission nécessaire.',
@@ -54,10 +68,13 @@ class CheckAdminPanelAccess
             ], Response::HTTP_FORBIDDEN);
         }
 
-        $permission = $this->permissionFor($path, $method);
-
-        if (!$permission || !$user->hasPermission($permission)) {
-            $this->recordDeniedAccess($request, $user->id, $path, $permission);
+        if (!$user->isAdmin() && !$user->hasAnyPermission($permissions)) {
+            $this->recordDeniedAccess(
+                $request,
+                $user->id,
+                $path,
+                $permissions === [] ? null : implode('|', $permissions),
+            );
             return response()->json([
                 'success' => false,
                 'message' => 'Vous ne disposez pas de la permission nécessaire.',
@@ -66,6 +83,69 @@ class CheckAdminPanelAccess
         }
 
         return $next($request);
+    }
+
+    /**
+     * Retourne les permissions acceptées pour une route, dans l'ordre
+     * canonique puis compatibilité historique pendant la migration.
+     *
+     * @return array<int, string>
+     */
+    private function permissionsFor(string $path, string $method): array
+    {
+        $path = trim($path, '/');
+
+        if (preg_match('#^listing-review-reports(?:/.*)?$#', $path)) {
+            return in_array($method, ['GET', 'HEAD'], true)
+                ? ['admin.listing_reviews.view', 'moderate-review']
+                : ['admin.listing_reviews.moderate', 'moderate-review'];
+        }
+
+        $mappedPermission = $this->permissionFor($path, $method);
+
+        if (
+            $mappedPermission === 'admin.reports.view'
+            && ($path === 'dashboard' || preg_match('#^dashboard/.*$#', $path))
+        ) {
+            return ['admin.dashboard.view', 'admin.reports.view'];
+        }
+
+        if (
+            preg_match('#^notifications(?:/.*)?$#', $path)
+            && in_array($method, ['GET', 'HEAD'], true)
+        ) {
+            return ['admin.notifications.view', 'admin.notifications.manage'];
+        }
+
+        if (preg_match('#^legal-documents(?:/.*)?$#', $path)) {
+            if (preg_match('#^legal-documents/[^/]+/approve$#', $path)) {
+                return ['admin.legal.approve'];
+            }
+            if (preg_match('#^legal-documents/[^/]+/(?:publish|unpublish)$#', $path)) {
+                return ['admin.legal.publish'];
+            }
+
+            return in_array($method, ['GET', 'HEAD'], true)
+                ? [
+                    'admin.content.view',
+                    'admin.legal.manage',
+                    'admin.legal.approve',
+                    'admin.legal.publish',
+                ]
+                : ['admin.content.manage', 'admin.legal.manage'];
+        }
+
+        if (preg_match('#^(?:faqs?|faq-categories)(?:/.*)?$#', $path)) {
+            if (preg_match('#^(?:faqs?|faq-categories)/[^/]+/(?:publish|unpublish)$#', $path)) {
+                return ['admin.faq.publish'];
+            }
+
+            return in_array($method, ['GET', 'HEAD'], true)
+                ? ['admin.content.view', 'admin.faq.manage']
+                : ['admin.content.manage', 'admin.faq.manage'];
+        }
+
+        return $mappedPermission ? [$mappedPermission] : [];
     }
 
     private function permissionFor(string $path, string $method): ?string
@@ -125,6 +205,15 @@ class CheckAdminPanelAccess
         }
         if ($path === 'access/staff-role/permissions' && $method === 'PUT') {
             return 'admin.users.manage_permissions';
+        }
+        if ($path === 'access/staff' && $method === 'GET') {
+            return 'admin.users.manage_roles';
+        }
+        if (preg_match('#^access/roles(?:/[^/]+)?$#', $path)) {
+            return 'admin.users.manage_roles';
+        }
+        if (preg_match('#^access/staff/[^/]+/roles$#', $path) && $method === 'PUT') {
+            return 'admin.users.manage_roles';
         }
 
         if (preg_match('#^users(?:/stats(?:/count|/by-role)?|/recent)?$#', $path) && $method === 'GET') {
