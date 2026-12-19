@@ -119,6 +119,7 @@ class AdminSettingsCenterTest extends TestCase
             'value' => '10',
             'version' => 2,
         ]);
+        $this->assertSame(10, Setting::get('real_estate.max_listing_images'));
     }
 
     public function test_domain_permission_does_not_grant_access_to_another_settings_domain(): void
@@ -253,6 +254,31 @@ class AdminSettingsCenterTest extends TestCase
         }
 
         $this->assertDatabaseCount('annonce_images', 1);
+    }
+
+    public function test_activation_history_does_not_corrupt_the_setting_value(): void
+    {
+        $generalRole = Role::firstOrCreate(
+            ['name' => 'admin_settings_general_phase13'],
+            ['display_name' => 'Gestionnaire général', 'is_active' => true, 'level' => 80, 'is_system' => false],
+        );
+        $generalPermission = Permission::where('name', 'admin.settings.general.update')->firstOrFail();
+        $generalRole->permissions()->sync([$generalPermission->id]);
+        $this->staff->roles()->attach($generalRole);
+
+        $this->setting('site_name', 'LogeFacile', 'general');
+        Sanctum::actingAs($this->staff);
+
+        $this->postJson('/api/v1/admin/settings/site_name/deactivate')->assertOk();
+        $this->postJson('/api/v1/admin/settings/site_name/activate')->assertOk();
+
+        Cache::forget('setting_site_name');
+        $this->assertSame('LogeFacile', Setting::get('site_name'));
+        $this->assertDatabaseHas('setting_history', [
+            'setting_key' => 'site_name',
+            'change_type' => 'activation',
+            'new_value' => 'true',
+        ]);
     }
 
 }
