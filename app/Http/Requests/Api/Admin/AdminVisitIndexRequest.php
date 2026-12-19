@@ -23,6 +23,7 @@ class AdminVisitIndexRequest extends FormRequest
             'owner_id' => ['nullable', 'integer', 'exists:users,id'],
             'tenant_id' => ['nullable', 'integer', 'exists:users,id'],
             'listing_id' => ['nullable', 'integer', 'exists:annonces,id'],
+            'assigned_to' => ['nullable', 'integer', 'exists:users,id'],
             'neighborhood' => ['nullable', 'string', 'max:100'],
             'has_dispute' => ['nullable', 'boolean'],
             'dispute_status' => ['nullable', Rule::in(VisitDispute::STATUSES)],
