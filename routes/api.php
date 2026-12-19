@@ -427,6 +427,7 @@ Route::prefix('v1/admin')->middleware(['auth:sanctum', 'user.active', 'admin.pan
 
     // ============ VÉRIFICATION DES PROPRIÉTAIRES IMMOBILIERS ============
     Route::prefix('owner-verifications')->group(function () {
+        Route::get('/agents', [AdminOwnerVerificationController::class, 'agents']);
         Route::get('/stats', [AdminOwnerVerificationController::class, 'stats']);
         Route::get('/', [AdminOwnerVerificationController::class, 'index']);
         Route::get('/cases/{case}/history', [AdminOwnerVerificationController::class, 'history'])->whereNumber('case');
