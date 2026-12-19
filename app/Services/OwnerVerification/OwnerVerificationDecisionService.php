@@ -2,6 +2,7 @@
 
 namespace App\Services\OwnerVerification;
 
+use App\Models\Admin\AdminLog;
 use App\Models\OwnerVerification\OwnerVerificationCase;
 use App\Models\OwnerVerification\OwnerVerificationEvent;
 use App\Models\Support\Notification;
@@ -40,6 +41,15 @@ class OwnerVerificationDecisionService
                 'decision_reason' => null,
             ]);
             $this->record($locked, $actor, 'case_approved', 'under_review', 'approved');
+            $this->recordAdminAudit($actor, 'owner_verification_approved', $locked, [
+                'status' => 'under_review',
+                'identity_status' => 'verified',
+                'authority_status' => 'verified',
+            ], [
+                'status' => 'approved',
+                'identity_status' => 'verified',
+                'authority_status' => 'verified',
+            ]);
             $this->notifyAfterCommit($locked, 'Vérification approuvée', 'Votre dossier de vérification a été approuvé. Vous pouvez publier des annonces si votre compte respecte les autres conditions de LogeFacile.');
 
             return $locked->fresh(['documents', 'requests', 'assignedAgent']);
@@ -62,10 +72,40 @@ class OwnerVerificationDecisionService
                 'decision_reason' => trim($reason),
             ]);
             $this->record($locked, $actor, 'case_rejected', 'under_review', 'rejected', $reason);
+            $this->recordAdminAudit($actor, 'owner_verification_rejected', $locked, [
+                'status' => 'under_review',
+            ], [
+                'status' => 'rejected',
+                'reason_recorded' => true,
+            ]);
             $this->notifyAfterCommit($locked, 'Décision sur votre vérification', 'Votre dossier n’a pas été approuvé. Connectez-vous à LogeFacile pour consulter le motif et les suites possibles.');
 
             return $locked->fresh(['documents', 'requests', 'assignedAgent']);
         });
+    }
+
+    private function recordAdminAudit(
+        User $actor,
+        string $action,
+        OwnerVerificationCase $case,
+        array $oldData,
+        array $newData,
+    ): void {
+        AdminLog::create([
+            'user_id' => $actor->id,
+            'action' => $action,
+            'module' => 'owner_verification',
+            'description' => "Décision administrative sur le dossier {$case->reference}.",
+            'target_type' => OwnerVerificationCase::class,
+            'target_id' => (string) $case->id,
+            'old_data' => $oldData,
+            'new_data' => $newData,
+            'ip_address' => request()->ip(),
+            'user_agent' => request()->userAgent(),
+            'url' => request()->fullUrl(),
+            'method' => request()->method(),
+            'is_successful' => true,
+        ]);
     }
 
     private function record(
