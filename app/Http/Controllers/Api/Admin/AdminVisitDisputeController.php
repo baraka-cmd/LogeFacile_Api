@@ -129,7 +129,11 @@ class AdminVisitDisputeController extends Controller
             'opener', 'subject', 'assignee', 'resolver',
             'messages.sender', 'messages.recipient', 'evidences.submitter', 'events.actor',
         ]);
-        if (method_exists(User::class, 'latestOwnerVerificationCase')) {
+        if (
+            method_exists(User::class, 'latestOwnerVerificationCase')
+            && (request()->user()->isAdmin()
+                || request()->user()->hasAnyPermission(['admin.owners.verification.view']))
+        ) {
             $dispute->load('visit.owner.latestOwnerVerificationCase');
         }
         $visitData = (new \App\Http\Resources\Api\Admin\AdminVisitResource($dispute->visit))->resolve(request());
