@@ -32,10 +32,10 @@ return new class extends Migration
 
         Schema::create('visit_dispute_messages', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('dispute_id')->constrained('visit_disputes')->cascadeOnDelete();
+            $table->foreignId('dispute_id')->constrained('visit_disputes')->restrictOnDelete();
             $table->foreignId('sender_id')->nullable()->constrained('users')->nullOnDelete();
             $table->foreignId('recipient_id')->nullable()->constrained('users')->nullOnDelete();
-            $table->foreignId('response_to_message_id')->nullable()->constrained('visit_dispute_messages')->nullOnDelete();
+            $table->foreignId('response_to_message_id')->nullable()->constrained('visit_dispute_messages')->restrictOnDelete();
             $table->string('message_type', 24);
             $table->string('visibility', 24)->default('participants');
             $table->text('body');
@@ -48,7 +48,7 @@ return new class extends Migration
 
         Schema::create('visit_dispute_evidences', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('dispute_id')->constrained('visit_disputes')->cascadeOnDelete();
+            $table->foreignId('dispute_id')->constrained('visit_disputes')->restrictOnDelete();
             $table->foreignId('submitted_by')->nullable()->constrained('users')->nullOnDelete();
             $table->string('storage_disk', 40)->default('local');
             $table->string('storage_path', 500);
@@ -61,7 +61,7 @@ return new class extends Migration
 
         Schema::create('visit_dispute_events', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('dispute_id')->constrained('visit_disputes')->cascadeOnDelete();
+            $table->foreignId('dispute_id')->constrained('visit_disputes')->restrictOnDelete();
             $table->foreignId('actor_id')->nullable()->constrained('users')->nullOnDelete();
             $table->string('event_type', 48);
             $table->json('old_values')->nullable();
