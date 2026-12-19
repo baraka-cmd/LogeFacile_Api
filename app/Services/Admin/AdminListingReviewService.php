@@ -172,6 +172,9 @@ class AdminListingReviewService
             if ($action === 'keep_published' && $oldStatus !== 'published') {
                 throw new HttpException(409, 'Cet avis n’est pas actuellement publié ; utilisez le rétablissement si nécessaire.');
             }
+            if ($action === 'keep_published' && $oldStatus === 'published') {
+                throw new HttpException(409, 'Cet avis est déjà publié ; aucune nouvelle décision identique n’est nécessaire.');
+            }
 
             if ($oldStatus !== $newStatus) {
                 $review->forceFill(['status' => $newStatus])->save();
@@ -219,6 +222,12 @@ class AdminListingReviewService
 
             if (! in_array($report->status, ['open', 'under_review', 'escalated'], true)) {
                 throw new HttpException(409, 'Ce signalement a déjà été traité.');
+            }
+            if ($decision === 'start_review' && $report->status !== 'open') {
+                throw new HttpException(409, 'Seul un nouveau signalement peut passer en cours d’examen.');
+            }
+            if ($decision === 'escalate' && $report->status === 'escalated') {
+                throw new HttpException(409, 'Ce signalement est déjà escaladé.');
             }
 
             $oldReviewStatus = $review->status;
