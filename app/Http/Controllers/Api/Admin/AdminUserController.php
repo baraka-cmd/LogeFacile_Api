@@ -388,7 +388,7 @@ class AdminUserController extends Controller
             : null;
 
         try {
-            DB::transaction(function () use ($user, $validated, $newAvatar, $request, $oldData) {
+            DB::transaction(function () use ($user, $validated, $newAvatar, $removeAvatar, $request, $oldData) {
                 if (array_key_exists('name', $validated)) {
                     $user->name = trim($validated['name']);
                 }
