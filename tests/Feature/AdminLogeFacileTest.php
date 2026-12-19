@@ -21,11 +21,6 @@ class AdminLogeFacileTest extends TestCase
             'display_name' => 'Administrateur',
             'is_active' => true,
         ]);
-        $staffBaseRole = Role::create([
-            'name' => 'admin_staff',
-            'display_name' => 'Personnel administratif',
-            'is_active' => true,
-        ]);
         $ownerRole = Role::create([
             'name' => 'owner',
             'display_name' => 'Proprietaire',
@@ -96,6 +91,11 @@ class AdminLogeFacileTest extends TestCase
         $staffRole = Role::create([
             'name' => 'admin_custom_property_moderator',
             'display_name' => 'Modérateur immobilier',
+            'is_active' => true,
+        ]);
+        $staffBaseRole = Role::create([
+            'name' => 'admin_staff',
+            'display_name' => 'Personnel administratif',
             'is_active' => true,
         ]);
         $ownerRole = Role::create([
