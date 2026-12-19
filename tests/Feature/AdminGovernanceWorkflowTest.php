@@ -229,6 +229,7 @@ class AdminGovernanceWorkflowTest extends TestCase
             ->assertJsonPath('data.review_note', 'Préciser les justificatifs acceptés.');
 
         $resubmitter = $this->createStaff(['admin.legal.manage']);
+        auth()->forgetGuards();
         Sanctum::actingAs($resubmitter);
         $this->postJson("/api/v1/admin/legal-documents/{$document['id']}/submit-review")
             ->assertOk()
