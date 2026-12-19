@@ -96,7 +96,7 @@ class LogeFacileBannerTest extends TestCase
         Banner::create([
             'title' => 'Visible today',
             'position' => 'home_top',
-            'audience' => 'tenant',
+            'audience' => 'all',
             'target_type' => 'none',
             'is_active' => true,
             'image' => 'banners/today.webp',
@@ -106,7 +106,7 @@ class LogeFacileBannerTest extends TestCase
         Banner::create([
             'title' => 'Expired yesterday',
             'position' => 'home_top',
-            'audience' => 'tenant',
+            'audience' => 'all',
             'target_type' => 'none',
             'is_active' => true,
             'image' => 'banners/expired.webp',
@@ -115,7 +115,7 @@ class LogeFacileBannerTest extends TestCase
         Banner::create([
             'title' => 'Starts tomorrow',
             'position' => 'home_top',
-            'audience' => 'tenant',
+            'audience' => 'all',
             'target_type' => 'none',
             'is_active' => true,
             'image' => 'banners/future.webp',
@@ -144,6 +144,7 @@ class LogeFacileBannerTest extends TestCase
         $this->post('/api/v1/admin/banners', [
             'title' => 'Trouver un logement',
             'subtitle' => 'Explorez les annonces',
+            'alt_text' => 'Bannière présentant les annonces de logements disponibles',
             'position' => 'home_top',
             'target_type' => 'internal_route',
             'target_key' => 'listings',
@@ -213,6 +214,7 @@ class LogeFacileBannerTest extends TestCase
         foreach (['http://unsafe.example', 'https:', 'https:///missing-host'] as $url) {
             $this->post('/api/v1/admin/banners', [
                 'title' => 'Conseils',
+                'alt_text' => 'Conseils pour louer un logement',
                 'position' => 'home_top',
                 'target_type' => 'external_url',
                 'external_url' => $url,
@@ -225,6 +227,7 @@ class LogeFacileBannerTest extends TestCase
 
         $this->post('/api/v1/admin/banners', [
             'title' => 'Conseils',
+            'alt_text' => 'Conseils pour louer un logement',
             'position' => 'home_top',
             'target_type' => 'external_url',
             'external_url' => 'https://example.org/conseils',
