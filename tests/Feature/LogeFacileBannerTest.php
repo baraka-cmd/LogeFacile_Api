@@ -127,6 +127,19 @@ class LogeFacileBannerTest extends TestCase
             'start_date' => today()->addDay(),
         ]);
 
+        $tenantRole = Role::firstOrCreate(['name' => 'tenant'], [
+            'display_name' => 'Locataire',
+            'level' => 10,
+            'is_active' => true,
+            'is_system' => true,
+        ]);
+        $tenant = User::factory()->create([
+            'is_active' => true,
+            'account_status' => 'active',
+        ]);
+        $tenant->roles()->attach($tenantRole);
+        Sanctum::actingAs($tenant);
+
         $this->getJson('/api/v1/banners?audience=tenant')
             ->assertOk()
             ->assertJsonCount(1, 'data')
@@ -149,6 +162,7 @@ class LogeFacileBannerTest extends TestCase
         $this->post('/api/v1/admin/banners', [
             'title' => 'Trouver un logement',
             'subtitle' => 'Explorez les annonces',
+            'alt_text' => 'Bannière présentant les annonces de logements disponibles',
             'position' => 'home_top',
             'target_type' => 'internal_route',
             'target_key' => 'listings',
