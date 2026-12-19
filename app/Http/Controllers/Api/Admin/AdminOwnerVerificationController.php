@@ -108,6 +108,30 @@ class AdminOwnerVerificationController extends Controller
             ->groupBy('status')
             ->pluck('aggregate', 'status');
 
+        $processedCases = OwnerVerificationCase::query()
+            ->whereNotNull('submitted_at')
+            ->whereNotNull('decided_at')
+            ->get(['submitted_at', 'decided_at']);
+        $averageProcessingSeconds = $processedCases->isEmpty()
+            ? null
+            : (int) round($processedCases->avg(
+                fn (OwnerVerificationCase $case) => $case->submitted_at->diffInSeconds($case->decided_at)
+            ));
+
+        $byAgent = OwnerVerificationCase::query()
+            ->select('assigned_to')
+            ->selectRaw('COUNT(*) as total')
+            ->whereNotNull('assigned_to')
+            ->groupBy('assigned_to')
+            ->with('assignedAgent:id,name')
+            ->get()
+            ->map(fn (OwnerVerificationCase $case) => [
+                'agent_id' => $case->assigned_to,
+                'agent_name' => $case->assignedAgent?->name,
+                'total' => (int) $case->total,
+            ])
+            ->values();
+
         return response()->json([
             'success' => true,
             'data' => [
@@ -118,6 +142,16 @@ class AdminOwnerVerificationController extends Controller
                 'resubmitted' => (int) ($counts['resubmitted'] ?? 0),
                 'approved' => (int) ($counts['approved'] ?? 0),
                 'rejected' => (int) ($counts['rejected'] ?? 0),
+                'unassigned' => OwnerVerificationCase::query()->whereNull('assigned_to')
+                    ->whereIn('status', ['submitted', 'under_review', 'correction_required', 'resubmitted'])
+                    ->count(),
+                'identity_pending' => OwnerVerificationCase::query()->where('identity_status', 'pending')->count(),
+                'authority_pending' => OwnerVerificationCase::query()->where('authority_status', 'pending')->count(),
+                'submitted_last_30_days' => OwnerVerificationCase::query()
+                    ->where('submitted_at', '>=', now()->subDays(30))
+                    ->count(),
+                'average_processing_seconds' => $averageProcessingSeconds,
+                'by_agent' => $byAgent,
             ],
         ]);
     }
