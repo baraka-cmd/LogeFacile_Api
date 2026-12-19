@@ -7,6 +7,7 @@ use App\Models\ListingReview;
 use App\Models\ListingReviewImage;
 use App\Models\ListingReviewModerationEvent;
 use App\Models\ListingReviewReport;
+use App\Models\OwnerVerification\OwnerVerificationCase;
 use App\Models\User;
 use App\Models\User\Permission;
 use App\Models\User\Role;
@@ -35,6 +36,14 @@ class AdminListingReviewModerationTest extends TestCase
 
         $this->owner = User::factory()->create(['is_active' => true]);
         $this->owner->roles()->attach($ownerRole);
+        OwnerVerificationCase::create([
+            'owner_id' => $this->owner->id,
+            'reference' => 'OV-ADMIN-REVIEW-' . $this->owner->id,
+            'representation_type' => 'owner',
+            'status' => 'approved',
+            'identity_status' => 'verified',
+            'authority_status' => 'verified',
+        ]);
         $this->tenant = User::factory()->create(['is_active' => true]);
         $this->tenant->roles()->attach($tenantRole);
         $this->otherTenant = User::factory()->create(['is_active' => true]);
