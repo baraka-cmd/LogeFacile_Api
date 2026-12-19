@@ -172,4 +172,4 @@ L’administrateur principal conserve le bypass administratif déjà prévu par 
 - masquage des coordonnées ;
 - activité paginée et permission dédiée.
 
-Les résultats d’exécution doivent être confirmés par les workflows CI du pull request avant fusion.
+Validation CI confirmée : les workflows Laravel quality, review quality, complete integration, search API, owner listings, profile regression et public catalog quality gate sont tous terminés avec succès sur le commit validé.
