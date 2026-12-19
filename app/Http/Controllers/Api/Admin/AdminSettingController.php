@@ -130,11 +130,17 @@ class AdminSettingController extends Controller
                 ], 404);
             }
             if ($this->isSecretKey($setting->key) || ! PlatformSettingRegistry::isEditable($setting->key)) {
-                abort_unless($this->canViewSetting($setting), 403);
                 return response()->json([
                     'success' => false,
                     'message' => 'Paramètre introuvable',
                 ], 404);
+            }
+            if (! $this->canViewSetting($setting)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Vous ne disposez pas de la permission nécessaire.',
+                    'code' => 'FORBIDDEN',
+                ], 403);
             }
 
             return response()->json([
