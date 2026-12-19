@@ -635,7 +635,7 @@ class AdminUserController extends Controller
         );
 
         $endsAt = isset($data['ends_at'])
-            ? \\Illuminate\\Support\\Carbon::parse($data['ends_at'])
+            ? \Illuminate\Support\Carbon::parse($data['ends_at'])
             : (isset($data['duration_days']) ? now()->addDays($data['duration_days']) : null);
 
         $user = DB::transaction(function () use ($id, $actor, $data, $endsAt) {
