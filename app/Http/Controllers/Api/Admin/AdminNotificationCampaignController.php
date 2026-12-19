@@ -109,7 +109,6 @@ class AdminNotificationCampaignController extends Controller
         abort_unless($campaign->status === 'draft', Response::HTTP_CONFLICT,
             'La prévisualisation est réservée aux brouillons.');
         $preview = $this->campaignService->preview($campaign->audience);
-        $campaign->forceFill(['last_error' => null])->save();
 
         return response()->json(['success' => true, 'data' => [
             'campaign_id' => $campaign->id,
@@ -198,6 +197,40 @@ class AdminNotificationCampaignController extends Controller
             $this->campaignService->dispatch($campaign);
             $this->logChange($request, 'send_notification_campaign', $campaign,
                 ['status' => 'draft'], ['status' => 'processing', 'audience_snapshot_at' => $campaign->audience_snapshot_at]);
+            return $campaign;
+        });
+
+        return response()->json(['success' => true, 'data' => $campaign->fresh()], Response::HTTP_ACCEPTED);
+    }
+
+
+    public function retry(Request $request, int $id): JsonResponse
+    {
+        $this->requirePermission($request, 'admin.notifications.broadcast');
+        abort_if(config('queue.default') === 'sync', Response::HTTP_SERVICE_UNAVAILABLE,
+            'Une file asynchrone doit être configurée pour reprendre une campagne.');
+
+        $campaign = DB::transaction(function () use ($request, $id) {
+            $campaign = NotificationCampaign::query()->whereKey($id)->lockForUpdate()->firstOrFail();
+            abort_unless(in_array($campaign->status, ['failed', 'partially_sent', 'partial'], true),
+                Response::HTTP_CONFLICT, 'Seules les campagnes en échec ou partiellement envoyées peuvent être reprises.');
+            abort_unless($campaign->audience_snapshot_at !== null,
+                Response::HTTP_CONFLICT, 'Aucun instantané de destinataires n’est disponible pour cette campagne.');
+
+            $campaign->deliveries()->where('status', 'failed')->update([
+                'status' => 'pending',
+                'error_code' => null,
+                'processed_at' => null,
+                'updated_at' => now(),
+            ]);
+            $campaign->forceFill([
+                'status' => 'processing',
+                'completed_at' => null,
+                'last_error' => null,
+            ])->save();
+            $this->campaignService->dispatch($campaign);
+            $this->logChange($request, 'retry_notification_campaign', $campaign,
+                ['status' => 'failed_or_partial'], ['status' => 'processing']);
             return $campaign;
         });
 
