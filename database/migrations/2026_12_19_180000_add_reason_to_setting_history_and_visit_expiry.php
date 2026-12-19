@@ -25,6 +25,7 @@ return new class extends Migration
             ['key' => 'real_estate.minimum_description_length', 'value' => '10', 'group' => 'real_estate', 'type' => 'integer', 'description' => 'Longueur minimale de la description pour publier une annonce.', 'is_public' => true],
             ['key' => 'real_estate.require_photo_for_publication', 'value' => '1', 'group' => 'real_estate', 'type' => 'boolean', 'description' => 'Exiger au moins une photo pour publier un logement.', 'is_public' => true],
             ['key' => 'real_estate.visit_request_validity_hours', 'value' => '48', 'group' => 'real_estate', 'type' => 'integer', 'description' => 'Validité initiale des nouvelles demandes de visite, en heures.', 'is_public' => false],
+            ['key' => 'real_estate.visit_response_target_hours', 'value' => '24', 'group' => 'real_estate', 'type' => 'integer', 'description' => 'Délai indicatif de réponse aux demandes de visite, en heures. Ce délai sert aux indicateurs et ne déclenche pas une expiration.', 'is_public' => false],
         ];
 
         foreach ($defaults as $setting) {
