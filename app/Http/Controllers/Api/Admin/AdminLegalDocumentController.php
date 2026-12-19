@@ -359,7 +359,8 @@ class AdminLegalDocumentController extends Controller
 
                 $draft->update([
                     'status' => 'scheduled',
-                    'published_at' => now()->utc(),
+                    // Une version programmée n'est pas encore publiée.
+                    'published_at' => null,
                     'effective_at' => $effectiveAt,
                     'is_active' => false,
                 ]);
