@@ -30,6 +30,7 @@ class AdminDashboardService
     {
         $timezone = $filters['timezone'];
         [$start, $end] = $this->periodBounds($filters, $timezone);
+        $granularity = $start->diffInDays($end) > 100 ? 'month' : 'day';
         $startUtc = $start->setTimezone('UTC')->toDateTimeString();
         $endUtc = $end->setTimezone('UTC')->toDateTimeString();
 
@@ -272,7 +273,7 @@ class AdminDashboardService
                 'timezone' => $timezone,
                 'from' => $start->toIso8601String(),
                 'to' => $end->toIso8601String(),
-                'granularity' => $filters['period'] === '12m' ? 'month' : 'day',
+                'granularity' => $granularity,
             ],
             'permissions' => [
                 'users' => $canUsers,
@@ -476,7 +477,7 @@ class AdminDashboardService
                 'current_page' => $page,
                 'per_page' => $perPage,
                 'last_page' => max(1, (int) ceil($total / $perPage)),
-                'has_more' => $total > ($offset + count($items)),
+                'has_more' => $page < 20 && $total > ($offset + count($items)),
             ],
         ];
     }
