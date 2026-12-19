@@ -280,18 +280,28 @@ class AdminReportService
                 'active_workload' => (clone $active)->count(),
                 'resolved_in_period' => (clone $resolvedInPeriod)->count(),
                 'currently_resolved' => SupportTicket::query()->where('status', 'resolved')->count(),
+                'currently_closed' => SupportTicket::query()->where('status', 'closed')->count(),
                 'tickets_without_human_reply_in_period' => (clone $created)->whereDoesntHave('messages', fn (Builder $q) => $q->where('sender_type', 'admin'))->count(),
                 'human_first_reply_count' => $replyCount,
                 'average_first_reply_minutes' => $replyCount === 0 ? null : round($replyDelayTotal / $replyCount, 2),
             ],
             'series' => $this->series($created, 'created_at', $start, $end, $tz, $group),
-            'breakdown' => ['categories' => $categories],
+            'breakdown' => [
+                'categories' => $categories,
+                'current_statuses' => SupportTicket::query()
+                    ->when(!empty($f['category']), fn ($q) => $q->where('category', $f['category']))
+                    ->when(!empty($f['priority']), fn ($q) => $q->where('priority', $f['priority']))
+                    ->selectRaw('status as label, COUNT(*) as value')
+                    ->groupBy('status')->orderByDesc('value')->get()
+                    ->map(fn ($r) => ['label' => (string) $r->label, 'value' => (int) $r->value])->all(),
+            ],
             'unavailable_metrics' => [
                 'final_resolution_duration' => 'L’historique des résolutions et réouvertures n’est pas conservé intégralement ; resolved_at décrit uniquement l’état actuellement enregistré.',
                 'business_hours_sla' => 'Aucun calendrier d’heures ouvrables n’est défini ; les délais sont exprimés en minutes calendaires.',
             ],
             'definitions' => [
-                'currently_open' => 'Instantané des tickets open, pending ou reopened.',
+                'currently_open' => 'Nombre de tickets dont le statut courant est strictement open.',
+                'active_workload' => 'Tickets open, pending ou reopened ; les files en attente sont présentées séparément.',
                 'resolved_in_period' => 'Tickets dont resolved_at est dans la période ; les tickets rouverts peuvent avoir cette date remise à null.',
                 'first_reply' => 'Premier message sender_type=admin ; les messages système sont exclus.',
             ],
