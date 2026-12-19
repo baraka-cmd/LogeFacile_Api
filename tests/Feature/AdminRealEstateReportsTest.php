@@ -3,6 +3,13 @@
 namespace Tests\Feature;
 
 use App\Models\Listing;
+use App\Models\ListingReview;
+use App\Models\ListingReviewReport;
+use App\Models\ListingReviewResponse;
+use App\Models\Visit;
+use App\Models\VisitStatusHistory;
+use App\Models\Support\SupportTicket;
+use App\Models\Support\TicketMessage;
 use App\Models\User;
 use App\Models\User\Permission;
 use App\Models\User\Role;
