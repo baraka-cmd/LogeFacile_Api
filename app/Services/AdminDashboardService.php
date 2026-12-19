@@ -67,6 +67,8 @@ class AdminDashboardService
                 'annonces_retirees' => Listing::query()
                     ->where('moderation_status', 'removed')->count(),
                 'annonces_brouillons' => Listing::query()->where('status', 'draft')->count(),
+                'annonces_en_attente_moderation' => Listing::query()
+                    ->where('moderation_status', 'pending')->count(),
                 'annonces_signalees' => Listing::query()->where('moderation_status', 'flagged')->count(),
             ];
         }
@@ -167,6 +169,13 @@ class AdminDashboardService
                 $start,
                 $end,
             );
+            $distributions['visites_par_statut'] = collect(self::VISIT_STATUSES)
+                ->map(fn (string $status) => [
+                    'label' => $status,
+                    'count' => (int) ($visitCounts[$status] ?? 0),
+                ])
+                ->values()
+                ->all();
             $periodStatistics['visites'] = ['creees' => $visits['created']];
         }
 
@@ -180,16 +189,41 @@ class AdminDashboardService
                     ->where('status', 'open')
                     ->whereBetween('created_at', [$startUtc, $endUtc])->count(),
             ];
+            $periodStatistics['avis'] = [
+                'crees' => ListingReview::query()->whereBetween('created_at', [$startUtc, $endUtc])->count(),
+                'signalements_crees' => ListingReviewReport::query()
+                    ->whereBetween('created_at', [$startUtc, $endUtc])->count(),
+            ];
+            $charts['avis_crees'] = $this->series(
+                $this->bucketCounts(ListingReview::query(), 'created_at', $start, $end, $timezone),
+                $start,
+                $end,
+            );
+            $charts['signalements_avis'] = $this->series(
+                $this->bucketCounts(ListingReviewReport::query(), 'created_at', $start, $end, $timezone),
+                $start,
+                $end,
+            );
         }
 
         $support = [];
         if ($canSupport) {
-            $activeTickets = SupportTicket::query()->whereIn('status', ['open', 'pending', 'reopened']);
+            // Une file « ouverte » représente le travail encore actif, indépendamment
+            // de la date de création du ticket sélectionnée dans les graphiques.
+            $activeStatuses = ['open', 'pending', 'in_progress', 'waiting_user', 'reopened'];
+            $activeTickets = SupportTicket::query()->whereIn('status', $activeStatuses);
             $support = [
-                'ouverts' => (clone $activeTickets)->whereBetween('created_at', [$startUtc, $endUtc])->count(),
-                'urgents' => (clone $activeTickets)->where('priority', 'urgent')
-                    ->whereBetween('created_at', [$startUtc, $endUtc])->count(),
+                'ouverts' => (clone $activeTickets)->count(),
+                'urgents' => (clone $activeTickets)->where('priority', 'urgent')->count(),
             ];
+            $periodStatistics['support'] = [
+                'crees' => SupportTicket::query()->whereBetween('created_at', [$startUtc, $endUtc])->count(),
+            ];
+            $charts['tickets_support_crees'] = $this->series(
+                $this->bucketCounts(SupportTicket::query(), 'created_at', $start, $end, $timezone),
+                $start,
+                $end,
+            );
         }
 
         $activity = $this->recentActivity(
@@ -233,6 +267,8 @@ class AdminDashboardService
                 'owners_pending_verification' => 'owner_verification_workflow_not_available',
                 'visits_disputed' => 'visit_dispute_workflow_not_available',
                 'admin_notifications_pending' => 'admin_notification_inbox_not_available',
+                'available_homes_historical' => 'listing_availability_history_not_available',
+                'review_publication_history' => 'review_published_at_not_available',
             ],
         ];
     }
@@ -382,8 +418,11 @@ class AdminDashboardService
         if ($canSupport) {
             $query = SupportTicket::query()->whereBetween('created_at', [$startUtc, $endUtc]);
             $total += (clone $query)->count();
-            foreach ((clone $query)->select(['id', 'created_at'])->latest()->limit($limit)->get() as $row) {
-                $events[] = $this->event('support_ticket', 'Nouveau ticket de support', $row->id, $row->id, $row->created_at, 'support_ticket');
+            foreach ((clone $query)->select(['id', 'created_at', 'priority'])->latest()->limit($limit)->get() as $row) {
+                $label = $row->priority === 'urgent'
+                    ? 'Nouveau ticket urgent'
+                    : 'Nouveau ticket de support';
+                $events[] = $this->event('support_ticket', $label, $row->id, $row->id, $row->created_at, 'support_ticket');
             }
         }
 
