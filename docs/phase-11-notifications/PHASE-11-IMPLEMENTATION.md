@@ -79,6 +79,8 @@ Le raccordement des événements « dossier propriétaire soumis / vérification
 
 ## Vérifications à exécuter avant fusion
 
+La branche de validation reproduit le dernier état du développement pour que les contrôles CI soient exécutés sur ce commit.
+
 ```bash
 php artisan migrate:fresh --env=testing
 php artisan test --filter=AdminNotificationManagementTest
