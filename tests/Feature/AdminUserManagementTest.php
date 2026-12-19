@@ -39,7 +39,7 @@ class AdminUserManagementTest extends TestCase
             'user_id' => $tenant->id,
             'first_name' => 'Marie',
             'last_name' => 'Bahati',
-            'phone' => '+243990002222',
+            'phone' => '+243 990 002222',
         ]);
 
         $this->getJson('/api/v1/admin/users?search=Jean&profile_type=owner')
