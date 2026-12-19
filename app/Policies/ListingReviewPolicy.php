@@ -44,6 +44,12 @@ class ListingReviewPolicy
             ? Response::allow() : Response::denyAsNotFound();
     }
 
+    public function viewSensitiveData(User $user, ListingReview $review): Response
+    {
+        return $user->isAdmin() || $user->hasPermission('admin.listing_reviews.view_sensitive_data')
+            ? Response::allow() : Response::denyAsNotFound();
+    }
+
     public function hide(User $user, ListingReview $review): Response
     {
         return $user->isAdmin() || $user->hasAnyPermission(['admin.listing_reviews.hide', 'moderate-review'])
