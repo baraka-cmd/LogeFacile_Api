@@ -94,12 +94,13 @@ class AdminReportService
 
     private function listings(array $f, CarbonImmutable $start, CarbonImmutable $end, string $from, string $to, string $tz, string $group): array
     {
-        $created = Listing::query()->where('created_at', '>=', $from)->where('created_at', '<', $to);
-        $publishedEvents = Listing::query()->whereNotNull('published_at')->where('published_at', '>=', $from)->where('published_at', '<', $to);
-        $current = Listing::query()->published();
-        if (!empty($f['neighborhood'])) $current->where('neighborhood', $f['neighborhood']);
-        if (!empty($f['property_type'])) $current->where('property_type', $f['property_type']);
-        if (!empty($f['availability_status'])) $current->where('availability_status', $f['availability_status']);
+        $baseListings = Listing::query();
+        if (!empty($f['neighborhood'])) $baseListings->where('neighborhood', $f['neighborhood']);
+        if (!empty($f['property_type'])) $baseListings->where('property_type', $f['property_type']);
+        if (!empty($f['availability_status'])) $baseListings->where('availability_status', $f['availability_status']);
+        $created = (clone $baseListings)->where('created_at', '>=', $from)->where('created_at', '<', $to);
+        $publishedEvents = (clone $baseListings)->whereNotNull('published_at')->where('published_at', '>=', $from)->where('published_at', '<', $to);
+        $current = (clone $baseListings)->published();
 
         $neighborhoods = (clone $current)->selectRaw("COALESCE(NULLIF(TRIM(neighborhood), ''), 'Non renseigné') as label, COUNT(*) as value")
             ->groupByRaw("COALESCE(NULLIF(TRIM(neighborhood), ''), 'Non renseigné')")->orderByDesc('value')->limit(20)->get()
@@ -115,10 +116,10 @@ class AdminReportService
                 'currently_published' => (clone $current)->count(),
                 'currently_available' => (clone $current)->where('availability_status', 'available')->count(),
                 'currently_rented' => (clone $current)->where('availability_status', 'rented')->count(),
-                'currently_draft' => Listing::query()->where('status', 'draft')->count(),
-                'currently_pending_moderation' => Listing::query()->where('moderation_status', 'pending')->count(),
-                'currently_suspended_or_flagged' => Listing::query()->whereIn('moderation_status', ['suspended', 'flagged'])->count(),
-                'currently_removed_by_moderation' => Listing::query()->where('moderation_status', 'removed')->count(),
+                'currently_draft' => (clone $baseListings)->where('status', 'draft')->count(),
+                'currently_pending_moderation' => (clone $baseListings)->where('moderation_status', 'pending')->count(),
+                'currently_suspended_or_flagged' => (clone $baseListings)->whereIn('moderation_status', ['suspended', 'flagged'])->count(),
+                'currently_removed_by_moderation' => (clone $baseListings)->where('moderation_status', 'removed')->count(),
             ],
             'series' => $this->series($created, 'created_at', $start, $end, $tz, $group),
             'breakdown' => ['neighborhoods' => $neighborhoods, 'property_types' => $types],
@@ -185,8 +186,15 @@ class AdminReportService
         $responseDelays = DB::table('listing_review_responses as responses')
             ->join('listing_reviews as reviews', 'reviews.id', '=', 'responses.listing_review_id')
             ->where('reviews.created_at', '>=', $from)->where('reviews.created_at', '<', $to)
-            ->select(['reviews.created_at as review_created_at', 'responses.created_at as response_created_at'])->get();
-        $delayMinutes = $responseDelays->map(fn ($r) => max(0, CarbonImmutable::parse($r->review_created_at)->diffInMinutes(CarbonImmutable::parse($r->response_created_at), false)))->filter(fn ($v) => $v >= 0);
+            ->select(['reviews.created_at as review_created_at', 'responses.created_at as response_created_at'])
+            ->cursor();
+        $responseCount = 0;
+        $responseDelayTotal = 0;
+        foreach ($responseDelays as $responseDelay) {
+            $responseCount++;
+            $responseDelayTotal += max(0, CarbonImmutable::parse($responseDelay->review_created_at)
+                ->diffInMinutes(CarbonImmutable::parse($responseDelay->response_created_at), false));
+        }
 
         return [
             'summary' => [
@@ -198,8 +206,8 @@ class AdminReportService
                 'reviews_with_reports_in_period' => (clone $reports)->distinct('listing_review_id')->count('listing_review_id'),
                 'reports_received_in_period' => (clone $reports)->count(),
                 'reports_open_now' => ListingReviewReport::query()->where('status', 'open')->count(),
-                'owner_responses_in_period' => $responseDelays->count(),
-                'average_owner_response_minutes' => $delayMinutes->isEmpty() ? null : round((float) $delayMinutes->avg(), 2),
+                'owner_responses_in_period' => $responseCount,
+                'average_owner_response_minutes' => $responseCount === 0 ? null : round($responseDelayTotal / $responseCount, 2),
             ],
             'series' => $this->series($created, 'created_at', $start, $end, $tz, $group),
             'breakdown' => [
@@ -228,11 +236,19 @@ class AdminReportService
         $firstReplies = DB::table('ticket_messages')
             ->selectRaw('ticket_id, MIN(created_at) as first_response_at')
             ->where('sender_type', 'admin')->whereNull('deleted_at')->groupBy('ticket_id');
-        $replyRows = DB::table('support_tickets as tickets')
+        $replyQuery = DB::table('support_tickets as tickets')
             ->joinSub($firstReplies, 'first_replies', fn ($join) => $join->on('first_replies.ticket_id', '=', 'tickets.id'))
             ->where('tickets.created_at', '>=', $from)->where('tickets.created_at', '<', $to)
-            ->select(['tickets.created_at', 'first_replies.first_response_at'])->get();
-        $replyMinutes = $replyRows->map(fn ($r) => max(0, CarbonImmutable::parse($r->created_at)->diffInMinutes(CarbonImmutable::parse($r->first_response_at), false)))->filter(fn ($v) => $v >= 0);
+            ->when(!empty($f['category']), fn ($q) => $q->where('tickets.category', $f['category']))
+            ->when(!empty($f['priority']), fn ($q) => $q->where('tickets.priority', $f['priority']))
+            ->select(['tickets.created_at', 'first_replies.first_response_at']);
+        $replyCount = 0;
+        $replyDelayTotal = 0;
+        foreach ($replyQuery->cursor() as $replyRow) {
+            $replyCount++;
+            $replyDelayTotal += max(0, CarbonImmutable::parse($replyRow->created_at)
+                ->diffInMinutes(CarbonImmutable::parse($replyRow->first_response_at), false));
+        }
         $categories = (clone $created)->selectRaw('category as label, COUNT(*) as value')->groupBy('category')->orderByDesc('value')->get()
             ->map(fn ($r) => ['label' => (string) $r->label, 'value' => (int) $r->value])->all();
 
@@ -244,8 +260,8 @@ class AdminReportService
                 'resolved_in_period' => (clone $resolvedInPeriod)->count(),
                 'currently_resolved' => SupportTicket::query()->where('status', 'resolved')->count(),
                 'tickets_without_human_reply_in_period' => (clone $created)->whereDoesntHave('messages', fn (Builder $q) => $q->where('sender_type', 'admin'))->count(),
-                'human_first_reply_count' => $replyRows->count(),
-                'average_first_reply_minutes' => $replyMinutes->isEmpty() ? null : round((float) $replyMinutes->avg(), 2),
+                'human_first_reply_count' => $replyCount,
+                'average_first_reply_minutes' => $replyCount === 0 ? null : round($replyDelayTotal / $replyCount, 2),
             ],
             'series' => $this->series($created, 'created_at', $start, $end, $tz, $group),
             'breakdown' => ['categories' => $categories],
