@@ -42,6 +42,8 @@ class AdminListingResource extends JsonResource
             'status' => $this->status,
             'availability_status' => $this->availability_status,
             'moderation_status' => $this->moderation_status,
+            'lifecycle_status' => $this->deleted_at ? 'archived' : 'active',
+            'archived_at' => $this->deleted_at?->toISOString(),
             'moderation_reason' => $this->moderation_reason,
             'moderated_at' => $this->moderated_at?->toISOString(),
             'moderated_by' => $this->moderated_by,
