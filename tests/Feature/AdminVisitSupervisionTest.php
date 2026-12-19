@@ -1,0 +1,221 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Listing;
+use App\Models\User;
+use App\Models\User\Permission;
+use App\Models\User\Role;
+use App\Models\Visit;
+use App\Models\VisitDispute;
+use App\Models\VisitStatusHistory;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Laravel\Sanctum\Sanctum;
+use Tests\TestCase;
+
+class AdminVisitSupervisionTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $owner;
+    private User $tenant;
+    private User $otherTenant;
+    private Listing $listing;
+    private Visit $visit;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $ownerRole = Role::firstOrCreate(['name' => 'owner'], ['display_name' => 'Propriétaire']);
+        $tenantRole = Role::firstOrCreate(['name' => 'tenant'], ['display_name' => 'Locataire']);
+
+        $this->owner = $this->participant('owner-visit@test.logefacile', $ownerRole);
+        $this->tenant = $this->participant('tenant-visit@test.logefacile', $tenantRole);
+        $this->otherTenant = $this->participant('other-tenant@test.logefacile', $tenantRole);
+
+        $this->listing = Listing::create([
+            'owner_id' => $this->owner->id,
+            'title' => 'Maison supervisée',
+            'property_type' => 'house',
+            'neighborhood' => 'Himbi',
+            'monthly_rent' => 300,
+            'currency' => 'USD',
+            'bedrooms' => 3,
+            'description' => 'Logement utilisé pour les tests de supervision.',
+            'status' => 'published',
+            'availability_status' => 'available',
+        ]);
+
+        $this->visit = Visit::create([
+            'reference' => 'VST-20261219-ABC123',
+            'listing_id' => $this->listing->id,
+            'tenant_id' => $this->tenant->id,
+            'owner_id' => $this->owner->id,
+            'requested_for' => now()->addDay(),
+            'scheduled_at' => now()->subHour(),
+            'status' => 'completed',
+            'completed_at' => now()->subMinutes(30),
+        ]);
+
+        VisitStatusHistory::create([
+            'visit_id' => $this->visit->id,
+            'action' => 'completed',
+            'old_status' => 'confirmed',
+            'new_status' => 'completed',
+            'changed_by' => $this->owner->id,
+            'reason' => null,
+            'metadata' => ['correlation_id' => 'visit-test-correlation'],
+        ]);
+    }
+
+    public function test_admin_visit_list_is_server_filtered_paginated_and_permission_gated(): void
+    {
+        $staff = $this->staff(['admin.visits.view']);
+        Sanctum::actingAs($staff);
+
+        $this->getJson('/api/v1/admin/visits?status=completed&per_page=10')
+            ->assertOk()
+            ->assertJsonPath('summary.total', 1)
+            ->assertJsonPath('data.0.reference', $this->visit->reference)
+            ->assertJsonPath('pagination.per_page', 10);
+
+        Sanctum::actingAs($this->staff([]));
+        $this->getJson('/api/v1/admin/visits')->assertForbidden();
+    }
+
+    public function test_admin_detail_redacts_phone_without_sensitive_permission(): void
+    {
+        $staff = $this->staff(['admin.visits.view_details']);
+        Sanctum::actingAs($staff);
+
+        $this->getJson('/api/v1/admin/visits/'.$this->visit->id)
+            ->assertOk()
+            ->assertJsonPath('data.status', 'completed')
+            ->assertJsonPath('data.tenant.phone', null)
+            ->assertJsonPath('data.history.0.correlation_id', 'visit-test-correlation');
+
+        Sanctum::actingAs($this->staff(['admin.visits.view_details', 'admin.visits.view_sensitive_details']));
+        $this->getJson('/api/v1/admin/visits/'.$this->visit->id)
+            ->assertOk()
+            ->assertJsonPath('data.tenant.phone', '+243810000002');
+    }
+
+    public function test_participant_can_open_dispute_but_other_user_cannot_read_it(): void
+    {
+        Sanctum::actingAs($this->tenant);
+        $response = $this->postJson('/api/v1/visits/'.$this->visit->id.'/disputes', [
+            'category' => 'completion_contested',
+            'description' => 'La visite a été déclarée terminée alors que je ne suis pas venu.',
+        ])->assertCreated();
+
+        $disputeId = $response->json('data.id');
+        Sanctum::actingAs($this->otherTenant);
+        $this->getJson('/api/v1/visit-disputes/'.$disputeId)->assertForbidden();
+    }
+
+    public function test_resolution_is_audited_and_never_rewrites_the_visit_history(): void
+    {
+        $dispute = VisitDispute::create([
+            'visit_id' => $this->visit->id,
+            'opened_by' => $this->tenant->id,
+            'subject_type' => 'participant',
+            'subject_user_id' => $this->owner->id,
+            'category' => 'completion_contested',
+            'description' => 'Le statut terminé est contesté par le locataire.',
+            'status' => 'open',
+        ]);
+        $staff = $this->staff(['admin.visit_disputes.resolve']);
+        Sanctum::actingAs($staff);
+
+        $payload = [
+            'resolution' => 'insufficient_evidence',
+            'reason' => 'Les éléments disponibles ne permettent pas de confirmer les faits.',
+        ];
+        $this->postJson('/api/v1/admin/visit-disputes/'.$dispute->id.'/resolve', $payload)
+            ->assertOk()
+            ->assertJsonPath('data.status', 'resolved')
+            ->assertJsonPath('data.resolution_type', 'insufficient_evidence');
+
+        $this->assertDatabaseHas('visits', ['id' => $this->visit->id, 'status' => 'completed']);
+        $this->assertDatabaseCount('visit_status_histories', 1);
+        $this->assertDatabaseHas('visit_dispute_events', [
+            'dispute_id' => $dispute->id,
+            'event_type' => 'resolved',
+        ]);
+
+        $this->postJson('/api/v1/admin/visit-disputes/'.$dispute->id.'/resolve', $payload)
+            ->assertStatus(409);
+    }
+
+    public function test_evidence_is_stored_privately_and_download_requires_a_dedicated_permission(): void
+    {
+        Storage::fake('local');
+        $dispute = VisitDispute::create([
+            'visit_id' => $this->visit->id,
+            'opened_by' => $this->tenant->id,
+            'subject_type' => 'participant',
+            'subject_user_id' => $this->owner->id,
+            'category' => 'no_show_contested',
+            'description' => 'Une absence déclarée est contestée par le participant.',
+            'status' => 'open',
+        ]);
+
+        Sanctum::actingAs($this->tenant);
+        $upload = $this->postJson('/api/v1/visit-disputes/'.$dispute->id.'/evidence', [
+            'file' => UploadedFile::fake()->image('preuve.png'),
+        ])->assertCreated()->assertJsonMissingPath('data.storage_path');
+
+        $evidenceId = $upload->json('data.id');
+        $evidence = $dispute->evidences()->findOrFail($evidenceId);
+        Storage::disk('local')->assertExists($evidence->storage_path);
+
+        Sanctum::actingAs($this->staff(['admin.visit_disputes.view']));
+        $this->get('/api/v1/admin/visit-disputes/'.$dispute->id.'/evidences/'.$evidenceId.'/download')
+            ->assertForbidden();
+
+        Sanctum::actingAs($this->staff(['admin.visit_disputes.view_evidence']));
+        $this->get('/api/v1/admin/visit-disputes/'.$dispute->id.'/evidences/'.$evidenceId.'/download')
+            ->assertOk();
+    }
+
+    private function participant(string $email, Role $role): User
+    {
+        $user = User::factory()->create([
+            'email' => $email,
+            'is_active' => true,
+            'account_status' => 'active',
+        ]);
+        $user->roles()->attach($role->id);
+        $user->profile()->create([
+            'first_name' => 'Utilisateur',
+            'last_name' => 'Test',
+            'phone' => '+243810000002',
+        ]);
+        return $user;
+    }
+
+    private function staff(array $permissionNames): User
+    {
+        $role = Role::firstOrCreate(
+            ['name' => 'admin_staff'],
+            ['display_name' => 'Personnel administratif', 'level' => 80, 'is_active' => true, 'is_system' => true],
+        );
+        $ids = collect($permissionNames)->map(function (string $name) {
+            $permission = Permission::firstOrCreate(
+                ['name' => $name],
+                ['display_name' => $name, 'group' => 'visits', 'action' => 'manage', 'is_active' => true, 'is_system' => true],
+            );
+            return $permission->id;
+        });
+        $role->permissions()->sync($ids);
+        $user = User::factory()->create([
+            'is_active' => true,
+            'account_status' => 'active',
+        ]);
+        $user->roles()->attach($role->id);
+        return $user;
+    }
+}

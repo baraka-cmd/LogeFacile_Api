@@ -1,0 +1,226 @@
+<?php
+
+namespace App\Http\Controllers\Api\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\Admin\ResolveVisitDisputeRequest;
+use App\Models\User;
+use App\Models\VisitDispute;
+use App\Models\VisitDisputeEvidence;
+use App\Models\Visit;
+use App\Models\Admin\SecurityEvent;
+use App\Services\VisitDisputeService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Illuminate\Support\Facades\Gate;
+
+class AdminVisitDisputeController extends Controller
+{
+    public function __construct(private readonly VisitDisputeService $disputes) {}
+
+    public function index(Request $request): JsonResponse
+    {
+        Gate::authorize('viewAny', VisitDispute::class);
+        $filters = $request->validate([
+            'status' => ['nullable', Rule::in(VisitDispute::STATUSES)],
+            'category' => ['nullable', Rule::in(VisitDispute::CATEGORIES)],
+            'assigned_to' => ['nullable', 'integer', 'exists:users,id'],
+            'search' => ['nullable', 'string', 'max:120'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
+        ]);
+        $query = VisitDispute::query()->with(['visit.listing', 'opener', 'assignee', 'subject'])
+            ->when($filters['status'] ?? null, fn ($q, $v) => $q->where('status', $v))
+            ->when($filters['category'] ?? null, fn ($q, $v) => $q->where('category', $v))
+            ->when($filters['assigned_to'] ?? null, fn ($q, $v) => $q->where('assigned_to', $v))
+            ->when($filters['search'] ?? null, function ($q, $term) {
+                $q->where(function ($w) use ($term) {
+                    $w->where('description', 'like', '%'.$term.'%')
+                        ->orWhereHas('visit', fn ($v) => $v->where('reference', 'like', '%'.$term.'%'));
+                });
+            });
+        $rows = $query->latest()->paginate($filters['per_page'] ?? 25);
+        $items = $rows->getCollection()->map(fn ($d) => [
+            'id' => $d->id, 'visit_id' => $d->visit_id,
+            'visit_reference' => $d->visit?->reference,
+            'listing_title' => $d->visit?->listing?->title,
+            'category' => $d->category, 'status' => $d->status,
+            'description' => $d->description,
+            'opener_name' => $d->opener?->name,
+            'assignee' => $d->assignee ? ['id' => $d->assignee->id, 'name' => $d->assignee->name] : null,
+            'created_at' => $d->created_at?->toISOString(),
+        ])->values();
+        return response()->json([
+            'success' => true, 'data' => $items,
+            'pagination' => ['total' => $rows->total(), 'current_page' => $rows->currentPage(), 'last_page' => $rows->lastPage(), 'has_more' => $rows->hasMorePages()],
+        ]);
+    }
+
+    public function forVisit(Visit $visit): JsonResponse
+    {
+        Gate::authorize('adminView', $visit);
+        Gate::authorize('viewAny', VisitDispute::class);
+        $rows = $visit->disputes()->with(['opener', 'assignee'])->latest()->paginate(20);
+        return response()->json([
+            'success' => true,
+            'data' => $rows->getCollection()->map(fn ($d) => [
+                'id' => $d->id, 'category' => $d->category, 'status' => $d->status,
+                'description' => $d->description, 'opener_name' => $d->opener?->name,
+                'assigned_to' => $d->assigned_to, 'created_at' => $d->created_at?->toISOString(),
+            ])->values(),
+            'pagination' => ['total' => $rows->total(), 'current_page' => $rows->currentPage(), 'last_page' => $rows->lastPage()],
+        ]);
+    }
+
+    public function open(Request $request, Visit $visit): JsonResponse
+    {
+        Gate::authorize('open', VisitDispute::class);
+        $data = $request->validate([
+            'category' => ['required', Rule::in(VisitDispute::CATEGORIES)],
+            'description' => ['required', 'string', 'min:20', 'max:3000'],
+            'subject_user_id' => ['nullable', 'integer', 'exists:users,id'],
+            'contested_event_ids' => ['sometimes', 'array', 'max:10'],
+            'contested_event_ids.*' => ['integer', 'distinct', 'exists:visit_status_histories,id'],
+        ]);
+        $dispute = $this->disputes->openByAdmin($visit, $request->user(), $data);
+        return response()->json(['success' => true, 'data' => $dispute], 201);
+    }
+
+    public function show(VisitDispute $dispute): JsonResponse
+    {
+        Gate::authorize('view', $dispute);
+        $dispute->load([
+            'visit.listing', 'visit.tenant.profile', 'visit.owner.profile',
+            'visit.histories.actor.profile', 'visit.disputes',
+            'opener', 'subject', 'assignee', 'resolver',
+            'messages.sender', 'messages.recipient', 'evidences.submitter', 'events.actor',
+        ]);
+        $visitData = (new \App\Http\Resources\Api\Admin\AdminVisitResource($dispute->visit))->resolve(request());
+        $data = [
+            'id' => $dispute->id, 'visit_id' => $dispute->visit_id,
+            'category' => $dispute->category, 'description' => $dispute->description,
+            'status' => $dispute->status, 'subject_type' => $dispute->subject_type,
+            'subject_user_id' => $dispute->subject_user_id,
+            'opened_by' => $dispute->opened_by, 'opener_name' => $dispute->opener?->name,
+            'assigned_to' => $dispute->assigned_to,
+            'assignee_name' => $dispute->assignee?->name,
+            'resolution_type' => $dispute->resolution_type,
+            'resolution_reason' => $dispute->resolution_reason,
+            'resolved_by' => $dispute->resolved_by, 'resolved_at' => $dispute->resolved_at?->toISOString(),
+            'visit' => $visitData,
+            'messages' => $dispute->messages->map(fn ($m) => [
+                'id' => $m->id, 'sender_id' => $m->sender_id, 'recipient_id' => $m->recipient_id,
+                'sender_name' => $m->sender?->name, 'recipient_name' => $m->recipient?->name,
+                'response_to_message_id' => $m->response_to_message_id,
+                'message_type' => $m->message_type, 'visibility' => $m->visibility,
+                'body' => $m->body, 'response_due_at' => $m->response_due_at?->toISOString(),
+                'responded_at' => $m->responded_at?->toISOString(), 'created_at' => $m->created_at?->toISOString(),
+            ])->values(),
+            'evidences' => $dispute->evidences->map(fn ($e) => [
+                'id' => $e->id, 'submitted_by' => $e->submitted_by,
+                'submitter_name' => $e->submitter?->name, 'original_name' => $e->original_name,
+                'mime_type' => $e->mime_type, 'size' => $e->size,
+                'created_at' => $e->created_at?->toISOString(),
+            ])->values(),
+            'events' => $dispute->events->map(fn ($e) => [
+                'id' => $e->id, 'event_type' => $e->event_type,
+                'actor_id' => $e->actor_id, 'actor_name' => $e->actor?->name,
+                'old_values' => $e->old_values, 'new_values' => $e->new_values,
+                'reason' => $e->reason, 'created_at' => $e->created_at?->toISOString(),
+            ])->values(),
+            'created_at' => $dispute->created_at?->toISOString(),
+            'updated_at' => $dispute->updated_at?->toISOString(),
+        ];
+        return response()->json(['success' => true, 'data' => $data]);
+    }
+
+    public function assign(Request $request, VisitDispute $dispute): JsonResponse
+    {
+        Gate::authorize('assign', $dispute);
+        $data = $request->validate(['assigned_to' => ['nullable', 'integer', 'exists:users,id']]);
+        $assignee = isset($data['assigned_to']) ? User::findOrFail($data['assigned_to']) : null;
+        $result = $this->disputes->assign($dispute, $request->user(), $assignee);
+        return response()->json(['success' => true, 'data' => $result]);
+    }
+
+    public function requestExplanation(Request $request, VisitDispute $dispute): JsonResponse
+    {
+        Gate::authorize('requestInformation', $dispute);
+        $data = $request->validate([
+            'recipient_id' => ['required', 'integer', 'exists:users,id'],
+            'body' => ['required', 'string', 'min:10', 'max:3000'],
+            'response_hours' => ['nullable', 'integer', 'min:1', 'max:720'],
+        ]);
+        $message = $this->disputes->requestExplanation(
+            $dispute, $request->user(), User::findOrFail($data['recipient_id']),
+            $data['body'], $data['response_hours'] ?? 72,
+        );
+        return response()->json(['success' => true, 'data' => $message], 201);
+    }
+
+    public function messages(VisitDispute $dispute): JsonResponse
+    {
+        return response()->json(['success' => true, 'data' => $dispute->messages()->with(['sender', 'recipient'])->get()->map(fn ($m) => [
+            'id' => $m->id, 'sender_id' => $m->sender_id, 'recipient_id' => $m->recipient_id,
+            'sender_name' => $m->sender?->name, 'recipient_name' => $m->recipient?->name,
+            'message_type' => $m->message_type, 'body' => $m->body,
+            'response_due_at' => $m->response_due_at?->toISOString(),
+            'responded_at' => $m->responded_at?->toISOString(), 'created_at' => $m->created_at?->toISOString(),
+        ])->values()]);
+    }
+
+    public function requestEvidence(Request $request, VisitDispute $dispute): JsonResponse
+    {
+        Gate::authorize('requestInformation', $dispute);
+        $data = $request->validate([
+            'recipient_id' => ['required', 'integer', 'exists:users,id'],
+            'body' => ['required', 'string', 'min:10', 'max:3000'],
+            'response_hours' => ['nullable', 'integer', 'min:1', 'max:720'],
+        ]);
+        $message = $this->disputes->requestEvidence(
+            $dispute, $request->user(), User::findOrFail($data['recipient_id']),
+            $data['body'], $data['response_hours'] ?? 72,
+        );
+        return response()->json(['success' => true, 'data' => $message], 201);
+    }
+
+    public function dismiss(Request $request, VisitDispute $dispute): JsonResponse
+    {
+        Gate::authorize('resolve', $dispute);
+        $data = $request->validate(['reason' => ['required', 'string', 'min:20', 'max:3000']]);
+        return response()->json(['success' => true, 'data' => $this->disputes->dismiss($dispute, $request->user(), $data['reason'])]);
+    }
+
+    public function resolve(ResolveVisitDisputeRequest $request, VisitDispute $dispute): JsonResponse
+    {
+        Gate::authorize('resolve', $dispute);
+        $data = $request->validated();
+        $result = $this->disputes->resolve($dispute, $request->user(), $data['resolution'], $data['reason']);
+        return response()->json(['success' => true, 'message' => 'La décision a été enregistrée.', 'data' => $result]);
+    }
+
+    public function escalate(Request $request, VisitDispute $dispute): JsonResponse
+    {
+        Gate::authorize('escalate', $dispute);
+        $data = $request->validate([
+            'reason' => ['required', 'string', 'min:10', 'max:2000'],
+            'recipient_id' => ['nullable', 'integer', 'exists:users,id'],
+        ]);
+        $recipient = isset($data['recipient_id']) ? User::findOrFail($data['recipient_id']) : null;
+        return response()->json(['success' => true, 'data' => $this->disputes->escalate($dispute, $request->user(), $recipient, $data['reason'])]);
+    }
+
+    public function downloadEvidence(VisitDispute $dispute, VisitDisputeEvidence $evidence)
+    {
+        Gate::authorize('viewEvidence', $dispute);
+        abort_unless($evidence->dispute_id === $dispute->id, 404);
+        SecurityEvent::create([
+            'user_id' => request()->user()->id, 'event_type' => 'admin_visit_dispute_evidence_downloaded',
+            'severity' => 'warning', 'description' => 'Téléchargement d’une preuve de contestation de visite.',
+            'ip_address' => request()->ip(), 'user_agent' => request()->userAgent(),
+            'url' => request()->fullUrl(), 'method' => request()->method(),
+            'metadata' => ['dispute_id' => $dispute->id, 'evidence_id' => $evidence->id], 'created_at' => now(),
+        ]);
+        return $this->disputes->download($evidence);
+    }
+}

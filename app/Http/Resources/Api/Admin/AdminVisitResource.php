@@ -1,0 +1,69 @@
+<?php
+
+namespace App\Http\Resources\Api\Admin;
+
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
+
+class AdminVisitResource extends JsonResource
+{
+    public function toArray(Request $request): array
+    {
+        $sensitive = $request->user()?->isAdmin()
+            || $request->user()?->hasAnyPermission(['admin.visits.view_sensitive_details']);
+        $listing = $this->listing;
+        $participant = fn ($user, bool $showPhone) => $user ? [
+            'id' => $user->id,
+            'name' => $user->profile?->full_name ?: $user->name,
+            'phone' => $showPhone ? $user->profile?->phone : null,
+            'account_status' => $user->account_status ?? null,
+            'is_active' => (bool) $user->is_active,
+        ] : null;
+
+        return [
+            'id' => $this->id,
+            'reference' => $this->reference,
+            'status' => $this->status,
+            'requested_at' => $this->created_at?->toISOString(),
+            'requested_for' => $this->requested_for?->toISOString(),
+            'proposed_for' => $this->proposed_for?->toISOString(),
+            'scheduled_at' => $this->scheduled_at?->toISOString(),
+            'confirmed_at' => $this->confirmed_at?->toISOString(),
+            'completed_at' => $this->completed_at?->toISOString(),
+            'cancelled_at' => $this->cancelled_at?->toISOString(),
+            'message' => $this->message,
+            'rejection_reason' => $this->rejection_reason,
+            'cancellation_reason' => $this->cancellation_reason,
+            'no_show_by' => $this->no_show_by,
+            'no_show_reason' => $this->no_show_reason,
+            'listing' => $listing ? [
+                'id' => $listing->id, 'title' => $listing->title,
+                'property_type' => $listing->property_type,
+                'neighborhood' => $listing->neighborhood,
+                'monthly_rent' => $listing->monthly_rent,
+                'currency' => $listing->currency, 'bedrooms' => $listing->bedrooms,
+                'availability_status' => $listing->availability_status,
+                'moderation_status' => $listing->moderation_status ?? null,
+            ] : null,
+            'tenant' => $participant($this->tenant, $sensitive),
+            'owner' => $participant($this->owner, $sensitive),
+            'history' => $this->histories->map(fn ($event) => [
+                'id' => $event->id, 'action' => $event->action,
+                'old_status' => $event->old_status, 'new_status' => $event->new_status,
+                'actor_id' => $event->changed_by,
+                'actor_name' => $event->actor?->profile?->full_name ?: $event->actor?->name,
+                'source' => $event->changed_by === null ? 'system' :
+                    (in_array($event->changed_by, [$this->tenant_id, $this->owner_id], true) ? 'participant' : 'administration'),
+                'reason' => $event->reason, 'metadata' => $event->metadata,
+                'correlation_id' => $event->metadata['correlation_id'] ?? null,
+                'created_at' => $event->created_at?->toISOString(),
+            ])->values(),
+            'disputes' => $this->disputes->map(fn ($dispute) => [
+                'id' => $dispute->id, 'category' => $dispute->category,
+                'status' => $dispute->status, 'created_at' => $dispute->created_at?->toISOString(),
+            ])->values(),
+            'created_at' => $this->created_at?->toISOString(),
+            'updated_at' => $this->updated_at?->toISOString(),
+        ];
+    }
+}

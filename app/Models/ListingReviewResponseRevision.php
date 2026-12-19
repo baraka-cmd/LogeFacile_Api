@@ -5,6 +5,8 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
+use App\Models\User;
+
 class ListingReviewResponseRevision extends Model
 {
     public $timestamps = false;
@@ -21,5 +23,10 @@ class ListingReviewResponseRevision extends Model
     public function response(): BelongsTo
     {
         return $this->belongsTo(ListingReviewResponse::class, 'listing_review_response_id');
+    }
+
+    public function owner(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'owner_id')->withTrashed();
     }
 }
