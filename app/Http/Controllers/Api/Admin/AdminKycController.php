@@ -3,7 +3,7 @@
 namespace App\Http\Controllers\Api\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Models\Admin\AdminLog;
+use App\Services\Admin\AdminAuditService;
 use App\Models\Seller\SellerKycDocument;
 use App\Models\Seller\SellerKycSubmission;
 use App\Services\Admin\SellerKycService;
@@ -135,20 +135,15 @@ class AdminKycController extends Controller
 
         abort_unless(Storage::disk('local')->exists($document->document_path), Response::HTTP_NOT_FOUND);
 
-        AdminLog::create([
-            'user_id' => request()->user()->id,
-            'action' => 'view_kyc_document',
-            'module' => 'kyc',
-            'description' => "Consultation d’un document du dossier {$submission->reference}.",
-            'target_type' => SellerKycSubmission::class,
-            'target_id' => (string) $submission->id,
-            'new_data' => ['document_type' => $document->document_type],
-            'ip_address' => request()->ip(),
-            'user_agent' => request()->userAgent(),
-            'url' => request()->fullUrl(),
-            'method' => request()->method(),
-            'is_successful' => true,
-        ]);
+        app(AdminAuditService::class)->record(
+            request: request(),
+            actor: request()->user(),
+            action: 'view_kyc_document',
+            module: 'kyc',
+            target: $submission,
+            after: ['document_type' => $document->document_type],
+            description: "Consultation d’un document du dossier {$submission->reference}.",
+        );
 
         $extension = $document->mime_type === 'application/pdf' ? 'pdf' : 'image';
 
@@ -170,19 +165,14 @@ class AdminKycController extends Controller
             ->firstOrFail();
         $number = $document->document_number_encrypted;
 
-        AdminLog::create([
-            'user_id' => request()->user()->id,
-            'action' => 'view_kyc_identity_number',
-            'module' => 'kyc',
-            'description' => "Consultation du numéro d’identité du dossier {$submission->reference}.",
-            'target_type' => SellerKycSubmission::class,
-            'target_id' => (string) $submission->id,
-            'ip_address' => request()->ip(),
-            'user_agent' => request()->userAgent(),
-            'url' => request()->fullUrl(),
-            'method' => request()->method(),
-            'is_successful' => true,
-        ]);
+        app(AdminAuditService::class)->record(
+            request: request(),
+            actor: request()->user(),
+            action: 'view_kyc_identity_number',
+            module: 'kyc',
+            target: $submission,
+            description: "Consultation du numéro d’identité du dossier {$submission->reference}.",
+        );
 
         return response()->json([
             'success' => true,
