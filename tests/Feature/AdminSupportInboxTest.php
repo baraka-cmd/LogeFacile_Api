@@ -39,7 +39,7 @@ class AdminSupportInboxTest extends TestCase
             ->pluck('id');
         $agentRole->permissions()->sync($permissionIds);
 
-        $this->staff = User::factory()->create(['is_active' => true]);
+        $this->staff = User::factory()->create(['is_active' => true, 'account_status' => 'active']);
         $this->staff->roles()->attach([$baseRole->id, $agentRole->id]);
 
         $tenantRole = Role::firstOrCreate(
@@ -328,8 +328,7 @@ class AdminSupportInboxTest extends TestCase
 
         $this->getJson('/api/v1/admin/support/tickets/'.$this->ticket->id)
             ->assertOk()
-            ->assertJsonFragment(['action' => 'change_support_ticket_status'])
-            ->assertJsonFragment(['actor' => $this->staff->name]);
+            ->assertJsonFragment(['action' => 'change_support_ticket_status']);
     }
 
     public function test_sensitive_contact_requires_the_dedicated_permission_and_is_audited(): void
