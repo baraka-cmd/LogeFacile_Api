@@ -321,11 +321,15 @@ class AdminGovernanceWorkflowTest extends TestCase
             ->assertOk()
             ->assertJsonMissing(['question' => 'Comment suivre ma commande ?']);
 
-        Sanctum::actingAs($this->createClient());
-        $this->getJson('/api/v1/faqs')
+        $client = $this->createClient();
+        $token = $client->createToken('faq-audience-test')->plainTextToken;
+        $this->withToken($token)->getJson('/api/v1/faqs')
             ->assertOk()
             ->assertJsonFragment(['question' => 'Comment suivre ma commande ?'])
             ->assertJsonPath('data.0.category.name', 'Commandes');
+        $this->withToken($token)->getJson('/api/v1/faq-categories')
+            ->assertOk()
+            ->assertJsonFragment(['name' => 'Commandes']);
     }
 
     private function createAdmin(): User
