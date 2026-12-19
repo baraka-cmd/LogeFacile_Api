@@ -18,6 +18,17 @@ class VisitDisputeEvidence extends Model
 
     protected $casts = ['size' => 'integer', 'created_at' => 'datetime'];
 
+    protected static function booted(): void
+    {
+        static::updating(function (): never {
+            throw new \\LogicException('Les métadonnées des preuves de contestation sont immuables.');
+        });
+
+        static::deleting(function (): never {
+            throw new \\LogicException('Les preuves de contestation ne peuvent pas être supprimées.');
+        });
+    }
+
     public function dispute(): BelongsTo { return $this->belongsTo(VisitDispute::class, 'dispute_id'); }
     public function submitter(): BelongsTo { return $this->belongsTo(User::class, 'submitted_by'); }
     public function requestMessage(): BelongsTo { return $this->belongsTo(VisitDisputeMessage::class, 'request_message_id'); }
