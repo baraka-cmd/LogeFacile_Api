@@ -201,7 +201,7 @@ class ListingService
             $maxPhotos = max(1, (int) Setting::get('real_estate.max_listing_images', Listing::MAX_PHOTOS));
             if ($imageCount >= $maxPhotos) {
                 throw ValidationException::withMessages([
-                    'photo' => ['Une annonce ne peut pas dépasser {$maxPhotos} photos.'],
+                    'photo' => ["Une annonce ne peut pas dépasser {$maxPhotos} photos."],
                 ]);
             }
 
