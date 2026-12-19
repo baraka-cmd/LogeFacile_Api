@@ -100,6 +100,9 @@ class CheckAdminPanelAccess
         if (preg_match('#^visits/\\d+$#', $path)) {
             return ['admin.visits.view_details'];
         }
+        if ($path === 'visits/stats') {
+            return ['admin.visits.view'];
+        }
         if ($path === 'visits') {
             return ['admin.visits.view'];
         }
