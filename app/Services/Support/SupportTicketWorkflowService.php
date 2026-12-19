@@ -30,12 +30,11 @@ class SupportTicketWorkflowService
             if ($agent) {
                 abort_unless(
                     $agent->canAccessApplication()
-                    && $agent->hasRole('admin_staff')
-                    && ($agent->isAdmin() || $agent->hasAnyPermission([
+                    && ($agent->isAdmin() || ($agent->hasRole('admin_staff') && $agent->hasAnyPermission([
                         'admin.support.view',
                         'admin.support.reply',
                         'admin.support.manage',
-                    ])),
+                    ]))),
                     Response::HTTP_UNPROCESSABLE_ENTITY,
                     'Le compte sélectionné n’est pas un agent de support actif et autorisé.',
                 );
@@ -51,16 +50,16 @@ class SupportTicketWorkflowService
                     : $ticket->status,
             ])->save();
 
-            AdminLog::log(
+            $this->logTicketAction(
                 $actor,
+                $ticket,
                 $oldAgent === null ? 'assign_support_ticket' : 'reassign_support_ticket',
-                'support',
                 'Affectation du ticket '.$ticket->ticket_number,
                 ['assigned_to' => $oldAgent, 'status' => $oldStatus],
                 ['assigned_to' => $agent?->id, 'status' => $ticket->status],
             );
 
-            return $ticket->fresh()->load(['user.profile', 'listing.image', 'latestMessage.user.profile', 'assignedAgent.profile']);
+            return $ticket->fresh()->load(['user.profile', 'listing.image', 'visit.listing', 'latestMessage.user.profile', 'assignedAgent.profile']);
         });
     }
 
@@ -75,10 +74,10 @@ class SupportTicketWorkflowService
             $oldPriority = $ticket->priority;
             $ticket->forceFill(['priority' => $priority])->save();
 
-            AdminLog::log(
+            $this->logTicketAction(
                 $actor,
+                $ticket,
                 'change_support_ticket_priority',
-                'support',
                 'Modification de priorité du ticket '.$ticket->ticket_number,
                 ['priority' => $oldPriority],
                 ['priority' => $priority, 'reason' => $reason],
@@ -120,10 +119,10 @@ class SupportTicketWorkflowService
                 ),
             ])->save();
 
-            AdminLog::log(
+            $this->logTicketAction(
                 $actor,
+                $ticket,
                 'change_support_ticket_status',
-                'support',
                 'Changement du statut du ticket '.$ticket->ticket_number,
                 ['status' => $oldStatus],
                 ['status' => $newStatus, 'reason' => $reason],
@@ -131,5 +130,20 @@ class SupportTicketWorkflowService
 
             return $ticket->fresh()->load(['user.profile', 'listing.image', 'latestMessage.user.profile', 'assignedAgent.profile']);
         });
+
+    private function logTicketAction(
+        User $actor,
+        SupportTicket $ticket,
+        string $action,
+        string $description,
+        ?array $oldData,
+        ?array $newData,
+    ): void {
+        $log = AdminLog::log($actor, $action, 'support', $description, $oldData, $newData);
+        $log->forceFill([
+            'target_type' => SupportTicket::class,
+            'target_id' => $ticket->id,
+        ])->save();
+    }
     }
 }
