@@ -287,8 +287,8 @@ class AdminLegalDocumentController extends Controller
             }
 
             $effectiveAt = isset($data['effective_at'])
-                ? Carbon::parse($data['effective_at'])
-                : now();
+                ? Carbon::parse($data['effective_at'])->utc()
+                : now()->utc();
 
             if ($effectiveAt->isFuture()) {
                 $document->versions()
@@ -298,7 +298,7 @@ class AdminLegalDocumentController extends Controller
 
                 $draft->update([
                     'status' => 'scheduled',
-                    'published_at' => now(),
+                    'published_at' => now()->utc(),
                     'effective_at' => $effectiveAt,
                     'is_active' => false,
                 ]);
@@ -345,7 +345,7 @@ class AdminLegalDocumentController extends Controller
             ], [
                 'version' => $draft->version,
                 'status' => 'published',
-                'published_at' => now()->toIso8601String(),
+                'published_at' => now()->utc()->toIso8601String(),
                 'effective_at' => $effectiveAt->toIso8601String(),
             ]);
 
