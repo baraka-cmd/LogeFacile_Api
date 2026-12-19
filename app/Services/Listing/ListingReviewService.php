@@ -155,7 +155,7 @@ class ListingReviewService
             });
             try {
                 $this->notifications->notifyListingReviewPublished($review);
-            } catch (\\Throwable $notificationException) {
+            } catch (\Throwable $notificationException) {
                 Log::warning('listing_review.published_notification_failed', [
                     'review_id' => $review->id,
                     'exception_class' => $notificationException::class,
@@ -445,7 +445,7 @@ class ListingReviewService
         });
         try {
             $this->notifications->notifyListingReviewResponded($review, (int) $response->id);
-        } catch (\\Throwable $notificationException) {
+        } catch (\Throwable $notificationException) {
             Log::warning('listing_review.response_notification_failed', [
                 'review_id' => $review->id,
                 'response_id' => $response->id,
