@@ -25,7 +25,7 @@ class StoreListingRequest extends FormRequest
             'territory' => ['nullable', 'string', 'max:120'],
             'commune' => ['nullable', 'string', 'max:120'],
             'monthly_rent' => ['nullable', 'numeric', 'gt:0', 'max:9999999999'],
-            'currency' => ['sometimes', 'required', 'string', Rule::in(['USD', 'CDF'])],
+            'currency' => ['sometimes', 'required', 'string', Rule::in(Setting::get('real_estate.allowed_currencies', ['USD', 'CDF']))],
             'bedrooms' => ['nullable', 'integer', 'min:0', 'max:100'],
             'description' => ['nullable', 'string', 'min:10', 'max:10000'],
         ];
