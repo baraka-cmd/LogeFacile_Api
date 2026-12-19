@@ -28,7 +28,8 @@ class AdminDashboardPhaseFourTest extends TestCase
         $this->createListing($owner, 'draft', 'available', 'normal');
         $this->createListing($owner, 'published', 'available', 'flagged');
         $this->createListing($owner, 'published', 'available', 'pending');
-        $this->createListing($owner, 'published', 'rented', 'normal');
+        $rentedListing = $this->createListing($owner, 'published', 'rented', 'normal');
+        $rentedListing->update(['neighborhood' => ' himbi ']);
         $this->createListing($owner, 'published', 'available', 'removed');
 
         $visit = Visit::query()->create([
@@ -121,6 +122,8 @@ class AdminDashboardPhaseFourTest extends TestCase
             ->assertJsonPath('data.support.urgents', 2)
             ->assertJsonPath('data.period.timezone', 'Africa/Kinshasa')
             ->assertJsonPath('data.distributions.visites_par_statut.0.label', 'En attente du propriétaire')
+            ->assertJsonPath('data.distributions.quartiers.0.count', 2)
+            ->assertJsonPath('data.distributions.types_logements.0.label', 'Appartement')
             ->assertJsonPath('data.recent_activity.pagination.has_more', true)
             ->assertJsonStructure([
                 'data' => [
