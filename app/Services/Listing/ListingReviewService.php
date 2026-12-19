@@ -115,6 +115,7 @@ class ListingReviewService
                 $review = ListingReview::create([
                     'listing_id' => $listing->id,
                     'tenant_id' => $tenant->id,
+                    'owner_id' => $listing->owner_id,
                     'visit_id' => $visit->id,
                     'rating' => $validated['rating'],
                     'condition_rating' => $validated['condition_rating'] ?? null,
@@ -127,8 +128,18 @@ class ListingReviewService
                     'status' => 'published',
                 ]);
 
+                \App\Models\ListingReviewModerationEvent::create([
+                    'listing_review_id' => $review->id,
+                    'actor_id' => $tenant->id,
+                    'action' => 'published',
+                    'old_status' => null,
+                    'new_status' => 'published',
+                    'reason_code' => 'review_submitted',
+                    'created_at' => now(),
+                ]);
+
                 foreach ($images as $position => $image) {
-                    $path = $image->store('listing-reviews', 'public');
+                    $path = $image->store('listing-reviews', 'local');
                     if (! $path) {
                         throw new \RuntimeException('Impossible de stocker une image de cet avis.');
                     }
@@ -144,7 +155,7 @@ class ListingReviewService
             $this->notifications->notifyListingReviewPublished($review);
             return $review;
         } catch (QueryException $exception) {
-            Storage::disk('public')->delete($storedPaths);
+            Storage::disk('local')->delete($storedPaths);
             if (str_contains($exception->getMessage(), 'listing_reviews_tenant_listing_unique')) {
                 throw ValidationException::withMessages([
                     'review' => 'Vous avez déjà donné un avis sur ce logement.',
@@ -152,7 +163,7 @@ class ListingReviewService
             }
             throw $exception;
         } catch (\Throwable $exception) {
-            Storage::disk('public')->delete($storedPaths);
+            Storage::disk('local')->delete($storedPaths);
             throw $exception;
         }
     }
@@ -360,7 +371,7 @@ class ListingReviewService
         ?string $details,
     ): ListingReviewReport {
         return DB::transaction(function () use ($owner, $review, $reason, $details) {
-            return ListingReviewReport::firstOrCreate(
+            $report = ListingReviewReport::firstOrCreate(
                 [
                     'listing_review_id' => $review->id,
                     'owner_id' => $owner->id,
@@ -371,6 +382,22 @@ class ListingReviewService
                     'status' => 'open',
                 ],
             );
+
+            if ($report->wasRecentlyCreated) {
+                \App\Models\ListingReviewModerationEvent::create([
+                    'listing_review_id' => $review->id,
+                    'listing_review_report_id' => $report->id,
+                    'actor_id' => $owner->id,
+                    'action' => 'report_submitted',
+                    'old_status' => $review->status,
+                    'new_status' => $review->status,
+                    'reason_code' => $reason,
+                    'admin_note' => $details ? trim($details) : null,
+                    'created_at' => now(),
+                ]);
+            }
+
+            return $report;
         });
     }
 

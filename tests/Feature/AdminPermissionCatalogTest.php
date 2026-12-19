@@ -188,15 +188,48 @@ class AdminPermissionCatalogTest extends TestCase
         )->getStatusCode());
     }
 
-    public function test_listing_review_routes_support_separate_canonical_permissions_and_legacy_fallback(): void
+    public function test_listing_review_routes_support_granular_permissions_and_legacy_fallback(): void
     {
         $viewer = $this->createStaffWithPermission('admin.listing_reviews.view');
+        $detailViewer = $this->createStaffWithPermission('admin.listing_reviews.view_details');
+        $reportViewer = $this->createStaffWithPermission('admin.listing_reviews.view_reports');
+        $historyViewer = $this->createStaffWithPermission('admin.listing_reviews.view_history');
         $moderator = $this->createStaffWithPermission('admin.listing_reviews.moderate');
         $legacy = $this->createStaffWithPermission('moderate-review');
 
         $this->assertSame(200, $this->runPanelCheck(
             $viewer,
+            '/api/v1/admin/listing-reviews',
+            'GET',
+        )->getStatusCode());
+        $this->assertSame(403, $this->runPanelCheck(
+            $viewer,
             '/api/v1/admin/listing-review-reports',
+            'GET',
+        )->getStatusCode());
+        $this->assertSame(200, $this->runPanelCheck(
+            $reportViewer,
+            '/api/v1/admin/listing-review-reports',
+            'GET',
+        )->getStatusCode());
+        $this->assertSame(200, $this->runPanelCheck(
+            $detailViewer,
+            '/api/v1/admin/listing-reviews/10',
+            'GET',
+        )->getStatusCode());
+        $this->assertSame(403, $this->runPanelCheck(
+            $viewer,
+            '/api/v1/admin/listing-reviews/10',
+            'GET',
+        )->getStatusCode());
+        $this->assertSame(200, $this->runPanelCheck(
+            $historyViewer,
+            '/api/v1/admin/listing-reviews/10/history',
+            'GET',
+        )->getStatusCode());
+        $this->assertSame(403, $this->runPanelCheck(
+            $detailViewer,
+            '/api/v1/admin/listing-reviews/10/history',
             'GET',
         )->getStatusCode());
         $this->assertSame(403, $this->runPanelCheck(

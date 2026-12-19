@@ -31,6 +31,7 @@ class ListingReviewResource extends JsonResource
             'content' => $this->content,
             'experience_type' => 'visit',
             'status' => $this->status,
+            'can_report' => $request->user() !== null && $request->user()->id !== $this->tenant_id,
             'listing' => $this->whenLoaded('listing', fn () => [
                 'id' => $this->listing->id,
                 'title' => $this->listing->title,
@@ -48,7 +49,7 @@ class ListingReviewResource extends JsonResource
             'images' => $this->whenLoaded('images', fn () => $this->images
                 ->map(fn (ListingReviewImage $image) => [
                     'id' => $image->id,
-                    'url' => asset('storage/'.$image->image_path),
+                    'url' => route('listing-review-images.show', ['image' => $image->id]),
                 ])
                 ->values()),
             'response' => $this->whenLoaded('response', fn () => $this->response ? [

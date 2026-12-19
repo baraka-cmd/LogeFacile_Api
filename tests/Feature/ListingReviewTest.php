@@ -174,6 +174,7 @@ class ListingReviewTest extends TestCase
 
     public function test_listing_review_photos_are_stored_and_visible(): void
     {
+        Storage::fake('local');
         $this->completedVisit($this->tenant, $this->listing);
         Sanctum::actingAs($this->tenant);
 
@@ -185,11 +186,11 @@ class ListingReviewTest extends TestCase
 
         $response->assertCreated()->assertJsonCount(1, 'data.images');
         $this->assertDatabaseCount('listing_review_images', 1);
-        $path = $response->json('data.images.0.url');
-        $this->assertStringContainsString('/storage/listing-reviews/', $path);
-        Storage::disk('public')->assertExists(
-            'listing-reviews/'.basename(parse_url($path, PHP_URL_PATH)),
-        );
+        $image = ListingReviewImage::query()->firstOrFail();
+        Storage::disk('local')->assertExists($image->image_path);
+        $url = $response->json('data.images.0.url');
+        $this->assertStringContainsString('/api/v1/listing-review-images/'.$image->id, $url);
+        $this->get($url)->assertOk();
     }
 
     public function test_a_tenant_cannot_use_another_tenants_completed_visit(): void
@@ -495,6 +496,7 @@ class ListingReviewTest extends TestCase
 
         $this->postJson("/api/v1/admin/listing-review-reports/{$report->id}/resolve", [
             'decision' => 'hide',
+            'reason_code' => 'insulting_content',
             'admin_note' => 'Le contenu ne respecte pas les règles.',
         ])->assertOk()->assertJsonPath('data.review_status', 'hidden');
 
