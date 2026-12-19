@@ -69,6 +69,7 @@ class RolesAndPermissionsSeeder extends Seeder
             ['name' => 'admin.kyc.view_sensitive', 'display_name' => 'Consulter les données KYC sensibles', 'group' => 'kyc', 'action' => 'view_sensitive'],
             ['name' => 'admin.owners.view', 'display_name' => 'Consulter les propriétaires', 'group' => 'owners', 'action' => 'read'],
             ['name' => 'admin.owners.verification.view', 'display_name' => 'Consulter les dossiers de vérification immobilière', 'group' => 'owner_verification', 'action' => 'read'],
+            ['name' => 'admin.owners.verification.history.view', 'display_name' => 'Consulter l’historique des vérifications immobilières', 'group' => 'owner_verification', 'action' => 'history'],
             ['name' => 'admin.owners.verification.assign', 'display_name' => 'Attribuer les dossiers de vérification immobilière', 'group' => 'owner_verification', 'action' => 'assign'],
             ['name' => 'admin.owners.verification.review', 'display_name' => 'Examiner les dossiers de vérification immobilière', 'group' => 'owner_verification', 'action' => 'review'],
             ['name' => 'admin.owners.verification.correct', 'display_name' => 'Demander des corrections de vérification immobilière', 'group' => 'owner_verification', 'action' => 'correct'],
