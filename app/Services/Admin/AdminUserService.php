@@ -50,7 +50,7 @@ class AdminUserService
         if (!empty($filters['profile_type'])) {
             $profileRoles = $filters['profile_type'] === 'tenant'
                 ? ['tenant', 'client']
-                : ['owner'];
+                : ['owner', 'seller'];
 
             $query->whereHas('roles', fn (Builder $roles) => $roles
                 ->whereIn('roles.name', $profileRoles)
