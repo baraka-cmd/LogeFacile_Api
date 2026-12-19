@@ -32,6 +32,13 @@ class AdminVisitController extends Controller
 
     public function show(Visit $visit): JsonResponse
     {
+        SecurityEvent::create([
+            'user_id' => request()->user()->id, 'event_type' => 'admin_visit_details_viewed',
+            'severity' => 'info', 'description' => 'Consultation du détail d’une visite.',
+            'ip_address' => request()->ip(), 'user_agent' => request()->userAgent(),
+            'url' => request()->fullUrl(), 'method' => request()->method(),
+            'metadata' => ['visit_id' => $visit->id], 'created_at' => now(),
+        ]);
         return response()->json([
             'success' => true,
             'data' => new AdminVisitResource($this->visits->find($visit)),
