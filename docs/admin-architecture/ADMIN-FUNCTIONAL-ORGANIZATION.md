@@ -459,3 +459,107 @@ Les traitements transversaux doivent être transactionnels lorsque nécessaire, 
 Cette phase ne prétend pas rendre opérationnels les modules qui ne possèdent pas encore d’API ou d’écran. Elle ne modifie pas les routes, permissions, migrations, services ni écrans de production. Les constats sont fondés sur la branche `logefacile-phase-1` auditée le 19 décembre 2026. Les phases suivantes devront revalider les chemins et contrats avant toute modification du code.
 
 Références de conception : Flutter App Architecture, Flutter Navigation and Routing, OWASP Logging Cheat Sheet.
+
+
+---
+
+## 15. Matrice de traçabilité détaillée — contrôle de clôture de la phase 1
+
+Cette section complète la matrice synthétique de la section 11. Elle donne, pour chaque capacité, le chemin technique actuellement observé et la preuve attendue. Les noms de tests ci-dessous sont des scénarios d’acceptation à couvrir ; ils ne prétendent pas être des classes de tests déjà présentes.
+
+### 15.1 Opérations reliées au code existant
+
+| Domaine / opération | Contrat API observé | Backend observé | Permission / garde observée | Flutter observé | Preuve attendue / statut |
+|---|---|---|---|---|---|
+| Vue générale — lire les indicateurs | `GET /api/v1/admin/dashboard` | `AdminDashboardController@index` → `AdminDashboardService::dashboard` → `User`, `Listing` | `auth:sanctum`, `user.active`, `admin.panel`; le middleware associe actuellement `dashboard` à `admin.reports.view` | `LogeFacileAdminDashboardScreen`, onglet `_OverviewTab`; `LogeFacileAdminApi.dashboard()`; Provider `loadAll()` | Vérifier compteurs, rôles canoniques, données vides et permission. **Actif mais limité à huit compteurs.** |
+| Utilisateurs — lister/rechercher/filtrer | `GET /api/v1/admin/users` | `AdminUserController::index`, requête Eloquent et pagination | `admin.users.view` via `admin.panel` | Onglet `_UsersTab`; `LogeFacileAdminApi.users()` | Tests pagination, filtres, rôles, statuts, absence de fuite de données. **Actif ; payload encore marqué par des agrégats commerce historiques.** |
+| Utilisateurs — consulter le détail | `GET /api/v1/admin/users/{id}` | `AdminUserController::show` | `admin.users.view` | Une ancienne destination `AdminUserDetailScreen` existe dans le générateur ; aucun appel correspondant n’est exposé par `LogeFacileAdminApi` actuel | Vérifier isolation, données sensibles et contrat mobile. **API existante ; raccordement au nouveau flux admin à confirmer.** |
+| Utilisateurs — activer/désactiver | `POST /api/v1/admin/users/{id}/activate`, `POST /api/v1/admin/users/{id}/deactivate` | `AdminUserController` | `admin.users.update` selon le mapping middleware | Actions de l’onglet utilisateurs via Provider et Repository | Tests autorisé/refusé, acteur non modifiable lui-même si règle applicable, audit et actualisation. **Flux mobile présent.** |
+| Utilisateurs — suspendre/bannir/restaurer/changer le rôle | Sous-routes `/users/{id}/suspend`, `unsuspend`, `ban`, `unban`, `restore`, `role` | `AdminUserController` | Permissions dédiées `admin.users.suspend`, `ban`, `restore`, `manage_roles` selon action | Anciennes destinations admin ; pas toutes intégrées au nouveau Provider | Tests de motif, privilèges, auto-élévation, audit, révocation. **API présente ; parcours Flutter unifié non confirmé.** |
+| Annonces — liste et détail | `GET /api/v1/admin/annonces`, `GET /api/v1/admin/annonces/{listing}` | `AdminListingController` → `AdminListingService` et modèle Listing | `admin.listings.view` | Onglet `_ListingsTab`, `AdminListingDetailScreen`, Provider/Repository/API | Tests pagination, filtres, isolation, annonces supprimées/retirées. **Actif.** |
+| Annonces — modération | `PATCH /api/v1/admin/annonces/{listing}/moderation` | `AdminListingController::moderate` → `AdminListingService` | `admin.listings.manage` actuellement ; cible à distinguer en `admin.listings.moderate` après migration compatible | Dialogue de modération depuis `_ListingsTab`, `LogeFacileAdminApi.moderateListing()` | Tests transitions autorisées, motif, état concurrent, audit et absence de confusion disponibilité/modération. **Actif, convention de permission à aligner.** |
+| Avis — signalements | `GET /api/v1/admin/listing-review-reports`, `POST /api/v1/admin/listing-review-reports/{report}/resolve` | `AdminListingReviewController::reports/resolve`, `ListingReviewReport`, `Review`, transaction et verrouillage | Permission historique `moderate-review` | Ancienne route `AdminReviewsScreen` ; le nouveau `LogeFacileAdminApi` n’expose pas ces opérations | Tests résolution idempotente, conflit 409, décision hide/publish, historique et accès. **API signalements active ; intégration dans l’administration LogeFacile actuelle à compléter.** |
+| Personnel, rôles et permissions | Familles `/api/v1/admin/access/permissions`, `staff-role`, `roles`, `staff` | `AdminAccessController` | Le middleware bloque actuellement les chemins `access/*` pour le personnel avant le mapping de permission ; les accès GET/PUT de certaines routes sont aussi mappés à `admin.users.manage_permissions` | Destination historique `AdminAccessScreen` ; navigation centralisée non établie | Tests matrice admin/admin_staff, moindre privilège, non-auto-élévation, séparation lecture/écriture. **API présente ; politique à clarifier avant toute délégation.** |
+| Audit — consulter/exporter | `GET /api/v1/admin/audit/logs`, `security`, `technical`, `logs/export` | `AdminAuditController` | `admin.audit.view`, `admin.audit.export` selon route ; existence/attribution du droit export à vérifier au registre complet | `AdminAuditScreen` historique | Tests confidentialité, filtrage, export autorisé, absence de secrets. **API et écran identifiés ; matrice des permissions à vérifier.** |
+| Paramètres — lire/modifier/historiser | Famille `/api/v1/admin/settings` | `AdminSettingController` | `admin.settings.view`, `admin.settings.update` | `AdminSettingsScreen` | Tests typage, validation, historique, secrets jamais retournés. **Actif ; couverture écran/API à contrôler par opération.** |
+| FAQ et catégories | Familles `/api/v1/admin/faqs`, `/api/v1/admin/faq-categories` | `AdminFaqController`, `AdminFaqCategoryController` | Permissions FAQ dédiées dans le middleware, notamment publication/gestion | `AdminFaqScreen` historique | Tests publication, ordre, validation, accès public uniquement aux contenus publiés. **API et écran identifiés.** |
+| Documents légaux | Famille `/api/v1/admin/legal-documents` et transitions de version/revue/publication | `AdminLegalDocumentController` | Permissions légales d’approbation/publication distinctes | `AdminLegalScreen` historique | Tests version, approbation, publication, dépublication et conservation des versions. **API et écran identifiés.** |
+| Bannières | Famille `/api/v1/admin/banners` | `AdminBannerController` | `admin.banners.view`, `admin.banners.manage` | `AdminBannersScreen` et formulaire historique | Tests média, MIME/taille, période, audience, URL et publication. **API et écran identifiés.** |
+| Notifications et campagnes | Familles `/api/v1/admin/notifications` et `/api/v1/admin/notifications/campaigns` | `AdminNotificationController`, `AdminNotificationCampaignController` | `admin.notifications.manage`, `admin.notifications.broadcast` selon action | `AdminNotificationsScreen`, `AdminNotificationCampaignsScreen` | Tests audiences canoniques, préférences, programmation, échecs, annulation et journalisation. **API et écrans historiques identifiés.** |
+
+### 15.2 Capacités cibles sans contrat administratif confirmé
+
+| Domaine / opération cible | État API à la clôture de l’audit | Service métier à réutiliser / examiner | Écran Flutter cible | Critères de test avant mise en production |
+|---|---|---|---|---|
+| Supervision administrative des visites | Aucune route `/api/v1/admin/visits` confirmée ; les routes actuelles sont locataire `/me/visits` et propriétaire `/owner/visits` | `VisitService`, `VisitStatusHistory`, modèle `Visit` | `AdminVisitsScreen`, détail et historique | Permission de lecture, filtres/pagination, IDOR/BOLA, statuts canoniques, aucune mutation arbitraire, motif et audit des interventions exceptionnelles |
+| Inbox administrative de support | Routes utilisateur `/api/v1/support/tickets` ; aucune inbox admin confirmée | `SupportTicketController`, `TicketMessageController`, modèles et transitions réellement existants à examiner | `SupportInboxScreen`, détail ticket | Cloisonnement agent/ticket, auteur et visibilité des messages, pièces jointes privées, transitions valides, audit |
+| Vérification des propriétaires | KYC historique conditionné par `legacy.commerce_enabled` ; ne pas supposer qu’il s’agit déjà du KYC propriétaire | `AdminKycController` et modèle/document KYC à auditer | Écran de vérification propriétaire à adapter | Accès privé aux documents, décision motivée, historique, séparation KYC/modération annonce |
+| Rapports immobiliers | Routes de rapports historiques majoritairement commerce/financières ; aucun catalogue immobilier complet confirmé | Sources Listing, Visit, Review, Ticket et services d’agrégation à définir | Écrans activité, qualité et performance | Définition de chaque KPI, période/filtres, agrégation serveur, permission export distincte, aucune réutilisation des ventes/commandes/stocks |
+| Activités récentes du dashboard | Flux d’activité admin unifié non confirmé | Événements métiers/audit existants, sans lire arbitrairement tous les journaux | Section activité récente | Pagination, horodatage, masquage des données sensibles, filtrage par permission |
+| Gestion détaillée des propriétaires | La liste utilisateurs supporte les rôles `owner` et `seller`, mais l’expérience propriétaire n’est pas isolée dans la nouvelle API admin | `AdminUserController`, relations Listing/Visit/Review, vérification à part | `OwnersScreen`, `OwnerDetailScreen` | Scoping, agrégats immobiliers exacts, absence d’exposition de données privées non nécessaires |
+
+### 15.3 Constat technique complémentaire à ne pas masquer
+
+1. `AdminUserController` charge encore des agrégats de commandes, dépenses et favoris commerciaux (`orders`, `total_spent`). Ces champs sont hérités de SHOPPRO et doivent être retirés/adaptés dans une phase d’implémentation, après vérification des consommateurs API. Ils ne doivent pas être présentés comme des indicateurs propriétaires/locataires.
+2. `AdminDashboardService` compte les rôles `seller` avec `owner` et `client` avec `tenant`. La compatibilité historique est explicite, mais les KPI doivent distinguer les rôles canoniques et les alias sans double comptage.
+3. Le middleware possède un traitement spécial pour `access/*`, le dashboard utilise `admin.reports.view`, les signalements d’avis utilisent `moderate-review`, et l’export audit utilise une permission à vérifier dans le seeder. Ces divergences ne doivent pas être « corrigées » par simple renommage : la migration doit préserver les comptes et affectations existants.
+4. La navigation Flutter comporte un nouveau dashboard spécialisé de trois onglets et des routes admin historiques. Une destination présente dans `RouteGenerator` n’est pas une preuve qu’elle est reliée au bon contrat API ou qu’elle est accessible selon une permission précise.
+5. Le générateur de routes applique un guard admin aux routes `/admin...` non désactivées ; ce garde Flutter améliore l’UX mais ne remplace jamais le middleware Laravel.
+
+### 15.4 Matrice des preuves et tests à exécuter lors des phases d’implémentation
+
+| Domaine | Tests backend minimum | Tests Flutter minimum | Contrôle de sécurité minimum |
+|---|---|---|---|
+| Dashboard | Agrégats canoniques, filtres de période, valeurs nulles, cohérence liste/compteur | chargement, erreur, vide, actualisation, navigation depuis cartes | permission dashboard dédiée et agrégats sans données privées |
+| Utilisateurs/propriétaires | pagination, filtres, mutations, motifs, audit, rôles | liste/détail, états, confirmations, actualisation | IDOR, séparation rôles, auto-élévation, champs sensibles |
+| Annonces | états publication/disponibilité/modération, transitions, historique | recherche, filtres, détail, décision et motif | accès par permission, contrôle ressource, concurrence |
+| Visites | toutes transitions canoniques, historique, retards et contestations | filtres, détail, chronologie, états | accès lecture transversal strictement autorisé, intervention limitée et auditée |
+| Avis/signalements | résolution, conflit, conservation avis, statut signalement | liste, détail, décision, erreurs | permission dédiée, intégrité du dossier, aucune suppression arbitraire |
+| Support | transitions réelles, messages, pièces jointes, clôture/réouverture si supportées | inbox, détail, réponse, états | isolation ticket, confidentialité des pièces jointes et messages |
+| Notifications/campagnes | audiences, préférences, programmation, idempotence, erreurs | création, aperçu, statut et annulation | droit broadcast séparé, protection anti-abus |
+| Contenu | validation, versions, publication, médias | formulaires, aperçu, historique | droits de publication distincts, validation MIME/URL |
+| Sécurité/audit | attribution, révocation, journal, export | personnel, permissions, confirmation, audit | anti-auto-élévation, séparation des tâches, intégrité des journaux |
+| Rapports | KPI de référence, bornes de dates, agrégats, limites, export | filtres, graphiques, pagination/export | données agrégées, export séparément autorisé |
+
+### 15.5 Décisions de référence retenues pour éviter les ambiguïtés
+
+- Les sept domaines de la section 2 constituent l’organisation fonctionnelle stable de l’administration.
+- Les six profils de la section 4.2 sont des profils métier cibles ; ils ne deviennent pas automatiquement des rôles techniques dans la base.
+- Les permissions de la section 5.2 sont des conventions cibles ; le code continue d’appliquer les permissions existantes tant qu’une migration compatible n’a pas été réalisée.
+- Les routes d’exemple de la section 6 et les écrans cibles de la section 7 ne sont pas des contrats déjà livrés.
+- Les routes commerciales restent conditionnées par `legacy.commerce_enabled` et ne doivent pas être renommées en fonctionnalités immobilières.
+- Les modules visites admin, inbox support et rapports immobiliers sont des travaux de phases ultérieures.
+- Le backend conserve l’autorité sur les droits, les statuts, les transitions, les motifs, les données et l’audit.
+
+### 15.6 Vérification automatisée du commit documentaire
+
+Pour le commit documentaire de cette phase, les workflows GitHub Actions déclenchés sur les commits de tête des PR ont terminé avec succès :
+
+| Dépôt | Workflow | Run | Contrôles annoncés par les étapes |
+|---|---|---:|---|
+| API | LogeFacile API complete integration | `50477240623` | Installation PHP, préparation, validation des routes, suite de régression Laravel complète |
+| API | Laravel quality checks | `50477240599` | Migrations et seed MariaDB 10.4, tests Laravel |
+| Mobile | LogeFacile Mobile complete integration | `50477243846` | Installation Flutter, `flutter analyze`, suite de régression complète |
+| Mobile | Flutter quality checks | `50477243911` | Analyse et tests Flutter |
+
+Ces exécutions attestent que les arbres de code testés sur les commits correspondants passent les workflows cités. Elles ne signifient pas que les modules cibles non encore développés sont déjà testés ou fonctionnels.
+
+### 15.7 Critères de clôture documentaires — état après complément
+
+- [x] Sept domaines et frontières métier définis.
+- [x] Modules et responsabilités décrits.
+- [x] Rôles techniques existants distingués des profils cibles.
+- [x] Permissions existantes distinguées des permissions proposées.
+- [x] Routes API existantes et absentes séparées.
+- [x] Composants Laravel et services existants associés aux capacités confirmées.
+- [x] Écrans, providers et clients API Flutter actuels associés aux capacités confirmées.
+- [x] Écarts entre API, permissions et navigation explicités.
+- [x] Capacités futures associées à des services à réutiliser, écrans cibles et tests d’acceptation.
+- [x] Héritage SHOPPRO et dépendances commerciales signalés sans suppression aveugle.
+- [x] Règles de sécurité, de confidentialité, d’audit et de non-auto-élévation précisées.
+- [x] Workflows CI du commit documentaire API et Mobile vérifiés en succès.
+- [x] Identité des deux documents à vérifier après synchronisation finale.
+- [ ] Tests fonctionnels des modules cibles : hors périmètre de la phase 1, à exécuter lors de leur implémentation.
+- [ ] Validation métier finale des responsabilités des profils délégués : la présente référence conserve ces profils comme proposition et ne prétend pas disposer d’une approbation métier indépendante.
+
+**Conclusion de phase :** la définition fonctionnelle et la traçabilité documentaire sont complétées au niveau d’audit possible sur les branches de référence examinées. La phase 1 ne livre pas les modules futurs ; elle donne une base vérifiable pour les phases d’implémentation. La fusion de ce livrable documentaire ne doit pas être interprétée comme une certification de fonctionnalités administratives non encore construites.
