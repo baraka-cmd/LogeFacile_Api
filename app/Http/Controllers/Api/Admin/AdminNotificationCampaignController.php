@@ -23,12 +23,20 @@ class AdminNotificationCampaignController extends Controller
         $filters = $request->validate([
             'status' => ['nullable', 'in:draft,review_pending,scheduled,processing,sending,sent,partially_sent,partial,failed,cancelled'],
             'audience' => ['nullable', 'in:all,tenant,owner,client,seller'],
+            'search' => ['nullable', 'string', 'max:120'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
             'page' => ['nullable', 'integer', 'min:1'],
         ]);
         $query = NotificationCampaign::query()->with(['creator:id,name', 'approver:id,name']);
         foreach (['status', 'audience'] as $field) {
             if (isset($filters[$field])) $query->where($field, $filters[$field]);
+        }
+        if (! empty($filters['search'])) {
+            $term = '%'.addcslashes($filters['search'], '%_\\\\').'%';
+            $query->where(fn ($builder) => $builder
+                ->where('name', 'like', $term)
+                ->orWhere('title', 'like', $term)
+                ->orWhere('body', 'like', $term));
         }
 
         return response()->json([
