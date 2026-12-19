@@ -36,12 +36,15 @@ return new class extends Migration
 
         Schema::create('listing_review_moderation_events', function (Blueprint $table): void {
             $table->id();
-            $table->foreignId('listing_review_id')
-                ->constrained('listing_reviews')->restrictOnDelete();
-            $table->foreignId('listing_review_report_id')->nullable()
-                ->constrained('listing_review_reports')->nullOnDelete();
-            $table->foreignId('actor_id')->nullable()
-                ->constrained('users')->nullOnDelete();
+            $table->unsignedBigInteger('listing_review_id');
+            $table->unsignedBigInteger('listing_review_report_id')->nullable();
+            $table->unsignedBigInteger('actor_id')->nullable();
+            $table->foreign('listing_review_id', 'lrme_review_fk')
+                ->references('id')->on('listing_reviews')->restrictOnDelete();
+            $table->foreign('listing_review_report_id', 'lrme_report_fk')
+                ->references('id')->on('listing_review_reports')->nullOnDelete();
+            $table->foreign('actor_id', 'lrme_actor_fk')
+                ->references('id')->on('users')->nullOnDelete();
             $table->string('action', 40);
             $table->string('old_status', 20)->nullable();
             $table->string('new_status', 20)->nullable();
