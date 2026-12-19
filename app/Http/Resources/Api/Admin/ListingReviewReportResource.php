@@ -17,6 +17,25 @@ class ListingReviewReportResource extends JsonResource
             'admin_note' => $this->admin_note,
             'created_at' => $this->created_at?->toISOString(),
             'resolved_at' => $this->resolved_at?->toISOString(),
+            'latest_decision' => $this->whenLoaded('moderationEvents', function (): ?array {
+                $event = $this->moderationEvents
+                    ->where('action', '!=', 'report_submitted')
+                    ->last();
+
+                if ($event === null) {
+                    return null;
+                }
+
+                return [
+                    'action' => $event->action,
+                    'old_status' => $event->old_status,
+                    'new_status' => $event->new_status,
+                    'reason_code' => $event->reason_code,
+                    'admin_note' => $event->admin_note,
+                    'agent_name' => $event->actor?->profile?->full_name ?: $event->actor?->name,
+                    'created_at' => $event->created_at?->toISOString(),
+                ];
+            }),
             'reporter' => $this->reporter ? [
                 'id' => $this->reporter->id,
                 'name' => $this->reporter->profile?->full_name ?: $this->reporter->name,
