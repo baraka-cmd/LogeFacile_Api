@@ -102,7 +102,7 @@ class Listing extends Model
                         ->orWhereNull('account_status');
                 })
                 ->whereHas('roles', fn (Builder $roleQuery) => $roleQuery
-                    ->where('roles.name', 'owner')
+                    ->whereIn('roles.name', ['owner', 'seller'])
                     ->where('roles.is_active', true)));
     }
 
