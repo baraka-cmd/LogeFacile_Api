@@ -88,7 +88,7 @@ class FaqCategoriesSeeder extends Seeder
             ->update(['is_active' => false]);
 
         foreach ($categories as $category) {
-            FaqCategory::updateOrCreate(
+            FaqCategory::firstOrCreate(
                 ['slug' => $category['slug']],
                 $category
             );
