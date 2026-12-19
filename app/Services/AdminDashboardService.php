@@ -481,8 +481,19 @@ class AdminDashboardService
 
         usort($events, static function (array $left, array $right): int {
             $byDate = strcmp($right['occurred_at'], $left['occurred_at']);
+            if ($byDate !== 0) {
+                return $byDate;
+            }
 
-            return $byDate !== 0 ? $byDate : strcmp($left['id'], $right['id']);
+            $byType = strcmp($left['type'], $right['type']);
+            if ($byType !== 0) {
+                return $byType;
+            }
+
+            $leftEventId = (int) substr($left['id'], strrpos($left['id'], ':') + 1);
+            $rightEventId = (int) substr($right['id'], strrpos($right['id'], ':') + 1);
+
+            return $leftEventId <=> $rightEventId;
         });
         $offset = ($page - 1) * $perPage;
         $items = array_slice($events, $offset, $perPage);
