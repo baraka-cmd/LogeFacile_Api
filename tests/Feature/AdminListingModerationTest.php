@@ -37,6 +37,32 @@ class AdminListingModerationTest extends TestCase
             ->assertUnprocessable();
     }
 
+    public function test_admin_can_consult_archived_listings_but_cannot_moderate_them_as_active(): void
+    {
+        [$admin, $owner] = $this->createAdminAndOwner();
+        $listing = $this->createListing($owner, 'published', 'available', 'normal');
+        $listing->delete();
+
+        Sanctum::actingAs($admin);
+
+        $this->getJson('/api/v1/admin/annonces?lifecycle_status=archived')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.lifecycle_status', 'archived');
+
+        $this->getJson("/api/v1/admin/annonces/{$listing->id}")
+            ->assertOk()
+            ->assertJsonPath('data.lifecycle_status', 'archived');
+
+        $this->patchJson("/api/v1/admin/annonces/{$listing->id}/moderation", [
+            'action' => 'mark_compliant',
+            'reason_code' => 'archived_listing',
+            'reason' => 'Tentative de modération d’une annonce archivée.',
+        ])->assertStatus(409);
+
+        $this->assertSoftDeleted('annonces', ['id' => $listing->id]);
+    }
+
     public function test_moderation_transitions_are_historized_without_republishing_or_unpublishing(): void
     {
         [$admin, $owner] = $this->createAdminAndOwner();
