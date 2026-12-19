@@ -249,14 +249,21 @@ class OwnerVerificationWorkflowTest extends TestCase
     public function test_owner_can_replace_a_quarantined_file_with_a_clean_document(): void
     {
         $case = $this->createCase();
-        $this->useScannerResult('infected');
-        $infected = $this->upload($case, 'identity_document', 'identity-infected.jpg');
+        $scanner = new class extends OwnerVerificationMalwareScanner {
+            private array $results = ['infected', 'clean', 'clean'];
+            public function scan(string $absolutePath): string
+            {
+                return array_shift($this->results) ?? 'clean';
+            }
+        };
+        app()->instance(OwnerVerificationMalwareScanner::class, $scanner);
 
-        $this->useScannerResult('clean');
+        $infected = $this->upload($case, 'identity_document', 'identity-infected.jpg');
         $replacement = $this->upload($case, 'identity_document', 'identity-clean.jpg', $infected->id);
         $this->upload($case, 'property_right_document', 'property-clean.jpg');
 
         $this->assertSame('superseded', $infected->fresh()->review_status);
+        $this->assertSame('clean', $replacement->scan_status);
         $this->assertStringContainsString('quarantine', $infected->storage_key);
         $this->assertStringNotContainsString('quarantine', $replacement->storage_key);
 
