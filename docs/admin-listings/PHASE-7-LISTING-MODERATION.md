@@ -65,7 +65,9 @@ Un signalement ne modifie jamais automatiquement le statut de modération. Un m�
 
 Le contrôleur administratif ne modifie pas les visites. AdminListingService délègue à VisitService :
 
-- tout retrait annule les demandes en attente et les propositions non confirmées ;
+- tout retrait administratif annule les demandes en attente et les propositions non confirmées ;
+- une dépublication ou un archivage volontaire par le propriétaire annule les demandes en attente via VisitService, mais conserve les visites confirmées ;
+- le passage à rented conserve le comportement existant qui annule les visites futures selon la politique VisitService ;
 - un retrait temporaire conserve les visites confirmées ;
 - un retrait définitif annule aussi les visites confirmées futures ;
 - l'historique et les notifications des participants sont conservés ;
