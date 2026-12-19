@@ -421,8 +421,16 @@ class AdminReportService
             if (!empty($f['status'])) $created->where('status', $f['status']);
             if (!empty($f['listing_id'])) {
                 $created->where('listing_id', (int) $f['listing_id']);
-                $reports->whereHas('review', fn (Builder $q) => $q->where('listing_id', (int) $f['listing_id']));
                 $responses->where('reviews.listing_id', (int) $f['listing_id']);
+            }
+            if (!empty($f['rating'])) $responses->where('reviews.rating', (int) $f['rating']);
+            if (!empty($f['status'])) $responses->where('reviews.status', $f['status']);
+            if (!empty($f['listing_id']) || !empty($f['rating']) || !empty($f['status'])) {
+                $reports->whereHas('review', function (Builder $q) use ($f): void {
+                    if (!empty($f['listing_id'])) $q->where('listing_id', (int) $f['listing_id']);
+                    if (!empty($f['rating'])) $q->where('rating', (int) $f['rating']);
+                    if (!empty($f['status'])) $q->where('status', $f['status']);
+                });
             }
             return [
                 'created' => $created->count(),
