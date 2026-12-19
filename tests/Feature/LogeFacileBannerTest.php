@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Marketing\Banner;
+use Database\Seeders\BannersSeeder;
 use App\Models\User;
 use App\Models\User\Role;
 use Illuminate\Foundation\Testing\RefreshDatabase;
