@@ -142,6 +142,9 @@ class CheckAdminPanelAccess
         if (preg_match('#^users/[^/]+/role$#', $path)) {
             return 'admin.users.manage_roles';
         }
+        if (preg_match('#^users/[^/]+/activity$#', $path)) {
+            return 'admin.users.view_activity';
+        }
         if (preg_match('#^users/[^/]+/suspend$#', $path)) {
             return 'admin.users.suspend';
         }
