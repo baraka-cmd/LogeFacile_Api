@@ -6,158 +6,273 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Admin\StoreNotificationCampaignRequest;
 use App\Models\Admin\AdminLog;
 use App\Models\Support\NotificationCampaign;
+use App\Models\Support\NotificationCampaignDelivery;
 use App\Services\Notification\AdminNotificationCampaignService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpFoundation\Response;
 
 class AdminNotificationCampaignController extends Controller
 {
-    public function __construct(
-        private readonly AdminNotificationCampaignService $campaignService
-    ) {
-    }
+    public function __construct(private readonly AdminNotificationCampaignService $campaignService) {}
 
-    public function index(Request $request)
+    public function index(Request $request): JsonResponse
     {
+        $this->requirePermission($request, 'admin.notifications.manage');
         $filters = $request->validate([
-            'status' => ['nullable', 'in:draft,scheduled,processing,sent,partial,failed,cancelled'],
+            'status' => ['nullable', 'in:draft,review_pending,scheduled,processing,sending,sent,partially_sent,partial,failed,cancelled'],
             'audience' => ['nullable', 'in:all,tenant,owner,client,seller'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
+            'page' => ['nullable', 'integer', 'min:1'],
         ]);
-        $query = NotificationCampaign::query()->with('creator:id,name');
+        $query = NotificationCampaign::query()->with(['creator:id,name', 'approver:id,name']);
         foreach (['status', 'audience'] as $field) {
-            if (isset($filters[$field])) {
-                $query->where($field, $filters[$field]);
-            }
+            if (isset($filters[$field])) $query->where($field, $filters[$field]);
         }
 
         return response()->json([
             'success' => true,
-            'data' => $query->latest()->paginate($filters['per_page'] ?? 25),
+            'data' => $query->latest('id')->paginate($filters['per_page'] ?? 25),
         ]);
     }
 
-    public function store(StoreNotificationCampaignRequest $request)
+    public function store(StoreNotificationCampaignRequest $request): JsonResponse
     {
-        $campaign = DB::transaction(function () use ($request) {
+        $this->requirePermission($request, 'admin.notifications.manage');
+        $data = $request->validated();
+        abort_unless(($data['channels'] ?? []) === ['in_app'], Response::HTTP_UNPROCESSABLE_ENTITY,
+            'Seul le canal intégré à l’application est actuellement configuré.');
+
+        $campaign = DB::transaction(function () use ($request, $data) {
             $campaign = NotificationCampaign::create([
-                ...$request->validated(),
+                ...$data,
                 'created_by' => $request->user()->id,
                 'status' => 'draft',
+                'requires_approval' => $data['audience'] === 'all',
             ]);
             $this->logChange($request, 'create_notification_campaign', $campaign, null, [
-                'title' => $campaign->title,
                 'audience' => $campaign->audience,
                 'channels' => $campaign->channels,
+                'requires_approval' => $campaign->requires_approval,
             ]);
-
             return $campaign;
         });
 
-        return response()->json(['success' => true, 'data' => $campaign], 201);
+        return response()->json(['success' => true, 'data' => $campaign], Response::HTTP_CREATED);
     }
 
-    public function show(int $id)
+    public function show(Request $request, int $id): JsonResponse
     {
+        $this->requirePermission($request, 'admin.notifications.manage');
         $campaign = NotificationCampaign::query()
-            ->with('creator:id,name')
+            ->with(['creator:id,name', 'approver:id,name'])
             ->withCount([
-                'deliveries as pending_deliveries_count' => fn ($query) => $query->where('status', 'pending'),
-                'deliveries as processing_deliveries_count' => fn ($query) => $query->where('status', 'processing'),
-            ])
-            ->findOrFail($id);
+                'deliveries as pending_deliveries_count' => fn ($q) => $q->where('status', 'pending'),
+                'deliveries as processing_deliveries_count' => fn ($q) => $q->where('status', 'processing'),
+                'deliveries as sent_deliveries_count' => fn ($q) => $q->where('status', 'sent'),
+                'deliveries as failed_deliveries_count' => fn ($q) => $q->where('status', 'failed'),
+                'deliveries as skipped_deliveries_count' => fn ($q) => $q->where('status', 'skipped'),
+            ])->findOrFail($id);
 
         return response()->json(['success' => true, 'data' => $campaign]);
     }
 
-    public function update(StoreNotificationCampaignRequest $request, int $id)
+    public function update(StoreNotificationCampaignRequest $request, int $id): JsonResponse
     {
-        $campaign = NotificationCampaign::query()->findOrFail($id);
-        abort_unless($campaign->status === 'draft', 409, 'Seules les campagnes brouillon peuvent être modifiées.');
-        $old = $campaign->only(['title', 'audience', 'channels']);
+        $this->requirePermission($request, 'admin.notifications.manage');
+        $data = $request->validated();
+        abort_unless(($data['channels'] ?? []) === ['in_app'], Response::HTTP_UNPROCESSABLE_ENTITY,
+            'Seul le canal intégré à l’application est actuellement configuré.');
 
-        DB::transaction(function () use ($request, $campaign, $old) {
-            $campaign->update($request->validated());
-            $this->logChange($request, 'update_notification_campaign', $campaign, $old, [
-                'title' => $campaign->title,
-                'audience' => $campaign->audience,
-                'channels' => $campaign->channels,
+        $campaign = DB::transaction(function () use ($request, $id, $data) {
+            $campaign = NotificationCampaign::query()->whereKey($id)->lockForUpdate()->firstOrFail();
+            abort_unless($campaign->status === 'draft', Response::HTTP_CONFLICT,
+                'Seules les campagnes brouillon peuvent être modifiées.');
+            $old = $campaign->only(['title', 'body', 'audience', 'channels']);
+            $campaign->update([
+                ...$data,
+                'requires_approval' => $data['audience'] === 'all',
             ]);
+            $this->logChange($request, 'update_notification_campaign', $campaign, $old,
+                $campaign->only(['title', 'body', 'audience', 'channels', 'requires_approval']));
+            return $campaign->fresh();
         });
 
-        return response()->json(['success' => true, 'data' => $campaign->fresh()]);
+        return response()->json(['success' => true, 'data' => $campaign]);
     }
 
-    public function schedule(Request $request, int $id)
+    public function preview(Request $request, int $id): JsonResponse
     {
+        $this->requirePermission($request, 'admin.notifications.manage');
+        $campaign = NotificationCampaign::query()->findOrFail($id);
+        abort_unless($campaign->status === 'draft', Response::HTTP_CONFLICT,
+            'La prévisualisation est réservée aux brouillons.');
+        $preview = $this->campaignService->preview($campaign->audience);
+        $campaign->forceFill(['last_error' => null])->save();
+
+        return response()->json(['success' => true, 'data' => [
+            'campaign_id' => $campaign->id,
+            ...$preview,
+        ]]);
+    }
+
+    public function submitReview(Request $request, int $id): JsonResponse
+    {
+        $this->requirePermission($request, 'admin.notifications.manage');
+        $campaign = DB::transaction(function () use ($request, $id) {
+            $campaign = NotificationCampaign::query()->whereKey($id)->lockForUpdate()->firstOrFail();
+            abort_unless($campaign->status === 'draft', Response::HTTP_CONFLICT,
+                'Seul un brouillon peut être soumis à vérification.');
+            $campaign->forceFill([
+                'status' => 'review_pending',
+                'review_submitted_at' => now(),
+            ])->save();
+            $this->logChange($request, 'submit_notification_campaign_review', $campaign,
+                ['status' => 'draft'], ['status' => 'review_pending']);
+            return $campaign;
+        });
+        return response()->json(['success' => true, 'data' => $campaign], Response::HTTP_ACCEPTED);
+    }
+
+    public function approve(Request $request, int $id): JsonResponse
+    {
+        $this->requirePermission($request, 'admin.notifications.broadcast');
+        $campaign = DB::transaction(function () use ($request, $id) {
+            $campaign = NotificationCampaign::query()->whereKey($id)->lockForUpdate()->firstOrFail();
+            abort_unless($campaign->status === 'review_pending', Response::HTTP_CONFLICT,
+                'Cette campagne n’est pas en attente d’approbation.');
+            abort_unless((int) $campaign->created_by !== (int) $request->user()->id,
+                Response::HTTP_FORBIDDEN, 'Le créateur ne peut pas approuver sa propre campagne.');
+            $campaign->forceFill([
+                'approved_by' => $request->user()->id,
+                'approved_at' => now(),
+                'review_note' => null,
+                'status' => 'draft',
+            ])->save();
+            $this->logChange($request, 'approve_notification_campaign', $campaign,
+                ['status' => 'review_pending'], ['status' => 'draft', 'approved_by' => $request->user()->id]);
+            return $campaign;
+        });
+        return response()->json(['success' => true, 'data' => $campaign]);
+    }
+
+    public function schedule(Request $request, int $id): JsonResponse
+    {
+        $this->requirePermission($request, 'admin.notifications.broadcast');
         $data = $request->validate(['scheduled_at' => ['required', 'date', 'after:now']]);
-        $campaign = NotificationCampaign::query()->findOrFail($id);
-        abort_unless($campaign->status === 'draft', 409, 'Seules les campagnes brouillon peuvent être programmées.');
-        abort_if(config('queue.default') === 'sync', 503, 'La file d’attente doit être asynchrone pour programmer une campagne.');
+        abort_if(config('queue.default') === 'sync', Response::HTTP_SERVICE_UNAVAILABLE,
+            'Une file asynchrone doit être configurée pour planifier une campagne.');
 
-        DB::transaction(function () use ($request, $campaign, $data) {
-            $campaign->update([
-                'status' => 'scheduled',
-                'scheduled_at' => $data['scheduled_at'],
-            ]);
+        $campaign = DB::transaction(function () use ($request, $id, $data) {
+            $campaign = NotificationCampaign::query()->whereKey($id)->lockForUpdate()->firstOrFail();
+            abort_unless($campaign->status === 'draft', Response::HTTP_CONFLICT,
+                'Seules les campagnes validées peuvent être planifiées.');
+            abort_if($campaign->requires_approval && ! $campaign->approved_at,
+                Response::HTTP_FORBIDDEN, 'Cette campagne doit être approuvée avant sa planification.');
+            $this->campaignService->snapshot($campaign);
+            $campaign->forceFill(['status' => 'scheduled', 'scheduled_at' => $data['scheduled_at']])->save();
             $this->campaignService->dispatch($campaign);
-            $this->logChange($request, 'schedule_notification_campaign', $campaign, [
-                'status' => 'draft',
-            ], [
-                'status' => 'scheduled',
-                'scheduled_at' => $campaign->scheduled_at->toIso8601String(),
-            ]);
+            $this->logChange($request, 'schedule_notification_campaign', $campaign,
+                ['status' => 'draft'], ['status' => 'scheduled', 'scheduled_at' => $campaign->scheduled_at?->toIso8601String()]);
+            return $campaign;
         });
 
-        return response()->json(['success' => true, 'data' => $campaign->fresh()], 202);
+        return response()->json(['success' => true, 'data' => $campaign->fresh()], Response::HTTP_ACCEPTED);
     }
 
-    public function send(Request $request, int $id)
+    public function send(Request $request, int $id): JsonResponse
     {
-        $campaign = NotificationCampaign::query()->findOrFail($id);
-        abort_unless($campaign->status === 'draft', 409, 'Seules les campagnes brouillon peuvent être envoyées.');
-        abort_if(config('queue.default') === 'sync', 503, 'La file d’attente doit être asynchrone pour diffuser une campagne.');
+        $this->requirePermission($request, 'admin.notifications.broadcast');
+        abort_if(config('queue.default') === 'sync', Response::HTTP_SERVICE_UNAVAILABLE,
+            'Une file asynchrone doit être configurée pour diffuser une campagne.');
 
-        DB::transaction(function () use ($request, $campaign) {
-            $campaign->update(['status' => 'processing']);
+        $campaign = DB::transaction(function () use ($request, $id) {
+            $campaign = NotificationCampaign::query()->whereKey($id)->lockForUpdate()->firstOrFail();
+            abort_unless($campaign->status === 'draft', Response::HTTP_CONFLICT,
+                'Seules les campagnes brouillon validées peuvent être lancées.');
+            abort_if($campaign->requires_approval && ! $campaign->approved_at,
+                Response::HTTP_FORBIDDEN, 'Cette campagne doit être approuvée avant son envoi.');
+            $this->campaignService->snapshot($campaign);
+            $campaign->forceFill(['status' => 'processing', 'scheduled_at' => null])->save();
             $this->campaignService->dispatch($campaign);
-            $this->logChange($request, 'send_notification_campaign', $campaign, [
-                'status' => 'draft',
-            ], [
-                'status' => 'processing',
-                'audience' => $campaign->audience,
-            ]);
+            $this->logChange($request, 'send_notification_campaign', $campaign,
+                ['status' => 'draft'], ['status' => 'processing', 'audience_snapshot_at' => $campaign->audience_snapshot_at]);
+            return $campaign;
         });
 
-        return response()->json(['success' => true, 'data' => $campaign->fresh()], 202);
+        return response()->json(['success' => true, 'data' => $campaign->fresh()], Response::HTTP_ACCEPTED);
     }
 
-    public function cancel(Request $request, int $id)
+    public function cancel(Request $request, int $id): JsonResponse
     {
-        $campaign = NotificationCampaign::query()->findOrFail($id);
-        abort_unless(in_array($campaign->status, ['draft', 'scheduled'], true), 409, 'Cette campagne ne peut plus être annulée.');
-        $old = ['status' => $campaign->status];
-
-        DB::transaction(function () use ($request, $campaign, $old) {
-            $campaign->update([
-                'status' => 'cancelled',
-                'scheduled_at' => null,
-            ]);
-            $this->logChange($request, 'cancel_notification_campaign', $campaign, $old, [
-                'status' => 'cancelled',
-            ]);
+        $this->requirePermission($request, 'admin.notifications.broadcast');
+        $campaign = DB::transaction(function () use ($request, $id) {
+            $campaign = NotificationCampaign::query()->whereKey($id)->lockForUpdate()->firstOrFail();
+            abort_unless(in_array($campaign->status, ['draft', 'review_pending', 'scheduled'], true),
+                Response::HTTP_CONFLICT, 'Cette campagne a déjà commencé et ne peut plus être annulée.');
+            $old = ['status' => $campaign->status];
+            $campaign->forceFill(['status' => 'cancelled', 'scheduled_at' => null])->save();
+            $this->logChange($request, 'cancel_notification_campaign', $campaign, $old, ['status' => 'cancelled']);
+            return $campaign;
         });
-
-        return response()->json(['success' => true, 'data' => $campaign->fresh()]);
+        return response()->json(['success' => true, 'data' => $campaign]);
     }
 
-    private function logChange(
-        Request $request,
-        string $action,
-        NotificationCampaign $campaign,
-        ?array $old,
-        ?array $new
-    ): void {
+    public function recipients(Request $request, int $id): JsonResponse
+    {
+        $this->requirePermission($request, 'admin.notifications.manage');
+        $filters = $request->validate([
+            'status' => ['nullable', 'in:pending,processing,sent,failed,skipped'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
+        ]);
+        $campaign = NotificationCampaign::query()->findOrFail($id);
+        $query = NotificationCampaignDelivery::query()
+            ->where('campaign_id', $campaign->id)
+            ->with('user:id,name');
+        if (isset($filters['status'])) $query->where('status', $filters['status']);
+        $deliveries = $query->orderBy('id')->paginate($filters['per_page'] ?? 25);
+        $deliveries->getCollection()->transform(fn ($delivery) => [
+            'id' => $delivery->id,
+            'user' => $delivery->user ? ['id' => $delivery->user->id, 'name' => $delivery->user->name] : null,
+            'status' => $delivery->status,
+            'attempts' => $delivery->attempts,
+            'error_code' => $delivery->error_code,
+            'sent_at' => $delivery->sent_at?->toIso8601String(),
+            'processed_at' => $delivery->processed_at?->toIso8601String(),
+            'delivered_at' => $delivery->delivered_at?->toIso8601String(),
+        ]);
+        return response()->json(['success' => true, 'data' => $deliveries]);
+    }
+
+    public function statistics(Request $request, int $id): JsonResponse
+    {
+        $this->requirePermission($request, 'admin.notifications.manage');
+        $campaign = NotificationCampaign::query()->findOrFail($id);
+        $counts = $campaign->deliveries()->selectRaw('status, COUNT(*) as aggregate')
+            ->groupBy('status')->pluck('aggregate', 'status');
+        return response()->json(['success' => true, 'data' => [
+            'status' => $campaign->status,
+            'total_recipients' => (int) $campaign->total_recipients,
+            'pending' => (int) ($counts['pending'] ?? 0),
+            'processing' => (int) ($counts['processing'] ?? 0),
+            'sent' => (int) ($counts['sent'] ?? 0),
+            'failed' => (int) ($counts['failed'] ?? 0),
+            'skipped' => (int) ($counts['skipped'] ?? 0),
+            'delivery_confirmed' => (int) ($counts['delivered'] ?? 0),
+            'delivery_confirmation_available' => false,
+        ]]);
+    }
+
+    private function requirePermission(Request $request, string $permission): void
+    {
+        $user = $request->user();
+        abort_unless($user && ($user->isAdmin() || $user->hasPermission($permission)),
+            Response::HTTP_FORBIDDEN, 'Vous ne disposez pas de la permission nécessaire.');
+    }
+
+    private function logChange(Request $request, string $action, NotificationCampaign $campaign, ?array $old, ?array $new): void
+    {
         AdminLog::create([
             'user_id' => $request->user()->id,
             'action' => $action,
