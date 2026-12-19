@@ -47,7 +47,7 @@ La ressource publique expose notamment `audience`, `version`, `requires_acceptan
 - `POST /api/v1/admin/legal-documents/{id}/publish`
 - `POST /api/v1/admin/legal-documents/{id}/unpublish`
 
-États de version utilisés : `draft`, `in_review`, `approved`, `scheduled`, `published`, `archived`. Une version publiée n'est pas éditée en place. Le motif de correction est conservé dans `review_note`. La publication immédiate et l'activation programmée sont transactionnelles et auditées. L'exigence d'acceptation est conservée sur chaque version ; la valeur du document logique reflète la version actuellement applicable.
+États de version utilisés : `draft`, `in_review`, `approved`, `scheduled`, `published`, `archived`. Une version publiée n'est pas éditée en place. Le motif de correction est conservé dans `review_note`. La publication immédiate et l'activation programmée sont transactionnelles et auditées. L'exigence d'acceptation est une politique du document logique ; lorsqu'elle est activée, chaque nouvelle version publiée doit être acceptée séparément, car la preuve est indexée par utilisateur, document et numéro de version. Cette politique ne peut pas être modifiée pendant que le document est publié ; il faut d'abord le dépublier.
 
 ## Bannières
 
