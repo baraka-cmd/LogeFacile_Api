@@ -421,6 +421,16 @@ class AdminNotificationManagementTest extends TestCase
     public function test_campaign_view_permission_does_not_grant_campaign_management(): void
     {
         $viewer = $this->createStaff(['admin.notifications.campaigns.view']);
+        $manager = $this->createStaff(['admin.notifications.campaigns.manage']);
+        $campaign = NotificationCampaign::create([
+            'name' => 'Campagne confidentielle',
+            'title' => 'Information',
+            'body' => 'Aperçu réservé aux gestionnaires.',
+            'audience' => 'tenant',
+            'channels' => ['in_app'],
+            'status' => 'draft',
+            'created_by' => $manager->id,
+        ]);
         Sanctum::actingAs($viewer);
 
         $this->getJson('/api/v1/admin/notifications/campaigns')->assertOk();
@@ -431,6 +441,8 @@ class AdminNotificationManagementTest extends TestCase
             'audience' => 'tenant',
             'channels' => ['in_app'],
         ])->assertForbidden();
+        $this->postJson("/api/v1/admin/notifications/campaigns/{$campaign->id}/preview")
+            ->assertForbidden();
     }
 
     public function test_admin_notification_queries_cannot_read_another_staff_members_notifications(): void
