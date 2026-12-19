@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Http\Middleware\CheckAdminPanelAccess;
+use App\Http\Middleware\CheckAdminPermission;
 use App\Models\User;
 use App\Models\User\Role;
 use App\Models\User\Permission;
@@ -26,6 +27,25 @@ class AdminPermissionCatalogTest extends TestCase
         $unknown = array_values(array_diff($referenced, array_keys(AdminPermissionCatalog::all())));
 
         $this->assertSame([], $unknown, 'Le middleware référence des permissions absentes du catalogue.');
+    }
+
+    public function test_canonical_permissions_are_created_by_the_migration(): void
+    {
+        $expected = [
+            'admin.dashboard.view',
+            'admin.listing_reviews.view',
+            'admin.listing_reviews.moderate',
+            'admin.notifications.view',
+            'admin.content.view',
+            'admin.content.manage',
+        ];
+
+        $stored = Permission::query()
+            ->whereIn('name', $expected)
+            ->pluck('name')
+            ->all();
+
+        $this->assertEqualsCanonicalizing($expected, $stored);
     }
 
     public function test_roles_and_permissions_seeder_persists_every_catalog_entry(): void
@@ -137,6 +157,12 @@ class AdminPermissionCatalogTest extends TestCase
 
         $this->assertSame([], array_values(array_diff($assignable, array_keys($all))));
         $this->assertContains('admin.listings.view', $assignable);
+        $this->assertContains('admin.dashboard.view', $assignable);
+        $this->assertContains('admin.listing_reviews.view', $assignable);
+        $this->assertContains('admin.listing_reviews.moderate', $assignable);
+        $this->assertContains('admin.notifications.view', $assignable);
+        $this->assertContains('admin.content.view', $assignable);
+        $this->assertContains('admin.content.manage', $assignable);
         $this->assertContains('admin.listings.manage', $assignable);
         $this->assertContains('admin.banners.view', $assignable);
         $this->assertContains('admin.banners.manage', $assignable);
@@ -156,6 +182,41 @@ class AdminPermissionCatalogTest extends TestCase
         Sanctum::actingAs($this->createAdmin());
 
         $this->getJson('/_tests/admin-unknown-permission')
+            ->assertForbidden()
+            ->assertJsonPath('code', 'FORBIDDEN');
+    }
+
+    public function test_permission_middleware_rejects_non_staff_even_with_admin_permission(): void
+    {
+        Route::middleware(['auth:sanctum', 'admin.permission:admin.users.view'])
+            ->get('/_tests/admin-permission-non-staff', fn () => response()->json(['success' => true]));
+
+        $role = Role::firstOrCreate(
+            ['name' => 'owner'],
+            [
+                'display_name' => 'Propriétaire',
+                'level' => 50,
+                'is_active' => true,
+                'is_system' => true,
+            ],
+        );
+        $permission = Permission::firstOrCreate(
+            ['name' => 'admin.users.view'],
+            [
+                'display_name' => 'Consulter les utilisateurs',
+                'group' => 'users',
+                'action' => 'view',
+                'is_active' => true,
+                'is_system' => true,
+            ],
+        );
+        $role->permissions()->syncWithoutDetaching([$permission->id]);
+
+        $owner = User::factory()->create();
+        $owner->roles()->attach($role->id);
+        Sanctum::actingAs($owner);
+
+        $this->getJson('/_tests/admin-permission-non-staff')
             ->assertForbidden()
             ->assertJsonPath('code', 'FORBIDDEN');
     }
