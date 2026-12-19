@@ -8,6 +8,7 @@ return new class extends Migration
 {
     public function up(): void
     {
+        // Evidence is stored on the private local disk; only authorized download routes expose it.
         if (Schema::hasTable('visit_dispute_evidence')) {
             return;
         }
