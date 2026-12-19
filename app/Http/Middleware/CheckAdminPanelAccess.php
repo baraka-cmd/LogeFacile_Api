@@ -137,11 +137,16 @@ class CheckAdminPanelAccess
         }
 
         if (preg_match('#^listing-review-reports(?:/.*)?$#', $path)) {
-            return in_array($method, ['GET', 'HEAD'], true)
-                ? ['admin.reviews.view', 'admin.reviews.moderate', 'moderate-review']
-                : ['admin.reviews.moderate', 'moderate-review'];
-        }
+            if (in_array($method, ['GET', 'HEAD'], true)) {
+                return ['admin.listing_reviews.view_reports', 'moderate-review'];
+            }
 
+            return match ($request?->input('decision')) {
+                'hide' => ['admin.listing_reviews.hide', 'moderate-review'],
+                'keep' => ['admin.listing_reviews.moderate', 'admin.listing_reviews.restore', 'moderate-review'],
+                default => ['admin.listing_reviews.moderate', 'moderate-review'],
+            };
+        }
         if (preg_match('#^owner-verifications/agents$#', $path) && in_array($method, ['GET', 'HEAD'], true)) {
             return ['admin.owners.verification.view'];
         }
