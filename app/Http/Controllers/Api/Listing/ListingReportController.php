@@ -1,12 +1,12 @@
 <?php
 
-namespace App\\Http\\Controllers\\Api\\Listing;
+namespace App\Http\Controllers\Api\Listing;
 
-use App\\Http\\Controllers\\Controller;
-use App\\Http\\Requests\\Api\\Listing\\StoreListingReportRequest;
-use App\\Models\\Listing;
-use App\\Services\\ListingReportService;
-use Illuminate\\Http\\JsonResponse;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\Listing\StoreListingReportRequest;
+use App\Models\Listing;
+use App\Services\ListingReportService;
+use Illuminate\Http\JsonResponse;
 
 class ListingReportController extends Controller
 {
