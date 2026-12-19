@@ -73,7 +73,7 @@ class LegalDocumentController extends Controller
                     'message' => 'Document introuvable',
                 ], 404);
             }
-            $document = $this->applyEffectiveVersion($document);
+            $document = $publicationService->activateDueVersion($document);
 
             return response()->json([
                 'success' => true,
@@ -117,7 +117,7 @@ class LegalDocumentController extends Controller
                     'message' => 'Document introuvable',
                 ], 404);
             }
-            $document = $this->applyEffectiveVersion($document);
+            $document = $publicationService->activateDueVersion($document);
 
             return response()->json([
                 'success' => true,
