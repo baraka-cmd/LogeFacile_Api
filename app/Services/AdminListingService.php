@@ -22,7 +22,7 @@ class AdminListingService
 
     public function paginate(array $filters): LengthAwarePaginator
     {
-        $query = Listing::query()
+        $query = Listing::withTrashed()
             ->with(['owner.profile', 'owner.latestOwnerVerificationCase', 'image'])
             ->withCount([
                 'reports as open_reports_count' => fn ($reports) => $reports->whereIn('status', ['open', 'in_review']),
@@ -41,7 +41,7 @@ class AdminListingService
             });
         }
 
-        if (! empty($filters['publication_status'])) {
+        if (($filters['lifecycle_status'] ?? null) === 'active') {\n            $query->whereNull('deleted_at');\n        } elseif (($filters['lifecycle_status'] ?? null) === 'archived') {\n            $query->whereNotNull('deleted_at');\n        }\n\n        if (! empty($filters['publication_status'])) {
             $query->where('status', $filters['publication_status']);
         } elseif (! empty($filters['status'])) {
             if ($filters['status'] === 'rented') {
@@ -90,10 +90,10 @@ class AdminListingService
 
     public function statistics(): array
     {
-        $listings = Listing::query();
+        $listings = Listing::withTrashed();
 
         return [
-            'total' => (clone $listings)->count(),
+            'total' => (clone $listings)->count(),\n            'active' => (clone $listings)->whereNull('deleted_at')->count(),\n            'archived' => (clone $listings)->whereNotNull('deleted_at')->count(),
             'drafts' => (clone $listings)->where('status', 'draft')->count(),
             'published' => (clone $listings)->where('status', 'published')->count(),
             'available' => (clone $listings)->where('availability_status', 'available')->count(),
@@ -106,6 +106,16 @@ class AdminListingService
             'removed' => (clone $listings)->where('moderation_status', 'removed')->count(),
             'open_reports' => ListingReport::query()->whereIn('status', ['open', 'in_review'])->count(),
         ];
+    }
+
+    public function findForAdmin(int $listingId): Listing
+    {
+        return Listing::withTrashed()->findOrFail($listingId);
+    }
+
+    public function findActiveForModeration(int $listingId): Listing
+    {
+        return Listing::query()->findOrFail($listingId);
     }
 
     public function detail(Listing $listing): Listing
