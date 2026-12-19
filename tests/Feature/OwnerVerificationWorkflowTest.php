@@ -82,6 +82,13 @@ class OwnerVerificationWorkflowTest extends TestCase
         $identity = $this->upload($case, 'identity_document', 'identity.jpg');
         $authority = $this->upload($case, 'property_right_document', 'property.jpg');
 
+        Storage::disk('local')->assertExists($identity->storage_key);
+        Sanctum::actingAs($this->owner);
+        $this->getJson('/api/v1/owner/verification')
+            ->assertOk()
+            ->assertJsonMissingPath('data.documents.0.storage_key')
+            ->assertJsonMissingPath('data.documents.0.storage_disk');
+
         $this->postJson('/api/v1/owner/verification/' . $case->id . '/submit')
             ->assertOk()
             ->assertJsonPath('data.status', 'submitted');
@@ -110,6 +117,27 @@ class OwnerVerificationWorkflowTest extends TestCase
             'event_type' => 'case_approved',
             'to_status' => 'approved',
         ]);
+    }
+
+    public function test_owner_cannot_create_two_active_verification_cases(): void
+    {
+        Sanctum::actingAs($this->owner);
+        $this->postJson('/api/v1/owner/verification', ['representation_type' => 'owner'])
+            ->assertCreated();
+
+        $this->postJson('/api/v1/owner/verification', ['representation_type' => 'mandatary'])
+            ->assertStatus(409);
+    }
+
+    public function test_upload_rejects_a_file_with_an_unapproved_detected_mime_type(): void
+    {
+        $case = $this->createCase();
+        Sanctum::actingAs($this->owner);
+
+        $this->post('/api/v1/owner/verification/' . $case->id . '/documents', [
+            'document_type' => 'identity_document',
+            'document' => UploadedFile::fake()->create('spoofed.pdf', 10, 'text/plain'),
+        ])->assertUnprocessable();
     }
 
     public function test_mandatary_must_provide_management_authorization_not_property_title(): void
