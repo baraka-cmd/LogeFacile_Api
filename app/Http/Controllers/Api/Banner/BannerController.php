@@ -16,6 +16,8 @@ use Throwable;
 
 class BannerController extends Controller
 {
+    private const MAX_PUBLIC_BANNERS_PER_POSITION = 5;
+
     private const INTERNAL_ROUTES = [
         'owner_registration',
         'owner_dashboard',
@@ -46,7 +48,10 @@ class BannerController extends Controller
             $query->where('target_type', $filters['target_type']);
         }
 
-        $banners = $query->get();
+        $banners = $query->get()
+            ->groupBy('position')
+            ->flatMap(fn ($items) => $items->take(self::MAX_PUBLIC_BANNERS_PER_POSITION))
+            ->values();
 
         return response()->json([
             'success' => true,
@@ -137,6 +142,7 @@ class BannerController extends Controller
                     'audience' => $banner->audience,
                     'position' => $banner->position,
                     'is_active' => (bool) $banner->is_active,
+                    'alt_text' => $banner->alt_text,
                 ]);
                 return $banner;
             });
@@ -164,16 +170,19 @@ class BannerController extends Controller
         ));
 
         $replacedPaths = [];
+        $newPaths = [];
         foreach (['image', 'image_mobile', 'thumbnail'] as $field) {
             if ($request->hasFile($field)) {
                 $oldPath = $banner->{$field};
                 $validated[$field] = $this->storeImage($request, $field);
+                if ($validated[$field]) $newPaths[] = $validated[$field];
                 if ($oldPath) $replacedPaths[] = $oldPath;
             }
         }
 
-        $old = $banner->only(['title', 'audience', 'position', 'sort_order', 'start_date', 'end_date', 'is_active', 'image', 'image_mobile', 'thumbnail']);
-        DB::transaction(function () use ($banner, $validated, $request, $old) {
+        $old = $banner->only(['title', 'audience', 'position', 'sort_order', 'start_date', 'end_date', 'is_active', 'alt_text', 'image', 'image_mobile', 'thumbnail']);
+        try {
+            DB::transaction(function () use ($banner, $validated, $request, $old) {
             $banner->update($validated);
             $this->logChange($request, 'update_banner', $banner, $old, [
                 'title' => $banner->title,
@@ -183,9 +192,14 @@ class BannerController extends Controller
                 'start_date' => $banner->start_date?->toDateString(),
                 'end_date' => $banner->end_date?->toDateString(),
                 'is_active' => (bool) $banner->is_active,
+                'alt_text' => $banner->alt_text,
                 'media_replaced' => array_keys(array_filter($validated, fn ($value, $key) => in_array($key, ['image', 'image_mobile', 'thumbnail'], true), ARRAY_FILTER_USE_BOTH)),
             ]);
-        });
+            });
+        } catch (Throwable $exception) {
+            foreach ($newPaths as $newPath) Storage::disk('public')->delete($newPath);
+            throw $exception;
+        }
         foreach ($replacedPaths as $oldPath) Storage::disk('public')->delete($oldPath);
 
         return response()->json([
