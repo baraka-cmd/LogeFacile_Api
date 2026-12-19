@@ -16,9 +16,23 @@ return new class extends Migration
         });
 
         DB::table('listing_reviews')
-            ->join('annonces', 'annonces.id', '=', 'listing_reviews.listing_id')
-            ->whereNull('listing_reviews.owner_id')
-            ->update(['listing_reviews.owner_id' => DB::raw('annonces.owner_id')]);
+            ->select(['id', 'listing_id'])
+            ->whereNull('owner_id')
+            ->orderBy('id')
+            ->chunkById(500, function ($reviews): void {
+                $ownerIds = DB::table('annonces')
+                    ->whereIn('id', $reviews->pluck('listing_id')->unique()->all())
+                    ->pluck('owner_id', 'id');
+
+                foreach ($reviews as $review) {
+                    $ownerId = $ownerIds[$review->listing_id] ?? null;
+                    if ($ownerId !== null) {
+                        DB::table('listing_reviews')
+                            ->where('id', $review->id)
+                            ->update(['owner_id' => $ownerId]);
+                    }
+                }
+            });
 
         Schema::create('listing_review_moderation_events', function (Blueprint $table): void {
             $table->id();
