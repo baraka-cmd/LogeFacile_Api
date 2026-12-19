@@ -62,7 +62,7 @@ La catégorie est volontairement limitée à des signaux réels disponibles :
 - ticket de support de l’utilisateur avec statut `open`, `pending` ou `reopened` ;
 - signalement d’avis lié à un propriétaire avec statut `open` ou `pending`.
 
-Le projet ne possède pas encore de workflow de vérification administrative du propriétaire ni de relation normalisée « alerte de sécurité de compte ». Ces situations ne sont donc pas inventées ni ajoutées artificiellement au filtre.
+Les rôles historiques seller/client sont reconnus respectivement comme alias owner/tenant, y compris dans la visibilité publique des annonces. Le projet ne possède pas encore de workflow de vérification administrative du propriétaire ni de relation normalisée « alerte de sécurité de compte ». Ces situations ne sont donc pas inventées ni ajoutées artificiellement au filtre.
 
 ## 5. Fiche détaillée et activité immobilière
 
@@ -134,6 +134,12 @@ Les transitions de statut, la révocation des tokens et le journal d’audit son
 
 La révocation Sanctum est faite côté serveur ; supprimer le token local Flutter n’est pas considéré comme suffisant.
 
+### Conséquences explicites pour les annonces et visites
+
+Le scope immobilier `Listing::visibleToPublic()` exige un propriétaire actif avec `account_status=active` (ou ancien statut nul) et un rôle owner. Une désactivation, suspension ou un bannissement retire donc immédiatement ses annonces du catalogue public et empêche de nouvelles demandes de visite via `VisitService::request()`. Les annonces restent dans leur état métier publié/disponible : aucune publication ou suppression n’est déclenchée par l’action sur le compte. Après activation, seules les annonces qui sont toujours publiées, disponibles et non bloquées par la modération redeviennent visibles. Les annonces retirées par modération ne sont pas republiées.
+
+Les visites déjà créées ne sont pas automatiquement annulées par une restriction du compte. Elles restent historisées et doivent être traitées via le workflow de visites/support ; la restriction empêche le propriétaire de répondre tant que son compte n’est pas réactivé. Cette décision évite de supprimer silencieusement des engagements existants.
+
 La restauration Soft Deletes remet le compte en état désactivé. Elle ne republie aucune annonce et ne réactive pas automatiquement les visites.
 
 ## 9. Journal d’audit et confidentialité
@@ -169,6 +175,7 @@ L’administrateur principal conserve le bypass administratif déjà prévu par 
 - création avec lien de définition du mot de passe ;
 - liste blanche de modification ;
 - historique conditionné par permission ;
+- retrait du catalogue public des annonces d’un propriétaire désactivé, puis retour contrôlé après activation ;
 - protection transactionnelle du dernier administrateur opérationnel ;
 - masquage des coordonnées ;
 - activité paginée et permission dédiée.
