@@ -115,7 +115,6 @@ class AdminListingService
                 'owner.profile',
                 'owner.latestOwnerVerificationCase',
                 'images',
-                'moderationEvents.actor:id,name',
             ])
             ->withCount([
                 'visits as visits_total',
