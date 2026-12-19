@@ -266,7 +266,7 @@ class AdminListingReviewModerationTest extends TestCase
         );
         $permissionRole = Role::firstOrCreate(
             ['name' => 'admin_review_test_'.substr(sha1(implode('|', $permissions)), 0, 8)],
-            ['display_name' => 'Permissions de test avis', 'level' => 50, 'is_system' => false],
+            ['display_name' => 'Permissions de test avis', 'level' => 50, 'is_active' => true, 'is_system' => false],
         );
 
         foreach ($permissions as $name) {
