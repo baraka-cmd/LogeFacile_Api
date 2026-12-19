@@ -417,6 +417,8 @@ Route::prefix('v1/admin')->middleware(['auth:sanctum', 'user.active', 'admin.pan
         Route::get('/visits', [AdminReportController::class, 'visits']);
         Route::get('/reviews', [AdminReportController::class, 'reviews']);
         Route::get('/support', [AdminReportController::class, 'support']);
+        Route::get('/{domain}/export', [AdminReportController::class, 'export'])
+            ->whereIn('domain', ['users', 'listings', 'visits', 'reviews', 'support']);
     });
 
     Route::prefix('annonces')->group(function () {
