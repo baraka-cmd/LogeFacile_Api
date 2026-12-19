@@ -74,27 +74,6 @@ class CheckAdminPanelAccess
         }
 
         return $next($request);
-            }
-            $this->recordDeniedAccess($request, $user->id, $path, implode('|', $legalReadPermissions));
-            return response()->json([
-                'success' => false,
-                'message' => 'Vous ne disposez pas de la permission nécessaire.',
-                'code' => 'FORBIDDEN',
-            ], Response::HTTP_FORBIDDEN);
-        }
-
-        $permission = $this->permissionFor($path, $method);
-
-        if (!$permission || !AdminPermissionCatalog::contains($permission) || !$user->hasPermission($permission)) {
-            $this->recordDeniedAccess($request, $user->id, $path, $permission);
-            return response()->json([
-                'success' => false,
-                'message' => 'Vous ne disposez pas de la permission nécessaire.',
-                'code' => 'FORBIDDEN',
-            ], Response::HTTP_FORBIDDEN);
-        }
-
-        return $next($request);
     }
 
     /**
