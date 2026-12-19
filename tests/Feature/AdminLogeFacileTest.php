@@ -110,7 +110,7 @@ class AdminLogeFacileTest extends TestCase
             'is_active' => true,
             'is_system' => true,
         ]);
-        $staffRole->permissions()->attach($permission->id);
+        $staffRole->permissions()->syncWithoutDetaching([$permission->id]);
 
         $owner = User::factory()->create();
         $owner->roles()->attach($ownerRole);
