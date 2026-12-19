@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class ListingReviewReport extends Model
 {
@@ -30,13 +31,13 @@ class ListingReviewReport extends Model
         return $this->belongsTo(User::class, 'owner_id');
     }
 
-    /** @deprecated Use reporter(); retained for existing owner-report code. */
     public function moderationEvents(): HasMany
     {
         return $this->hasMany(ListingReviewModerationEvent::class, 'listing_review_report_id')
             ->orderBy('created_at')->orderBy('id');
     }
 
+    /** @deprecated Use reporter(); retained for existing owner-report code. */
     public function owner(): BelongsTo
     {
         return $this->reporter();
