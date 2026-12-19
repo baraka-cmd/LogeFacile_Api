@@ -49,6 +49,7 @@ class CheckAdminPanelAccess
 
         if (str_starts_with($path, 'legal-documents') && in_array($method, ['GET', 'HEAD'], true)) {
             $legalReadPermissions = [
+                'admin.content.view',
                 'admin.legal.manage',
                 'admin.legal.approve',
                 'admin.legal.publish',
