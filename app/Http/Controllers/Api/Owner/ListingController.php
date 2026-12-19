@@ -34,13 +34,13 @@ class ListingController extends Controller
             ->selectRaw("
                 COUNT(CASE WHEN deleted_at IS NULL THEN 1 END) AS total,
                 SUM(CASE WHEN deleted_at IS NULL AND status = 'published'
-                    AND availability_status = 'available' AND moderation_status = 'normal'
+                    AND availability_status = 'available' AND moderation_status IN ('normal', 'compliant', 'reinstated')
                     THEN 1 ELSE 0 END) AS published_available,
                 SUM(CASE WHEN deleted_at IS NULL AND status = 'draft'
                     THEN 1 ELSE 0 END) AS drafts,
                 SUM(CASE WHEN deleted_at IS NULL AND availability_status = 'rented'
                     THEN 1 ELSE 0 END) AS rented,
-                SUM(CASE WHEN deleted_at IS NULL AND moderation_status IN ('flagged', 'removed')
+                SUM(CASE WHEN deleted_at IS NULL AND moderation_status IN ('pending', 'flagged', 'under_review', 'removed')
                     THEN 1 ELSE 0 END) AS flagged,
                 SUM(CASE WHEN deleted_at IS NOT NULL THEN 1 ELSE 0 END) AS archived
             ")
