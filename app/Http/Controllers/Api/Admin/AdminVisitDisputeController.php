@@ -26,6 +26,7 @@ class AdminVisitDisputeController extends Controller
             'status' => ['nullable', Rule::in(VisitDispute::STATUSES)],
             'category' => ['nullable', Rule::in(VisitDispute::CATEGORIES)],
             'assigned_to' => ['nullable', 'integer', 'exists:users,id'],
+            'visit_id' => ['nullable', 'integer', 'exists:visits,id'],
             'search' => ['nullable', 'string', 'max:120'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
         ]);
@@ -33,6 +34,7 @@ class AdminVisitDisputeController extends Controller
             ->when($filters['status'] ?? null, fn ($q, $v) => $q->where('status', $v))
             ->when($filters['category'] ?? null, fn ($q, $v) => $q->where('category', $v))
             ->when($filters['assigned_to'] ?? null, fn ($q, $v) => $q->where('assigned_to', $v))
+            ->when($filters['visit_id'] ?? null, fn ($q, $v) => $q->where('visit_id', $v))
             ->when($filters['search'] ?? null, function ($q, $term) {
                 $q->where(function ($w) use ($term) {
                     $w->where('description', 'like', '%'.$term.'%')
