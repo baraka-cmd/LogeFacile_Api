@@ -427,7 +427,7 @@ class AdminGovernanceWorkflowTest extends TestCase
             ->assertOk();
         $this->getJson('/api/v1/faqs')
             ->assertOk()
-            ->assertJsonMissing(['question' => 'Comment suivre ma commande ?']);
+            ->assertJsonMissing(['question' => 'Comment demander une visite ?']);
 
         $client = $this->createClient();
         auth()->forgetGuards();
