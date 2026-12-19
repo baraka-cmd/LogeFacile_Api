@@ -329,8 +329,10 @@ class VisitDisputeService
         return DB::transaction(function () use ($dispute, $actor, $recipient, $reason) {
             $locked = VisitDispute::query()->lockForUpdate()->findOrFail($dispute->id);
             $this->ensureOpen($locked);
-            if (!($recipient->isAdmin() || $recipient->hasRole('admin_staff')) || !$recipient->canAccessApplication()) {
-                throw ValidationException::withMessages(['recipient_id' => 'Le destinataire doit être un membre du personnel administratif.']);
+            if (! $recipient->isAdmin() || ! $recipient->canAccessApplication() || $recipient->id === $actor->id) {
+                throw ValidationException::withMessages([
+                    'recipient_id' => 'L’escalade doit être transmise à un administrateur actif distinct de l’agent courant.',
+                ]);
             }
             $old = ['status' => $locked->status, 'escalated_to' => $locked->escalated_to];
             $locked->forceFill(['status' => 'escalated', 'escalated_to' => $recipient->id])->save();
