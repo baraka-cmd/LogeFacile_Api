@@ -179,6 +179,41 @@ class LogeFacileBannerTest extends TestCase
             ->assertJsonPath('data.0.title', 'Visible today');
     }
 
+    public function test_admin_banner_index_filters_audience_and_status_with_pagination(): void
+    {
+        $adminRole = Role::create([
+            'name' => 'admin',
+            'display_name' => 'Administrateur',
+            'is_active' => true,
+        ]);
+        $admin = User::factory()->create();
+        $admin->roles()->attach($adminRole);
+        Sanctum::actingAs($admin);
+
+        foreach ([
+            ['title' => 'Owner active one', 'audience' => 'owner', 'is_active' => true],
+            ['title' => 'Owner active two', 'audience' => 'owner', 'is_active' => true],
+            ['title' => 'Owner inactive', 'audience' => 'owner', 'is_active' => false],
+            ['title' => 'Tenant active', 'audience' => 'tenant', 'is_active' => true],
+        ] as $item) {
+            Banner::create([
+                ...$item,
+                'position' => 'home_top',
+                'target_type' => 'none',
+                'image' => 'banners/'.str($item['title'])->slug().'.webp',
+            ]);
+        }
+
+        $this->getJson('/api/v1/admin/banners?audience=owner&status=active&per_page=1')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('pagination.total', 2)
+            ->assertJsonPath('pagination.current_page', 1)
+            ->assertJsonPath('pagination.last_page', 2)
+            ->assertJsonPath('data.0.audience', 'owner')
+            ->assertJsonPath('data.0.is_active', true);
+    }
+
     public function test_admin_can_create_banner_with_secure_destination_and_image(): void
     {
         Storage::fake('public');
