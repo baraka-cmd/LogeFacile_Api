@@ -14,6 +14,7 @@ use App\Services\VisitService;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -278,6 +279,59 @@ class AdminSettingsCenterTest extends TestCase
             'setting_key' => 'site_name',
             'change_type' => 'activation',
             'new_value' => 'true',
+        ]);
+    }
+
+    public function test_logo_upload_uses_server_generated_storage_path_and_audit_history(): void
+    {
+        $generalRole = Role::firstOrCreate(
+            ['name' => 'admin_settings_logo_phase13'],
+            ['display_name' => 'Gestionnaire du logo', 'is_active' => true, 'level' => 80, 'is_system' => false],
+        );
+        $generalPermission = Permission::where('name', 'admin.settings.general.update')->firstOrFail();
+        $generalRole->permissions()->sync([$generalPermission->id]);
+        $this->staff->roles()->attach($generalRole);
+
+        $this->setting('site_logo', '', 'general', 'file', true);
+        Storage::fake('public');
+        Sanctum::actingAs($this->staff);
+
+        $response = $this->postJson('/api/v1/admin/settings/logo', [
+            'logo' => UploadedFile::fake()->image('platform-logo.png', 256, 256),
+            'reason' => 'Mise à jour de l’identité visuelle.',
+            'expected_version' => 1,
+        ])->assertOk();
+
+        $path = $response->json('data.setting.value');
+        $this->assertStringStartsWith('platform/branding/logo-', $path);
+        Storage::disk('public')->assertExists($path);
+        $this->assertDatabaseHas('setting_history', [
+            'setting_key' => 'site_logo',
+            'reason' => 'Mise à jour de l’identité visuelle.',
+            'change_type' => 'value',
+        ]);
+    }
+
+    public function test_listing_service_rejects_a_currency_disabled_by_the_platform(): void
+    {
+        $ownerRole = Role::firstOrCreate(['name' => 'owner'], ['display_name' => 'Propriétaire', 'is_active' => true]);
+        $owner = User::factory()->create(['is_active' => true]);
+        $owner->roles()->attach($ownerRole);
+        $this->setting('real_estate.allowed_currencies', json_encode(['USD']), 'real_estate', 'json');
+
+        try {
+            app(ListingService::class)->create([
+                'title' => 'Logement test',
+                'currency' => 'CDF',
+            ], $owner->id);
+            $this->fail('La devise désactivée aurait dû être refusée.');
+        } catch (\\Illuminate\\Validation\\ValidationException $exception) {
+            $this->assertArrayHasKey('currency', $exception->errors());
+        }
+
+        $this->assertDatabaseMissing('listings', [
+            'owner_id' => $owner->id,
+            'currency' => 'CDF',
         ]);
     }
 
