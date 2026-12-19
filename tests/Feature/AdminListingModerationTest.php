@@ -129,7 +129,7 @@ class AdminListingModerationTest extends TestCase
     public function test_tenant_listing_report_is_separate_from_moderation_and_can_be_resolved(): void
     {
         [$admin, $owner] = $this->createAdminAndOwner();
-        $tenantRole = Role::create([
+        $tenantRole = Role::firstOrCreate([
             'name' => 'tenant',
             'display_name' => 'Locataire',
             'is_active' => true,
@@ -197,12 +197,12 @@ class AdminListingModerationTest extends TestCase
 
     public function test_admin_staff_needs_the_specific_permission_to_remove_a_listing(): void
     {
-        $staffRole = Role::create([
+        $staffRole = Role::firstOrCreate([
             'name' => 'admin_staff',
             'display_name' => 'Personnel administratif',
             'is_active' => true,
         ]);
-        $ownerRole = Role::create([
+        $ownerRole = Role::firstOrCreate([
             'name' => 'owner',
             'display_name' => 'Propriétaire',
             'is_active' => true,
@@ -213,7 +213,7 @@ class AdminListingModerationTest extends TestCase
         $owner->roles()->attach($ownerRole);
         $listing = $this->createListing($owner, 'published', 'available', 'normal');
 
-        $view = Permission::create([
+        $view = Permission::firstOrCreate([
             'name' => 'admin.listings.view',
             'display_name' => 'Consulter les annonces',
             'group' => 'listings',
@@ -247,7 +247,7 @@ class AdminListingModerationTest extends TestCase
     public function test_owner_unpublishing_cancels_pending_visits_but_preserves_confirmed_visits(): void
     {
         [, $owner] = $this->createAdminAndOwner();
-        $tenantRole = Role::create([
+        $tenantRole = Role::firstOrCreate([
             'name' => 'tenant',
             'display_name' => 'Locataire',
             'is_active' => true,
@@ -291,7 +291,7 @@ class AdminListingModerationTest extends TestCase
     public function test_temporary_removal_preserves_confirmed_visits_and_permanent_removal_cancels_future_visits(): void
     {
         [$admin, $owner] = $this->createAdminAndOwner();
-        $tenantRole = Role::create([
+        $tenantRole = Role::firstOrCreate([
             'name' => 'tenant',
             'display_name' => 'Locataire',
             'is_active' => true,
@@ -469,12 +469,12 @@ class AdminListingModerationTest extends TestCase
 
     private function createAdminAndOwner(): array
     {
-        $adminRole = Role::create([
+        $adminRole = Role::firstOrCreate([
             'name' => 'admin',
             'display_name' => 'Administrateur',
             'is_active' => true,
         ]);
-        $ownerRole = Role::create([
+        $ownerRole = Role::firstOrCreate([
             'name' => 'owner',
             'display_name' => 'Propriétaire',
             'is_active' => true,
