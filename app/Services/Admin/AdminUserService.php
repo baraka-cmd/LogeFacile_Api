@@ -37,18 +37,20 @@ class AdminUserService
         if (!empty($filters['search'])) {
             $search = trim($filters['search']);
 
-            $query->where(function (Builder $builder) use ($search): void {
-                $builder->where('users.name', 'like', "%{$search}%")
-                    ->orWhere('users.email', 'like', "%{$search}%")
-                    ->orWhereHas('profile', fn (Builder $profile) => $profile
-                        ->where('phone', 'like', "%{$search}%")
-                        ->orWhere('first_name', 'like', "%{$search}%")
-                        ->orWhere('last_name', 'like', "%{$search}%"));
-
-                if (ctype_digit($search)) {
-                    $builder->orWhere('users.id', (int) $search);
-                }
-            });
+            // Si la saisie correspond à un ID existant, l’ID exact prévaut.
+            // Sinon, la recherche textuelle couvre nom, email, téléphone et nom de profil.
+            if (ctype_digit($search) && User::query()->whereKey((int) $search)->exists()) {
+                $query->whereKey((int) $search);
+            } else {
+                $query->where(function (Builder $builder) use ($search): void {
+                    $builder->where('users.name', 'like', "%{$search}%")
+                        ->orWhere('users.email', 'like', "%{$search}%")
+                        ->orWhereHas('profile', fn (Builder $profile) => $profile
+                            ->where('phone', 'like', "%{$search}%")
+                            ->orWhere('first_name', 'like', "%{$search}%")
+                            ->orWhere('last_name', 'like', "%{$search}%"));
+                });
+            }
         }
 
         if (!empty($filters['profile_type'])) {
