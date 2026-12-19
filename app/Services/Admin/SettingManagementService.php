@@ -5,15 +5,103 @@ namespace App\Services\Admin;
 use App\Models\Admin\AdminLog;
 use App\Models\Admin\Setting;
 use App\Models\Admin\SettingHistory;
+use App\Models\User;
 use App\Support\PlatformSettingRegistry;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class SettingManagementService
 {
+    /**
+     * Retourne uniquement les paramètres connus et lisibles par l'utilisateur.
+     */
+    public function visibleSettings(User $user, ?string $domain = null, array $filters = []): Collection
+    {
+        $definitions = PlatformSettingRegistry::definitions();
+        $keys = array_keys($definitions);
+        if ($domain !== null && $domain !== '') {
+            $keys = array_keys(array_filter(
+                $definitions,
+                fn (array $definition) => ($definition['domain'] ?? null) === $domain,
+            ));
+        }
+
+        $query = Setting::query()->whereIn('key', $keys);
+        if (array_key_exists('is_public', $filters) && $filters['is_public'] !== null) {
+            $query->where('is_public', (bool) $filters['is_public']);
+        }
+        if (array_key_exists('is_active', $filters) && $filters['is_active'] !== null) {
+            $query->where('is_active', (bool) $filters['is_active']);
+        }
+
+        return $query->orderBy('group')->orderBy('key')->get()
+            ->filter(fn (Setting $setting) => ! PlatformSettingRegistry::isSecret($setting->key)
+                && PlatformSettingRegistry::canView($user, $setting->key))
+            ->values();
+    }
+
+    public function publicSettings(User $user): Collection
+    {
+        $publicKeys = array_keys(array_filter(
+            PlatformSettingRegistry::definitions(),
+            fn (array $definition) => ($definition['public'] ?? false) === true,
+        ));
+
+        return Setting::query()
+            ->whereIn('key', $publicKeys)
+            ->where('is_public', true)
+            ->where('is_active', true)
+            ->orderBy('group')
+            ->orderBy('key')
+            ->get()
+            ->filter(fn (Setting $setting) => ! PlatformSettingRegistry::isSecret($setting->key)
+                && PlatformSettingRegistry::canView($user, $setting->key))
+            ->values();
+    }
+
+    public function findVisibleSetting(User $user, string $key): ?Setting
+    {
+        $setting = Setting::query()->where('key', $key)->first();
+        if ($setting === null || ! PlatformSettingRegistry::isEditable($key)
+            || PlatformSettingRegistry::isSecret($key)) {
+            return null;
+        }
+
+        abort_unless(PlatformSettingRegistry::canView($user, $key), 403);
+
+        return $setting;
+    }
+
+    public function history(Setting $setting, int $limit = 100): Collection
+    {
+        return SettingHistory::query()
+            ->with('changedBy:id,name,email')
+            ->where('setting_key', $setting->key)
+            ->orderByDesc('effective_at')
+            ->limit(max(1, min($limit, 100)))
+            ->get();
+    }
+
+    public function statistics(User $user): array
+    {
+        $visible = $this->visibleSettings($user);
+
+        return [
+            'total' => $visible->count(),
+            'public' => $visible->where('is_public', true)->count(),
+            'private' => $visible->where('is_public', false)->count(),
+            'active' => $visible->where('is_active', true)->count(),
+            'groups' => $visible
+                ->groupBy(fn (Setting $setting) => PlatformSettingRegistry::definition($setting->key)['domain'])
+                ->map(fn (Collection $items) => $items->count())
+                ->toArray(),
+        ];
+    }
+
     public function update(
         Request $request,
         Setting $setting,
