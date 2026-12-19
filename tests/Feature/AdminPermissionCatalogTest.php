@@ -312,7 +312,7 @@ class AdminPermissionCatalogTest extends TestCase
 
         $this->getJson('/_tests/admin-inactive-account')
             ->assertForbidden()
-            ->assertJsonPath('code', 'FORBIDDEN');
+            ->assertJsonPath('code', 'ACCOUNT_INACTIVE');
     }
 
     public function test_owner_and_tenant_cannot_enter_admin_panel_even_if_permission_is_attached(): void
