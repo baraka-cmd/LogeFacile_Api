@@ -107,3 +107,32 @@ Ne pas exécuter `migrate:fresh`, `db:wipe` ou les migrations sur une base utile
 
 PR API : https://github.com/baraka-cmd/LogeFacile_Api/pull/34
 PR Flutter : https://github.com/baraka-cmd/LogeFacile_Mobile/pull/44
+
+
+## Contrôle des 21 critères d'acceptation
+
+| # | Critère | État |
+|---:|---|---|
+| 1 | Rôles et permissions existants inventoriés | Vérifié |
+| 2 | Sens de `admin` et `admin_staff` documenté | Vérifié |
+| 3 | Permissions historiques classifiées sans conversion automatique | Vérifié |
+| 4 | Catalogue canonique centralisé | Implémenté et testé |
+| 5 | Toutes les routes `admin.panel` mappées vers le catalogue | Test automatisé réussi |
+| 6 | Permissions attribuables limitées au catalogue | Test automatisé réussi |
+| 7 | Liste divergente `MANAGEABLE_PERMISSIONS` supprimée | Vérifié |
+| 8 | Permissions/routes inconnues refusées | Test automatisé réussi |
+| 9 | Élévation et auto-attribution des privilèges bloquées | Tests automatisés réussis |
+| 10 | Rôles système, compte racine et dernier administrateur protégés | Tests automatisés réussis |
+| 11 | Permissions sensibles séparées lorsque le workflow le permet | Implémenté ; certains anciens droits restent compatibles pendant la transition |
+| 12 | Migrations add-only et conservation des affectations/journaux | Migration MariaDB 10.4 réussie ; comparaison sur copie de données réelles et répétition du rollback encore requises |
+| 13 | Capacités effectives exposées par le profil API existant | Vérifié dans `UserResource` |
+| 14 | Écran Flutter utilise les données réelles de l'API | Implémenté ; tests Flutter ciblés réussis |
+| 15 | Révocation effective en session et actualisation du profil | Backend réévalue chaque requête ; Flutter actualise au retour au premier plan |
+| 16 | Contrôles des ressources et transitions métier | Contrôleur des signalements vérifie existence/état et verrouille la résolution |
+| 17 | Réponses 401, 403 et 404 distinguées | Couverture API existante et tests de refus ; vérification manuelle finale requise |
+| 18 | Tests couvrant admin, personnel, locataire, propriétaire et invité | Couverture API réussie |
+| 19 | Tentatives d'élévation de privilèges refusées | Tests automatisés réussis |
+| 20 | Régressions des fonctionnalités existantes | API complète réussie ; suite Flutter complète en cours |
+| 21 | Deux dépôts validés et documentation à jour | API validée ; validation Flutter complète encore en cours |
+
+**Lecture du statut :** les contrôles backend sont validés par CI. La Phase 3 ne doit pas être déclarée livrée à 100 % avant la réussite de la suite Flutter complète, la comparaison avant/après sur une copie de la base contenant les affectations historiques et la répétition du rollback.
