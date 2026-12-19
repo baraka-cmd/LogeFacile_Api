@@ -350,9 +350,9 @@ class AdminSettingController extends Controller
                     $this->assertEditable($setting);
                     $this->validateTypedValue($setting, $item['value']);
                     $effectiveAt = $item['effective_at'] ?? null;
-                    if ($effectiveAt && !$this->isFinancialSetting($setting)) {
+                    if ($effectiveAt) {
                         throw ValidationException::withMessages([
-                            'settings' => 'Une date d’effet est réservée aux paramètres financiers.',
+                            'settings' => 'La programmation des paramètres n’est pas activée dans LogeFacile.',
                         ]);
                     }
                     $this->applySettingUpdate($request, $setting, $item['value'], $effectiveAt, $item['reason'] ?? null, $item['expected_updated_at'] ?? null, $item['expected_version'] ?? null);
