@@ -144,7 +144,7 @@ class AdminNotificationCampaignController extends Controller
 
     public function preview(Request $request, int $id): JsonResponse
     {
-        $this->requireCampaignView($request);
+        $this->requireCampaignManage($request);
         $campaign = NotificationCampaign::query()->findOrFail($id);
         abort_unless($campaign->status === 'draft', Response::HTTP_CONFLICT,
             'La prévisualisation est réservée aux brouillons.');
