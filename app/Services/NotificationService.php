@@ -67,10 +67,13 @@ class NotificationService
                 ->where('account_status', 'active')
                 ->whereHas('roles', fn ($roles) => $roles
                     ->where('roles.is_active', true)
-                    ->where('roles.name', 'admin_staff'))
-                ->whereHas('roles.permissions', fn ($permissions) => $permissions
-                    ->where('permissions.is_active', true)
-                    ->where('permissions.name', 'admin.support.view'))
+                    ->whereIn('roles.name', ['admin', 'admin_staff']))
+                ->where(function ($query) {
+                    $query->whereHas('roles', fn ($roles) => $roles->where('roles.name', 'admin'))
+                        ->orWhereHas('roles.permissions', fn ($permissions) => $permissions
+                            ->where('permissions.is_active', true)
+                            ->where('permissions.name', 'admin.support.view'));
+                })
                 ->get();
 
         foreach ($recipients as $recipient) {
@@ -102,10 +105,13 @@ class NotificationService
             ->where('account_status', 'active')
             ->whereHas('roles', fn ($roles) => $roles
                 ->where('roles.is_active', true)
-                ->where('roles.name', 'admin_staff'))
-            ->whereHas('roles.permissions', fn ($permissions) => $permissions
-                ->where('permissions.is_active', true)
-                ->where('permissions.name', 'admin.support.view'))
+                ->whereIn('roles.name', ['admin', 'admin_staff']))
+            ->where(function ($query) {
+                $query->whereHas('roles', fn ($roles) => $roles->where('roles.name', 'admin'))
+                    ->orWhereHas('roles.permissions', fn ($permissions) => $permissions
+                        ->where('permissions.is_active', true)
+                        ->where('permissions.name', 'admin.support.view'));
+            })
             ->get();
 
         foreach ($staff as $recipient) {
