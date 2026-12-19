@@ -57,6 +57,7 @@ Le logo ne peut pas être modifié par l'envoi d'un chemin arbitraire. Laravel v
 | `real_estate.minimum_description_length` | entier / 10 | 10–10000 | publication et validation d'annonce | prochaines validations |
 | `real_estate.require_photo_for_publication` | booléen / true | booléen strict | ListingService | prochaines publications |
 | `real_estate.visit_request_validity_hours` | entier / 48 | 1–168 heures | VisitService et ExpireStaleVisits | uniquement les nouvelles demandes |
+| `real_estate.visit_response_target_hours` | entier / 24 | 1–168 heures | statistiques de supervision de AdminVisitController | indicateur uniquement, sans expiration automatique |
 
 L'échéance d'une demande est enregistrée dans `visits.expires_at` lors de sa création. Une modification ultérieure du paramètre ne recalcule pas les demandes déjà ouvertes. Les anciennes visites sans échéance conservent le mécanisme de repli historique basé sur la configuration serveur.
 
