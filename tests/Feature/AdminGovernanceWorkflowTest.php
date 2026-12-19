@@ -29,7 +29,6 @@ class AdminGovernanceWorkflowTest extends TestCase
                     'group' => 'admin',
                     'action' => 'manage',
                     'is_active' => true,
-                    'is_system' => true,
                 ]
             );
         }
