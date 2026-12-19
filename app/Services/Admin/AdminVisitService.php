@@ -50,10 +50,9 @@ class AdminVisitService
             $query->whereHas('listing', fn (Builder $q) => $q->where('neighborhood', 'like', '%'.$filters['neighborhood'].'%'));
         }
         if (array_key_exists('has_dispute', $filters)) {
-            $query->whereHas('disputes', function (Builder $q) use ($filters) {
-                if ($filters['has_dispute']) $q->whereNotIn('status', ['resolved', 'dismissed']);
-            });
-            if (!$filters['has_dispute']) $query->whereDoesntHave('disputes');
+            $hasDispute = filter_var($filters['has_dispute'], FILTER_VALIDATE_BOOLEAN);
+            if ($hasDispute) $query->whereHas('disputes', fn (Builder $q) => $q->whereNotIn('status', ['resolved', 'dismissed']));
+            else $query->whereDoesntHave('disputes');
         }
         if (!empty($filters['dispute_status'])) {
             $query->whereHas('disputes', fn (Builder $q) => $q->where('status', $filters['dispute_status']));
