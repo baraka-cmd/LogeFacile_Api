@@ -177,6 +177,53 @@ class AdminNotificationManagementTest extends TestCase
         Queue::assertPushed(SendNotificationCampaignJob::class);
     }
 
+
+    public function test_campaign_distribution_respects_platform_announcement_preferences(): void
+    {
+        $role = Role::create([
+            'name' => 'tenant',
+            'display_name' => 'Locataire',
+            'level' => 10,
+            'is_active' => true,
+            'is_system' => true,
+        ]);
+        $tenant = User::create([
+            'name' => 'Locataire sans campagne',
+            'email' => 'campaign-optout@logefacile.test',
+            'password' => 'password',
+            'is_active' => true,
+            'account_status' => 'active',
+        ]);
+        $tenant->roles()->attach($role->id);
+        \\Illuminate\\Support\\Facades\\DB::table('user_notification_preferences')->insert([
+            'user_id' => $tenant->id,
+            'event_key' => 'platform_announcements',
+            'in_app_enabled' => false,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $campaign = NotificationCampaign::create([
+            'name' => 'Campagne désactivée',
+            'title' => 'Information',
+            'body' => 'Ce compte a désactivé les annonces.',
+            'audience' => 'tenant',
+            'channels' => ['in_app'],
+            'status' => 'processing',
+        ]);
+
+        app(AdminNotificationCampaignService::class)->snapshot($campaign);
+        (new SendNotificationCampaignJob($campaign->id))
+            ->handle(app(CampaignAudienceService::class));
+
+        $this->assertDatabaseHas('notification_campaign_deliveries', [
+            'campaign_id' => $campaign->id,
+            'user_id' => $tenant->id,
+            'status' => 'skipped',
+            'error_code' => 'PREFERENCE_DISABLED',
+        ]);
+        $this->assertDatabaseMissing('notifications', ['user_id' => $tenant->id]);
+    }
+
     public function test_campaign_audience_is_frozen_before_new_users_register(): void
     {
         $role = Role::create([
