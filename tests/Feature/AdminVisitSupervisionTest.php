@@ -201,6 +201,59 @@ class AdminVisitSupervisionTest extends TestCase
             ->assertJsonPath('pagination.total', 0);
     }
 
+    public function test_admin_can_open_assign_and_request_participant_explanations(): void
+    {
+        $staff = $this->staff([
+            'admin.visits.view_details',
+            'admin.visit_disputes.view',
+            'admin.visit_disputes.open',
+            'admin.visit_disputes.assign',
+            'admin.visit_disputes.request_information',
+        ]);
+        $assigneeRole = Role::firstOrCreate(
+            ['name' => 'admin_staff'],
+            ['display_name' => 'Personnel administratif', 'level' => 80, 'is_active' => true, 'is_system' => true],
+        );
+        $assignee = User::factory()->create(['is_active' => true, 'account_status' => 'active']);
+        $assignee->roles()->attach($assigneeRole->id);
+
+        Sanctum::actingAs($staff);
+        $opened = $this->postJson('/api/v1/admin/visits/'.$this->visit->id.'/disputes', [
+            'category' => 'other',
+            'description' => 'Un incident signalé nécessite une investigation administrative.',
+        ])->assertCreated();
+        $disputeId = $opened->json('data.id');
+
+        $this->patchJson('/api/v1/admin/visit-disputes/'.$disputeId.'/assignment', [
+            'assigned_to' => $assignee->id,
+        ])->assertOk()->assertJsonPath('data.assigned_to', $assignee->id);
+
+        $request = $this->postJson('/api/v1/admin/visit-disputes/'.$disputeId.'/requests', [
+            'recipient_id' => $this->tenant->id,
+            'body' => 'Veuillez expliquer les circonstances de cette visite.',
+        ])->assertCreated();
+        $messageId = $request->json('data.id');
+
+        Sanctum::actingAs($this->tenant);
+        $this->postJson('/api/v1/visit-dispute-messages/'.$messageId.'/response', [
+            'body' => 'Je confirme avoir participé à la visite et voici mon explication.',
+        ])->assertCreated();
+
+        $this->assertDatabaseHas('visit_disputes', [
+            'id' => $disputeId,
+            'assigned_to' => $assignee->id,
+            'status' => 'under_review',
+        ]);
+        $this->assertDatabaseHas('visit_dispute_events', [
+            'dispute_id' => $disputeId,
+            'event_type' => 'assigned',
+        ]);
+        $this->assertDatabaseMissing('visit_dispute_messages', [
+            'id' => $messageId,
+            'responded_at' => null,
+        ]);
+    }
+
     public function test_resolution_is_audited_and_never_rewrites_the_visit_history(): void
     {
         $dispute = VisitDispute::create([
