@@ -417,7 +417,7 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'user.active'])->group(function
 // ============================================
 Route::prefix('v1/admin')->middleware(['auth:sanctum', 'user.active', 'admin.panel'])->group(function () {
 
-    Route::prefix('listing-review-reports')->group(function () {
+    Route::prefix('listing-reports')->group(function () {\n        Route::get('/', [AdminListingReportController::class, 'index']);\n        Route::get('/{report}', [AdminListingReportController::class, 'show'])->whereNumber('report');\n        Route::post('/{report}/assign', [AdminListingReportController::class, 'assign'])->whereNumber('report');\n        Route::post('/{report}/resolve', [AdminListingReportController::class, 'resolve'])->whereNumber('report');\n        Route::post('/{report}/dismiss', [AdminListingReportController::class, 'dismiss'])->whereNumber('report');\n    });\n\n    Route::prefix('listing-review-reports')->group(function () {
         Route::get('/', [AdminListingReviewController::class, 'reports']);
         Route::post('/{report}/resolve', [AdminListingReviewController::class, 'resolve'])
             ->whereNumber('report');
