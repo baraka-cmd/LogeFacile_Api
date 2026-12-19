@@ -52,7 +52,7 @@ class AdminListingService
                     $listing,
                     $listing->moderation_status === 'normal' ? 'published' : 'hidden',
                 );
-            } catch (\\Throwable $notificationException) {
+            } catch (\Throwable $notificationException) {
                 report($notificationException);
             }
         }
