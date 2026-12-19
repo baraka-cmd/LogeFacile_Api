@@ -61,6 +61,10 @@ Ces limites sont retournées dans `unavailable_metrics`, au lieu de produire des
 
 Les rapports renvoient `domain`, `period`, `generated_at`, `summary`, `comparison`, `rows`, `series`, `breakdown`, `definitions` et `unavailable_metrics`. `rows` est une pagination serveur (`data`, `current_page`, `last_page`, `per_page`, `total`) et ne contient que les champs nécessaires à la lecture du rapport. La comparaison reprend une durée identique immédiatement précédente et ne compare que les métriques d’événements ; si la période précédente vaut zéro, `change_percent` est `null` plutôt qu’un pourcentage artificiel. Les séries contiennent des périodes sans événement avec la valeur zéro. Les indicateurs d'état courants sont distincts des événements produits pendant la période.
 
+## Indexation ciblée
+
+Après inventaire des index existants, une migration ajoute des index ciblés sur les dates de création/publication, les transitions de visite, les signalements, les dates de résolution et les messages humains de support. Les index existants sur les avis, le catalogue public, les visites actives et les tickets sont conservés ; aucun doublon d’index avis n’est ajouté. Les plans `EXPLAIN` et temps de réponse doivent encore être mesurés sur une copie représentative de la base de production avant de décider d’un cache ou d’agrégats matérialisés.
+
 ## Exports
 
 Les exports contiennent les agrégats, comparaisons de périodes, séries, répartitions, définitions et limites du rapport. Ils n'exportent pas les contenus de tickets, coordonnées personnelles ou identifiants de comptes. Les valeurs textuelles susceptibles d'être interprétées comme des formules de tableur sont neutralisées avant CSV/XLSX. Les routes d'export exigent la permission d'export et la permission de lecture du domaine.
