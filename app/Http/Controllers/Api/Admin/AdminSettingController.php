@@ -320,6 +320,7 @@ class AdminSettingController extends Controller
                 'effective_at' => ['nullable', 'date', 'after:now'],
                 'reason' => ['nullable', 'string', 'max:500'],
                 'expected_updated_at' => ['nullable', 'date'],
+                'expected_version' => ['nullable', 'integer', 'min:1'],
             ]);
 
             $this->validateTypedValue($setting, $validated['value']);
@@ -430,6 +431,7 @@ class AdminSettingController extends Controller
                 'settings.*.effective_at' => ['nullable', 'date', 'after:now'],
                 'settings.*.reason' => ['nullable', 'string', 'max:500'],
                 'settings.*.expected_updated_at' => ['nullable', 'date'],
+                'settings.*.expected_version' => ['nullable', 'integer', 'min:1'],
             ]);
 
             $count = DB::transaction(function () use ($data, $request, $group) {
