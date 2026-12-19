@@ -244,6 +244,34 @@ class AdminListingReviewModerationTest extends TestCase
             ->assertJsonPath('data.media_access_allowed', true);
     }
 
+    public function test_review_images_are_private_and_hidden_review_media_requires_sensitive_permission(): void
+    {
+        Storage::fake('local');
+        Storage::disk('local')->put('listing-reviews/review-proof.jpg', 'review-proof');
+
+        $image = ListingReviewImage::create([
+            'listing_review_id' => $this->review->id,
+            'image_path' => 'listing-reviews/review-proof.jpg',
+            'position' => 0,
+        ]);
+
+        $url = route('listing-review-images.show', ['image' => $image->id]);
+
+        $this->get($url)->assertOk()->assertSee('review-proof');
+
+        $this->review->update(['status' => 'hidden']);
+        $this->get($url)->assertNotFound();
+
+        $staff = $this->staffWith([
+            'admin.listing_reviews.view',
+            'admin.listing_reviews.view_details',
+            'admin.listing_reviews.view_sensitive_data',
+        ]);
+        Sanctum::actingAs($staff);
+
+        $this->get($url)->assertOk()->assertSee('review-proof');
+    }
+
     public function test_staff_without_hide_permission_cannot_hide_a_review(): void
     {
         $staff = $this->staffWith([
