@@ -88,6 +88,11 @@ class AboutController extends Controller
         $phone = $value('contact_phone');
         $phone = is_string($phone) && trim($phone) !== '' ? trim($phone) : null;
 
+        $allowedCurrencies = Setting::get('real_estate.allowed_currencies', ['USD', 'CDF']);
+        if (! is_array($allowedCurrencies) || $allowedCurrencies === []) {
+            $allowedCurrencies = ['USD', 'CDF'];
+        }
+
         return response()->json([
             'success' => true,
             'data' => [
@@ -100,6 +105,15 @@ class AboutController extends Controller
                 'contact_phone' => $phone,
                 'social_links' => $socialLinks,
                 'features' => array_values($features),
+                'real_estate' => [
+                    'allowed_currencies' => array_values($allowedCurrencies),
+                    'default_currency' => Setting::get('default_currency', 'USD'),
+                    'max_listing_images' => (int) Setting::get('real_estate.max_listing_images', 8),
+                    'max_image_size_kb' => (int) Setting::get('real_estate.max_image_size_kb', 5120),
+                    'minimum_title_length' => (int) Setting::get('real_estate.minimum_title_length', 5),
+                    'minimum_description_length' => (int) Setting::get('real_estate.minimum_description_length', 10),
+                    'require_photo_for_publication' => (bool) Setting::get('real_estate.require_photo_for_publication', true),
+                ],
             ],
         ])->header('Cache-Control', 'public, max-age=300');
     }
