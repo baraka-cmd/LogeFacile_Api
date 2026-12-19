@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [logefacile-phase-1]
   push:
-    branches: [feature/listing-reviews-hardening, feature/owner-dashboard-consolidation, feature/owner-dashboard-visit-trend, feature/owner-reviews-complete]
+    branches: [feature/listing-reviews-hardening, feature/owner-dashboard-consolidation, feature/owner-dashboard-visit-trend, feature/owner-reviews-complete, feat/phase-9-listing-review-moderation-release]
 
 permissions:
   contents: read
