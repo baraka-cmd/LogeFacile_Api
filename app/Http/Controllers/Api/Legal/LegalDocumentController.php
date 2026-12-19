@@ -61,7 +61,7 @@ class LegalDocumentController extends Controller
                         ->orWhereHas('versions', fn ($versions) => $versions
                             ->where('slug', $slug)
                             ->where('status', 'scheduled')
-                            ->where('published_at', '<=', now()));
+                            ->where('effective_at', '<=', now()));
                 })
                 ->with('versions')
                 ->first();
@@ -198,8 +198,8 @@ class LegalDocumentController extends Controller
     {
         $version = $document->versions()
             ->where('status', 'scheduled')
-            ->where('published_at', '<=', now())
-            ->orderByDesc('published_at')
+            ->where('effective_at', '<=', now())
+            ->orderByDesc('effective_at')
             ->orderByDesc('id')
             ->first();
 
@@ -213,6 +213,7 @@ class LegalDocumentController extends Controller
         $document->setAttribute('content', $version->content);
         $document->setAttribute('version', $version->version);
         $document->setAttribute('published_at', $version->published_at);
+        $document->setAttribute('effective_at', $version->effective_at);
         $document->setAttribute('is_active', true);
         $document->setAttribute('status', 'published');
 
