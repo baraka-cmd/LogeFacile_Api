@@ -146,12 +146,12 @@ class AdminListingReviewController extends Controller
         ListingReview $review,
     ): JsonResponse {
         $action = $request->validated('action');
-        Gate::authorize('moderate', $review);
-
         if ($action === 'hide') {
             Gate::authorize('hide', $review);
         } elseif ($action === 'restore') {
             Gate::authorize('restore', $review);
+        } else {
+            Gate::authorize('moderate', $review);
         }
 
         $review = $this->reviews->moderate(
