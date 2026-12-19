@@ -141,7 +141,7 @@ class AdminGovernanceWorkflowTest extends TestCase
         $this->getJson('/api/v1/legal/document/type/terms_conditions')
             ->assertOk()
             ->assertJsonPath('data.version', '1.1')
-            ->assertJsonPath('data.requires_acceptance', false);
+            ->assertJsonPath('data.requires_acceptance', true);
 
         Sanctum::actingAs($client);
         $this->postJson("/api/v1/legal/documents/{$document['id']}/accept")
