@@ -11,7 +11,8 @@ class AdminVisitService
 {
     public function paginate(array $filters, User $actor)
     {
-        $base = $this->filteredQuery($filters);
+        $canSearchPhones = $actor->isAdmin() || $actor->hasAnyPermission(['admin.visits.view_sensitive_details']);
+        $base = $this->filteredQuery($filters, $canSearchPhones);
         $summary = [
             'total' => (clone $base)->count(),
             'pending' => (clone $base)->where('status', 'pending')->count(),
@@ -19,10 +20,10 @@ class AdminVisitService
             'completed' => (clone $base)->where('status', 'completed')->count(),
             'cancelled' => (clone $base)->where('status', 'cancelled')->count(),
             'open_disputes' => (clone $base)->whereHas('disputes', fn (Builder $q) => $q->whereNotIn('status', ['resolved', 'dismissed']))->count(),
-            'awaiting_response' => VisitDispute::query()->where('status', 'awaiting_response')->count(),
+            'awaiting_response' => VisitDispute::query()->where('status', 'awaiting_response')->whereIn('visit_id', (clone $base)->select('id'))->count(),
         ];
 
-        $query = $this->filteredQuery($filters)->with([
+        $query = $this->filteredQuery($filters, $canSearchPhones)->with([
             'listing', 'tenant.profile', 'owner.profile', 'histories.actor.profile',
             'disputes' => fn (Builder $q) => $q->latest('created_at'),
         ])->orderByDesc('created_at');
@@ -38,7 +39,7 @@ class AdminVisitService
         ]);
     }
 
-    private function filteredQuery(array $filters): Builder
+    private function filteredQuery(array $filters, bool $includePhoneSearch = false): Builder
     {
         $query = Visit::query();
         foreach (['status', 'owner_id', 'tenant_id', 'listing_id'] as $field) {
@@ -55,12 +56,15 @@ class AdminVisitService
             });
             if (!$filters['has_dispute']) $query->whereDoesntHave('disputes');
         }
+        if (!empty($filters['assigned_to'])) {
+            $query->whereHas('disputes', fn (Builder $q) => $q->where('assigned_to', $filters['assigned_to']));
+        }
         if (!empty($filters['dispute_status'])) {
             $query->whereHas('disputes', fn (Builder $q) => $q->where('status', $filters['dispute_status']));
         }
         if (!empty($filters['search'])) {
             $term = trim($filters['search']);
-            $query->where(function (Builder $q) use ($term) {
+            $query->where(function (Builder $q) use ($term, $includePhoneSearch) {
                 $q->where('reference', 'like', '%'.$term.'%')
                     ->orWhere('id', ctype_digit($term) ? (int) $term : -1)
                     ->orWhereHas('listing', fn (Builder $l) => $l->where('title', 'like', '%'.$term.'%')->orWhere('id', ctype_digit($term) ? (int) $term : -1))
@@ -68,6 +72,10 @@ class AdminVisitService
                     ->orWhereHas('owner', fn (Builder $u) => $u->where('name', 'like', '%'.$term.'%'))
                     ->orWhereHas('tenant.profile', fn (Builder $p) => $p->where('first_name', 'like', '%'.$term.'%')->orWhere('last_name', 'like', '%'.$term.'%'))
                     ->orWhereHas('owner.profile', fn (Builder $p) => $p->where('first_name', 'like', '%'.$term.'%')->orWhere('last_name', 'like', '%'.$term.'%'));
+                if ($includePhoneSearch) {
+                    $q->orWhereHas('tenant.profile', fn (Builder $p) => $p->where('phone', 'like', '%'.$term.'%'))
+                        ->orWhereHas('owner.profile', fn (Builder $p) => $p->where('phone', 'like', '%'.$term.'%'));
+                }
             });
         }
         return $query;
