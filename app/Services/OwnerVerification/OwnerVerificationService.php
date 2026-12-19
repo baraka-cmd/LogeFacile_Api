@@ -171,6 +171,11 @@ class OwnerVerificationService
         return $this->review->requestCorrection($case, $actor, $category, $reason, $expectedAction, $documentId, $dueAt);
     }
 
+    public function requestReverification(OwnerVerificationCase $case, User $actor, string $reason): OwnerVerificationCase
+    {
+        return $this->review->requestReverification($case, $actor, $reason);
+    }
+
     public function approve(OwnerVerificationCase $case, User $actor): OwnerVerificationCase
     {
         return $this->decisions->approve($case, $actor);
