@@ -67,14 +67,16 @@ class AdminRealEstateReportsTest extends TestCase
             ->assertJsonPath('data.domain', 'users')
             ->assertJsonPath('data.summary.total_accounts', 3)
             ->assertJsonPath('data.summary.owner_accounts', 1)
-            ->assertJsonPath('data.summary.tenant_accounts', 1);
+            ->assertJsonPath('data.summary.tenant_accounts', 1)
+            ->assertJsonStructure(['data' => ['rows' => ['data', 'current_page', 'last_page', 'total']]]);
 
         $this->getJson('/api/v1/admin/reports/listings?period=30d&timezone=Africa/Kinshasa')
             ->assertOk()
             ->assertJsonPath('data.domain', 'listings')
             ->assertJsonPath('data.summary.currently_published', 1)
             ->assertJsonPath('data.summary.currently_available', 1)
-            ->assertJsonPath('data.breakdown.neighborhoods.0.label', 'Himbi');
+            ->assertJsonPath('data.breakdown.neighborhoods.0.label', 'Himbi')
+            ->assertJsonPath('data.rows.data.0.title', 'Appartement de test');
     }
 
     public function test_staff_report_access_is_limited_to_the_matching_domain_permission(): void
