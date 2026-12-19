@@ -60,8 +60,14 @@ class NotificationService
             return;
         }
 
-        $recipients = $ticket->assignedAgent
-            ? collect([$ticket->assignedAgent])
+        $assignedAgent = $ticket->assignedAgent;
+        $assignedAgentCanReceive = $assignedAgent
+            && $assignedAgent->canAccessApplication()
+            && ($assignedAgent->isAdmin()
+                || ($assignedAgent->hasRole('admin_staff') && $assignedAgent->hasPermission('admin.support.view')));
+
+        $recipients = $assignedAgentCanReceive
+            ? collect([$assignedAgent])
             : User::query()
                 ->where('is_active', true)
                 ->where('account_status', 'active')
