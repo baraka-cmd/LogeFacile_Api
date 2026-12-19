@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Admin\ResolveListingReportRequest;
+use App\Http\Requests\Api\Admin\AdminListingReportIndexRequest;
 use App\Http\Resources\Api\Admin\ListingReportResource;
 use App\Models\ListingReport;
 use App\Services\ListingReportService;
