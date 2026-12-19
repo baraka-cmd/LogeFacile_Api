@@ -137,7 +137,8 @@ class CheckAdminPanelAccess
         if ($path === 'visits') return ['admin.visits.view'];
         if (preg_match('#^visit-disputes(?:/.*)?$#', $path)) {
             if (preg_match('#^visit-disputes/\\d+/assignment$#', $path)) return ['admin.visit_disputes.assign'];
-            if (preg_match('#^visit-disputes/\\d+/requests$#', $path)) return ['admin.visit_disputes.request_information'];
+            if (preg_match('#^visit-disputes/\\d+/requests(?:/evidence)?$#', $path)) return ['admin.visit_disputes.request_information'];
+            if (preg_match('#^visit-disputes/\\d+/dismiss$#', $path)) return ['admin.visit_disputes.resolve'];
             if (preg_match('#^visit-disputes/\\d+/resolve$#', $path)) return ['admin.visit_disputes.resolve'];
             if (preg_match('#^visit-disputes/\\d+/escalate$#', $path)) return ['admin.visit_disputes.escalate'];
             if (preg_match('#^visit-disputes/\\d+/evidences/\\d+/download$#', $path)) return ['admin.visit_disputes.view_evidence'];
