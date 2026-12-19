@@ -179,6 +179,31 @@ class AdminListingReviewModerationTest extends TestCase
             ->assertJsonPath('data.1.action', 'restore');
     }
 
+    public function test_review_media_requires_the_separate_sensitive_data_permission(): void
+    {
+        $staff = $this->staffWith([
+            'admin.listing_reviews.view',
+            'admin.listing_reviews.view_details',
+        ]);
+        Sanctum::actingAs($staff);
+
+        $this->getJson("/api/v1/admin/listing-reviews/{$this->review->id}")
+            ->assertOk()
+            ->assertJsonPath('data.media_access_allowed', false)
+            ->assertJsonPath('data.images', []);
+
+        $sensitiveStaff = $this->staffWith([
+            'admin.listing_reviews.view',
+            'admin.listing_reviews.view_details',
+            'admin.listing_reviews.view_sensitive_data',
+        ]);
+        Sanctum::actingAs($sensitiveStaff);
+
+        $this->getJson("/api/v1/admin/listing-reviews/{$this->review->id}")
+            ->assertOk()
+            ->assertJsonPath('data.media_access_allowed', true);
+    }
+
     public function test_staff_without_hide_permission_cannot_hide_a_review(): void
     {
         $staff = $this->staffWith([
