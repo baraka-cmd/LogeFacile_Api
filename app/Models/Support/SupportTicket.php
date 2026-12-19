@@ -5,6 +5,7 @@ namespace App\Models\Support;
 use App\Models\User;
 use App\Models\Order\Order;
 use App\Models\Listing;
+use App\Models\Visit;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
