@@ -16,6 +16,21 @@ use Illuminate\Support\Facades\DB;
 
 class NotificationService
 {
+
+    public function notifyAccountRegistered(User $user): void
+    {
+        $this->createOnce(
+            (int) $user->id,
+            'system',
+            'Bienvenue sur LogeFacile',
+            'Votre compte est créé. Vous pouvez maintenant découvrir les logements et gérer vos demandes de visite.',
+            ['account_id' => $user->id, 'account_type' => $user->isOwner() ? 'owner' : 'tenant'],
+            'account:'.$user->id.':registered',
+            'account',
+            (string) $user->id,
+        );
+    }
+
     /**
      * A public support reply is an essential service notification and is not
      * controlled by optional marketing or chat notification preferences.
