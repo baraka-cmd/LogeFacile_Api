@@ -319,9 +319,22 @@ class AdminVisitSupervisionTest extends TestCase
         $this->get('/api/v1/admin/visit-disputes/'.$dispute->id.'/evidences/'.$evidenceId.'/download')
             ->assertForbidden();
 
-        Sanctum::actingAs($this->staff(['admin.visit_disputes.view', 'admin.visit_disputes.view_evidence']));
+        $evidenceViewer = $this->staff(['admin.visit_disputes.view', 'admin.visit_disputes.view_evidence']);
+        Sanctum::actingAs($evidenceViewer);
         $this->get('/api/v1/admin/visit-disputes/'.$dispute->id.'/evidences/'.$evidenceId.'/download')
             ->assertOk();
+
+        $otherDispute = VisitDispute::create([
+            'visit_id' => $this->visit->id,
+            'opened_by' => $this->tenant->id,
+            'subject_type' => 'participant',
+            'subject_user_id' => $this->owner->id,
+            'category' => 'other',
+            'description' => 'Un autre dossier sans lien avec cette preuve.',
+            'status' => 'open',
+        ]);
+        $this->get('/api/v1/admin/visit-disputes/'.$otherDispute->id.'/evidences/'.$evidenceId.'/download')
+            ->assertNotFound();
     }
 
     public function test_escalation_records_the_administrative_handoff_without_changing_visit_status(): void
