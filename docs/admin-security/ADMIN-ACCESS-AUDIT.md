@@ -100,6 +100,7 @@ Ne pas exécuter `migrate:fresh`, `db:wipe` ou les migrations sur une base utile
 | Préservation des permissions historiques et inconnues | Implémentée et testée |
 | Concurrence des modifications de rôles | `lock_version` et HTTP 409 testés |
 | Migration et seeding MariaDB 10.4 | Validés sur la base CI isolée |
+| Répétition du rollback sur une copie avec données historiques | À effectuer avant déploiement |
 | Écran Flutter et rafraîchissement des capacités | Implémentés ; validation Flutter complète en cours |
 | Comparaison des affectations sur une copie de la base réelle | À effectuer avant déploiement |
 | Migration de production et fusion | Non effectuées |
