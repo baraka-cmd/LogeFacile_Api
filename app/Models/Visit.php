@@ -81,4 +81,9 @@ class Visit extends Model
     {
         return $this->hasMany(VisitStatusHistory::class)->latest();
     }
+
+    public function disputes(): HasMany
+    {
+        return $this->hasMany(VisitDispute::class);
+    }
 }
