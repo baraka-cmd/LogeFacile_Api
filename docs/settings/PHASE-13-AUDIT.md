@@ -140,3 +140,7 @@ Les workflows GitHub Actions exécutent les migrations MariaDB 10.4, PHPUnit, `f
 - Toute écriture administrative exige désormais un jeton de concurrence (`expected_version` ou `expected_updated_at`) ; les mises à jour groupées Flutter transmettent également ces références.
 - L’API administrative fournit une URL publique contrôlée pour l’aperçu du logo ; les secrets techniques ne sont pas concernés.
 - L’écran Flutter utilise une sélection multiple pour les devises et affiche l’aperçu du logo après chargement ou remplacement.
+
+### Décision sur les devises des annonces
+
+L’audit du flux immobilier existant confirme que `ListingService` et le formulaire Flutter des annonces utilisent actuellement les codes `USD` et `CDF`. Le registre conserve donc ces deux codes comme choix actuellement pris en charge, sans conversion des annonces historiques. La table `currencies` et son seeder (`FCFA`, `USD`, `EUR`) appartiennent à un mécanisme de référence hérité distinct et ne sont pas utilisés par le flux de création/modification des annonces ; ils ne sont donc pas pris comme source de vérité pour les loyers LogeFacile. L’interface Flutter consomme désormais les codes autorisés renvoyés par l’API au lieu de maintenir une seconde liste codée en dur.
