@@ -33,8 +33,8 @@ class LegalDocumentResource extends JsonResource
                 ->where('legal_document_id', $this->id)
                 ->where('version', $this->version)
                 ->exists(),
-            'published_at' => $this->published_at?->format('Y-m-d H:i:s'),
-            'effective_at' => $this->effective_at?->format('Y-m-d H:i:s'),
+            'published_at' => $this->published_at?->toIso8601String(),
+            'effective_at' => $this->effective_at?->toIso8601String(),
             'is_active' => $this->is_active,
             'created_at' => $this->created_at?->format('Y-m-d H:i:s'),
             'updated_at' => $this->updated_at?->format('Y-m-d H:i:s'),
