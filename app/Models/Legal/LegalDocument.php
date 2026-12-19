@@ -39,6 +39,7 @@ class LegalDocument extends Model
         'content',
         'version',
         'published_at',
+        'effective_at',
         'is_active',
         'status',
     ];
@@ -50,6 +51,7 @@ class LegalDocument extends Model
      */
     protected $casts = [
         'published_at' => 'datetime',
+        'effective_at' => 'datetime',
         'is_active' => 'boolean',
     ];
 
@@ -91,9 +93,9 @@ class LegalDocument extends Model
      */
     public function scopePublished($query)
     {
-        return $query->whereNotNull('published_at')
+        return $query->whereNotNull('effective_at')
                      ->whereIn('status', ['published', 'scheduled'])
-                     ->where('published_at', '<=', now());
+                     ->where('effective_at', '<=', now());
     }
 
     /**
@@ -169,6 +171,6 @@ class LegalDocument extends Model
      */
     public function isPublished(): bool
     {
-        return $this->published_at !== null && $this->published_at <= now();
+        return $this->effective_at !== null && $this->effective_at <= now();
     }
 }
