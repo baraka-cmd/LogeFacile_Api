@@ -128,8 +128,8 @@ class AdminDashboardService
                 ->where('moderation_status', 'normal')
                 ->whereNotNull('neighborhood')
                 ->whereRaw("TRIM(neighborhood) <> ''")
-                ->selectRaw('TRIM(neighborhood) as label, COUNT(*) as total')
-                ->groupByRaw('TRIM(neighborhood)')
+                ->selectRaw('MIN(TRIM(neighborhood)) as label, COUNT(*) as total')
+                ->groupByRaw('LOWER(TRIM(neighborhood))')
                 ->orderByDesc('total')
                 ->limit(8)
                 ->get()
@@ -146,6 +146,27 @@ class AdminDashboardService
                 ->orderByDesc('total')
                 ->get()
                 ->map(fn ($row) => ['label' => (string) $row->label, 'count' => (int) $row->total])
+                ->values()
+                ->all();
+
+            $distributions['types_logements'] = Listing::query()
+                ->where('status', 'published')
+                ->where('moderation_status', 'normal')
+                ->whereNotNull('property_type')
+                ->selectRaw('property_type as label, COUNT(*) as total')
+                ->groupBy('property_type')
+                ->orderByDesc('total')
+                ->get()
+                ->map(fn ($row) => [
+                    'label' => match ((string) $row->label) {
+                        'apartment' => 'Appartement',
+                        'house' => 'Maison',
+                        'studio' => 'Studio',
+                        'villa' => 'Villa',
+                        default => ucfirst((string) $row->label),
+                    },
+                    'count' => (int) $row->total,
+                ])
                 ->values()
                 ->all();
         }
