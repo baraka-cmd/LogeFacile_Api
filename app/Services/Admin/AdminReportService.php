@@ -448,6 +448,17 @@ class AdminReportService
                 $history->whereHas('visit', fn (Builder $q) => $q->where('listing_id', (int) $f['listing_id']));
             }
             $events = $history->selectRaw('new_status, COUNT(*) as total')->groupBy('new_status')->pluck('total', 'new_status');
+            $firstOwnerResponseCount = DB::table('visit_status_histories as histories')
+                ->join('visits as visits', 'visits.id', '=', 'histories.visit_id')
+                ->where('visits.created_at', '>=', $from)->where('visits.created_at', '<', $to)
+                ->whereColumn('histories.changed_by', 'visits.owner_id')
+                ->whereColumn('histories.created_at', '>=', 'visits.created_at')
+                ->when(!empty($f['listing_id']), fn ($q) => $q->where('visits.listing_id', (int) $f['listing_id']))
+                ->when(!empty($f['status']), fn ($q) => $q->where('visits.status', $f['status']))
+                ->distinct()->count('visits.id');
+            $withoutOwnerResponse = (clone $created)->whereDoesntHave('statusHistories', fn (Builder $q) => $q
+                ->whereColumn('changed_by', 'visits.owner_id')
+                ->whereColumn('created_at', '>=', 'visits.created_at'));
             return [
                 'requests_received' => $created->count(),
                 'confirmations_in_period' => (int) ($events['confirmed'] ?? 0),
@@ -456,6 +467,8 @@ class AdminReportService
                 'expirations_in_period' => (int) ($events['expired'] ?? 0),
                 'rejections_in_period' => (int) ($events['rejected'] ?? 0),
                 'no_show_declarations_in_period' => (int) ($events['no_show'] ?? 0),
+                'first_owner_responses_in_period' => $firstOwnerResponseCount,
+                'requests_without_owner_response' => $withoutOwnerResponse->count(),
             ];
         }
 
