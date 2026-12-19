@@ -59,7 +59,7 @@ class AdminListingReviewController extends Controller
             'success' => true,
             'data' => ListingReviewHistoryResource::collection(
                 $review->moderationEvents()->with('actor')->get(),
-            ),
+            )->resolve(request()),
         ]);
     }
 
@@ -84,7 +84,7 @@ class AdminListingReviewController extends Controller
 
         return response()->json([
             'success' => true,
-            'data' => ListingReviewReportResource::collection($paginator->items()),
+            'data' => ListingReviewReportResource::collection($paginator->items())->resolve($request),
             'pagination' => [
                 'total' => $paginator->total(),
                 'current_page' => $paginator->currentPage(),
