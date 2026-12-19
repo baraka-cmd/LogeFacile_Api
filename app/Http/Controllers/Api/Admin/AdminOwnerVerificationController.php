@@ -168,6 +168,7 @@ class AdminOwnerVerificationController extends Controller
         $this->assertCaseVisible($request->user(), $case);
         Gate::authorize('review', $case);
         Gate::authorize('viewDocument', [$case, $document]);
+        Gate::authorize('view', $document);
         $data = $request->validate([
             'review_status => ['required', Rule::in(['accepted', 'insufficient', 'replacement_required'])],
             'reason' => ['nullable', 'string', 'min:5', 'max:1000'],
@@ -226,6 +227,7 @@ class AdminOwnerVerificationController extends Controller
         $actor = $request->user();
         $this->assertCaseVisible($actor, $case);
         Gate::authorize('viewDocument', [$case, $document]);
+        Gate::authorize('view', $document);
         if (!$actor->isAdmin() && (int) $case->assigned_to !== (int) $actor->id) {
             throw new NotFoundHttpException('Document introuvable.');
         }
