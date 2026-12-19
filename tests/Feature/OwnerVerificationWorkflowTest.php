@@ -342,4 +342,28 @@ class OwnerVerificationWorkflowTest extends TestCase
             ->assertForbidden();
     }
 
+    public function test_inactive_staff_member_cannot_be_assigned_a_verification_case(): void
+    {
+        $staffRole = Role::firstOrCreate(
+            ['name' => 'admin_staff'],
+            ['display_name' => 'Agent administratif', 'is_active' => true],
+        );
+        $inactiveStaff = User::factory()->create([
+            'is_active' => false,
+            'account_status' => 'deactivated',
+        ]);
+        $inactiveStaff->roles()->attach($staffRole->id);
+
+        $case = $this->createCase();
+        $case->update(['status' => 'submitted']);
+
+        Sanctum::actingAs($this->admin);
+
+        $this->postJson('/api/v1/admin/owner-verifications/cases/' . $case->id . '/assign', [
+            'assigned_to' => $inactiveStaff->id,
+        ])->assertUnprocessable();
+
+        $this->assertNull($case->fresh()->assigned_to);
+    }
+
 }
