@@ -228,6 +228,28 @@ class AdminNotificationManagementTest extends TestCase
     }
 
 
+
+    public function test_emergency_switch_blocks_campaign_dispatch(): void
+    {
+        Queue::fake();
+        config(['queue.default' => 'database', 'notifications.campaigns_enabled' => false]);
+        $staff = $this->createStaff(['admin.notifications.campaigns.manage']);
+        Sanctum::actingAs($staff);
+        $campaign = NotificationCampaign::create([
+            'name' => 'Campagne stoppée',
+            'title' => 'Information',
+            'body' => 'Cette campagne ne doit pas partir.',
+            'audience' => 'tenant',
+            'channels' => ['in_app'],
+            'status' => 'draft',
+        ]);
+
+        $this->postJson("/api/v1/admin/notifications/campaigns/{$campaign->id}/send")
+            ->assertStatus(503);
+        Queue::assertNothingPushed();
+        $this->assertSame('draft', $campaign->fresh()->status);
+    }
+
     public function test_scheduler_dispatches_only_due_campaigns(): void
     {
         Queue::fake();
