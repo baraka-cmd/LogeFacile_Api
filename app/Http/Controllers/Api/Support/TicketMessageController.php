@@ -108,10 +108,13 @@ class TicketMessageController extends Controller
                 'is_read' => false,
             ]);
 
-            // Mettre à jour le statut du ticket si nécessaire
-            if ($ticket->isOpen()) {
-                $ticket->markAsWaitingUser();
+            // Une réponse du demandeur remet le ticket dans la file du support.
+            if ($ticket->isResolved()) {
+                $ticket->markAsReopened();
+            } elseif ($ticket->isPending()) {
+                $ticket->markAsOpen();
             }
+            $ticket->forceFill(['last_reply_at' => now()])->save();
 
             return response()->json([
                 'success' => true,
