@@ -317,12 +317,13 @@ class NotificationService
 
                     $this->createOnce(
                         (int) $user->id,
-                        'legal_document_published',
+                        'system',
                         'Mise à jour d’un document officiel',
                         $document->requires_acceptance
                             ? 'La version '.$document->version.' de « '.$document->title.' » doit être consultée et acceptée.'
                             : 'La version '.$document->version.' de « '.$document->title.' » est maintenant disponible.',
                         [
+                            'event' => 'legal_document_published',
                             'legal_document_id' => $document->id,
                             'slug' => $document->slug,
                             'version' => $document->version,
