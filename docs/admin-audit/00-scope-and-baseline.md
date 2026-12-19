@@ -1,46 +1,48 @@
 # Phase 0 — Baseline et périmètre de l'audit administratif API
 
-**État :** audit en cours — baseline Git établie, audit non terminé.  
+**État :** audit documentaire approfondi en cours — non accepté.  
 **Règle :** aucune modification du code applicatif, aucune migration exécutée, aucun merge dans main pendant la Phase 0.
 
-## Dépôt et références vérifiées
+## Références vérifiées
 
 - Dépôt : https://github.com/baraka-cmd/LogeFacile_Api
-- Branche par défaut GitHub : `logefacile-phase-1`
-- Branche `main` observée : `93b0620c7be8f155ef4ddc69a9df0abeadf89f45`
-- Branche par défaut observée : `d6208a4280de92b7bf90c37e5a521833e195f344`
-- Release historique : `17fd311f41f44a1c790db515a5d834dbf5336149`
-- Branche d'audit créée : `audit/admin-phase-0`, à partir de `93b0620c7be8f155ef4ddc69a9df0abeadf89f45`.
+- Branche par défaut : `logefacile-phase-1` — `d6208a4280de92b7bf90c37e5a521833e195f344`.
+- `main` : `93b0620c7be8f155ef4ddc69a9df0abeadf89f45`.
+- Release historique : `release/logefacile-api-complete-2026-12-18` — `17fd311f41f44a1c790db515a5d834dbf5336149`.
+- Branche d'audit : `audit/admin-phase-0`, créée depuis le SHA main ci-dessus.
 
-## Divergences à résoudre avant de déclarer une baseline consolidée
+## Comparaisons Git complémentaires
 
-La comparaison `main...logefacile-phase-1` indique une divergence : un commit propre à chaque branche. Le commit de la branche par défaut contient notamment la réconciliation des filtres et du résumé des annonces propriétaire (`OwnerListingIndexRequest`, compteurs de visites et tests associés). Le commit de `main` apporte notamment les flux de conversations et des ajustements du cycle des visites.
+| Branche comparée à main | Avance | Retard | Diff observé / décision |
+|---|---:|---:|---|
+| `logefacile-phase-1` | 1 | 1 | Divergence d'un commit de chaque côté ; réconciliation nécessaire |
+| `release/logefacile-api-complete-2026-12-18` | 1 | 18 | Divergente ; contient un document de cadrage non présent sur main |
+| `integration/api-owner-listings-reconcile-2026-12-18` | 0 | 2 | En retard ; ne pas utiliser sans mise à jour |
+| `integration/logefacile-api-final-2026-12-17` | 0 | 58 | En retard |
+| `feat/admin-navigation-phase-2` | 3 | 1 | Modifie `AdminAccessController` et les tests de gouvernance ; candidat de travail, pas baseline |
+| `feature/admin-access-phase-3` | 1 | 1 | Divergente ; aucun fichier de diff signalé par compare, à inspecter avant usage |
+| `docs/admin-functional-organization-2026-12-19` | 2 | 1 | Documentation seulement ; PR #25 ouverte |
 
-La release historique est également divergente de `main` : 1 commit en avance et 18 en retard selon la comparaison GitHub. Elle ne doit pas être fusionnée aveuglément.
+Le commit spécifique à `logefacile-phase-1` comprend la réconciliation des filtres et du résumé des annonces propriétaire ; le commit propre à `main` comprend notamment les flux de conversations et ajustements du cycle des visites. Aucun merge automatique n'est justifié.
 
-**Décision provisoire :** `main` est utilisée comme référence d'observation pour cet audit, car elle porte le commit le plus récent consulté. Ce choix ne signifie pas que son contenu est déjà la baseline consolidée définitive. La réconciliation du commit spécifique de `logefacile-phase-1` doit être documentée et validée avant toute adaptation fonctionnelle.
+La branche `feat/admin-navigation-phase-2` ajoute dans `MANAGEABLE_PERMISSIONS` les permissions `admin.listings.view/manage` et `admin.banners.view/manage`, ainsi qu'un test ciblé. Ces corrections sont présentes sur cette branche candidate, pas dans le SHA main audité ici. Il faut valider le reste de cette branche et ses tests avant toute intégration.
 
-La branche `main` n'est pas protégée selon les métadonnées GitHub consultées. Aucun statut CI n'est retourné pour le SHA observé ; cela ne prouve ni succès ni échec des tests.
+## Protection Git
 
-## Première cartographie des domaines
+Les objets branches API consultés indiquent `protected:false` pour les branches visibles, y compris main. La lecture détaillée de l'endpoint de protection a retourné 403 (permissions de l'intégration insuffisantes) ; les règles fines ne peuvent donc pas être vérifiées. L'état local, working tree, commits non poussés et bases locales ne sont pas accessibles depuis cette lecture GitHub distante.
 
-- Routes administratives : groupe `v1/admin`, protégé par `auth:sanctum`, `user.active`, `admin.panel`.
+## Cartographie initiale
+
+- Routes admin sous `v1/admin`, middlewares `auth:sanctum`, `user.active`, `admin.panel`.
 - Dashboard : `AdminDashboardController` → `AdminDashboardService` → `AdminDashboardResource`.
-- Annonces : `AdminListingController`, `AdminListingService`, `ModerateListingRequest`, `AdminListingResource`.
-- Utilisateurs : `AdminUserController`.
-- Avis : `AdminListingReviewController`, rapports et historique de réponse.
-- Vérification : `AdminKycController` et service KYC vendeur historique.
-- Accès : `AdminAccessController`, rôles, permissions et middleware.
-- Visites : domaine métier existant via `VisitController`, `VisitService`, `Visit`, `VisitStatusHistory`.
-- Assistance : tickets et messages côté utilisateur, mais inbox administrative non identifiée dans le groupe admin.
+- Annonces : `AdminListingController` et `AdminListingService`.
+- Gouvernance : `AdminAccessController`, `CheckAdminPanelAccess`, `CheckAdminPermission`.
+- Visites : `VisitController`, `VisitService`, `Visit`, `VisitStatusHistory`.
+- Support : `SupportTicket`, `TicketMessage`, routes utilisateur sans inbox admin identifiée.
+- KYC : contrôleur et services vendeur historiques.
 
-## Limites de cette baseline
+## Limites de la baseline
 
-Les métadonnées et fichiers GitHub ont été lus à distance. L'état du working tree local, les modifications non poussées, les variables d'environnement, l'état réel de la base et les tests exécutés localement ne sont pas vérifiables par cette lecture distante. Ils restent à confirmer dans un environnement local isolé.
+La référence main sert à documenter ce qui est observé ; elle n'est pas déclarée baseline consolidée définitive. Les différences entre main, phase-1, release et branches de navigation/admin doivent être arbitrées avant l'implémentation.
 
-## Historique de sécurité du travail
-
-- Aucun merge effectué.
-- Aucune migration lancée.
-- Aucun fichier applicatif modifié.
-- Branche d'audit indépendante créée.
+Aucun merge, aucune migration et aucun changement applicatif n'ont été effectués dans cette branche d'audit.
