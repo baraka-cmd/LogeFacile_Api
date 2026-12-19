@@ -23,7 +23,8 @@ class AdminListingResource extends JsonResource
             : null;
 
         $canViewContact = $request->user()?->isAdmin()
-            || $request->user()?->hasPermission('admin.listings.view_details');
+            || $request->user()?->hasPermission('admin.listings.view_details')
+            || $request->user()?->hasPermission('admin.listings.manage');
 
         return [
             'id' => $this->id,
