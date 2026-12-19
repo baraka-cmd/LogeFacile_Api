@@ -271,6 +271,18 @@ class ListingService
                 ->whereKey($listing->id)
                 ->lockForUpdate()
                 ->firstOrFail();
+
+            if (! in_array($locked->moderation_status, ['compliant', 'reinstated'], true)) {
+                throw ValidationException::withMessages([
+                    'moderation_status' => ['Cette annonce doit être validée par la modération avant publication.'],
+                ]);
+            }
+            if ($locked->availability_status !== 'available') {
+                throw ValidationException::withMessages([
+                    'availability_status' => ['Un logement loué ne peut pas être publié dans le catalogue.'],
+                ]);
+            }
+
             $previousPublicationStatus = $locked->status;
 
             if ($previousPublicationStatus !== 'published') {
