@@ -188,7 +188,7 @@ class User extends Authenticatable
 
     public function latestOwnerVerificationCase()
     {
-        return $this->hasOne(\\App\\Models\\OwnerVerification\\OwnerVerificationCase::class, 'owner_id')
+        return $this->hasOne(\App\Models\OwnerVerification\OwnerVerificationCase::class, 'owner_id')
             ->latestOfMany();
     }
 
