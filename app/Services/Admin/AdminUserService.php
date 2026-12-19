@@ -250,6 +250,10 @@ class AdminUserService
                     ->where('tenant_id', $user->id)
                     ->where('status', 'published')
                     ->count(),
+                'reviews_reported' => ListingReviewReport::query()
+                    ->whereHas('review', fn (Builder $review) => $review->where('tenant_id', $user->id))
+                    ->whereIn('status', ['open', 'pending'])
+                    ->count(),
             ];
         }
 
