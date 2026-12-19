@@ -19,7 +19,7 @@ class ResolveListingReviewReportRequest extends FormRequest
             'reason_code' => ['required', 'string', Rule::in([
                 'fake_review', 'insulting_content', 'harassment', 'personal_information',
                 'irrelevant_content', 'misleading_information', 'spam',
-                'discriminatory_content', 'no_policy_violation', 'other',
+                'discriminatory_content', 'no_policy_violation', 'previous_decision_reversed', 'other',
             ])],
             'admin_note' => ['required', 'string', 'min:5', 'max:2000'],
         ];
