@@ -495,6 +495,7 @@ class ListingReviewTest extends TestCase
 
         $this->postJson("/api/v1/admin/listing-review-reports/{$report->id}/resolve", [
             'decision' => 'hide',
+            'reason_code' => 'insulting_content',
             'admin_note' => 'Le contenu ne respecte pas les règles.',
         ])->assertOk()->assertJsonPath('data.review_status', 'hidden');
 
