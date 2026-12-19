@@ -34,7 +34,7 @@ class ListingReviewPolicy
 
     public function viewHistory(User $user, ListingReview $review): Response
     {
-        return $user->isAdmin() || $user->hasPermission('admin.listing_reviews.view_history')
+        return $user->isAdmin() || $user->hasAnyPermission(['admin.listing_reviews.view_history', 'moderate-review'])
             ? Response::allow() : Response::denyAsNotFound();
     }
 
