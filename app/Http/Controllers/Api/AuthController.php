@@ -27,6 +27,7 @@ use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Storage;
 use App\Models\RefreshToken;
 use App\Services\Auth\SellerRegistrationService;
+use App\Services\NotificationService;
 use Throwable;
 
 
