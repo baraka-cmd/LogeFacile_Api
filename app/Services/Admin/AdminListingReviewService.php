@@ -196,7 +196,7 @@ class AdminListingReviewService
                 $adminNote,
             );
 
-            if (in_array($action, ['hide', 'keep_published'], true)) {
+            if (in_array($action, ['hide', 'restore', 'keep_published'], true)) {
                 $this->resolveOutstandingReports($review, $actor, $action, $reasonCode, $adminNote);
             }
 
