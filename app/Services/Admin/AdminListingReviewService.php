@@ -63,6 +63,8 @@ class AdminListingReviewService
             'recent_reviews' => (clone $reviews)->where('created_at', '>=', now()->subDays(7))->count(),
             'open_reports' => ListingReviewReport::query()
                 ->whereIn('status', ['open', 'under_review', 'escalated'])->count(),
+            'pending_reports' => ListingReviewReport::query()->where('status', 'open')->count(),
+            'under_review_reports' => ListingReviewReport::query()->where('status', 'under_review')->count(),
             'resolved_reports' => ListingReviewReport::query()->where('status', 'resolved')->count(),
             'dismissed_reports' => ListingReviewReport::query()->where('status', 'dismissed')->count(),
             'escalated_reports' => ListingReviewReport::query()->where('status', 'escalated')->count(),
@@ -122,7 +124,9 @@ class AdminListingReviewService
                     ->orWhere('title', 'like', "%{$search}%")
                     ->orWhereHas('listing', fn ($listing) => $listing->withTrashed()
                         ->where('title', 'like', "%{$search}%")
-                        ->orWhere('neighborhood', 'like', "%{$search}%"));
+                        ->orWhere('neighborhood', 'like', "%{$search}%"))
+                    ->orWhereHas('owner', fn ($owner) => $owner->where('name', 'like', "%{$search}%")
+                        ->orWhereHas('profile', fn ($profile) => $profile->where('full_name', 'like', "%{$search}%")));
             });
         }
 
@@ -330,7 +334,9 @@ class AdminListingReviewService
                     ->orWhereHas('tenant', fn ($tenant) => $tenant->where('name', 'like', "%{$search}%"))
                     ->orWhereHas('listing', fn ($listing) => $listing->withTrashed()
                         ->where('title', 'like', "%{$search}%")
-                        ->orWhere('neighborhood', 'like', "%{$search}%"));
+                        ->orWhere('neighborhood', 'like', "%{$search}%"))
+                    ->orWhereHas('owner', fn ($owner) => $owner->where('name', 'like', "%{$search}%")
+                        ->orWhereHas('profile', fn ($profile) => $profile->where('full_name', 'like', "%{$search}%")));
             });
         }
         if (! empty($filters['date_from'])) {
