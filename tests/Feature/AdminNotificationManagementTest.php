@@ -488,6 +488,7 @@ class AdminNotificationManagementTest extends TestCase
         );
         // Keep the middleware's staff role marker, but do not inherit its
         // global seeded permissions; each fixture receives a scoped role below.
+        $staffRole->forceFill(['is_active' => true])->save();
         $staffRole->permissions()->detach();
 
         $permissionIds = collect($permissionNames)->map(function (string $name) {
@@ -512,7 +513,7 @@ class AdminNotificationManagementTest extends TestCase
             'is_active' => true,
             'is_system' => true,
         ]);
-        $permissionRole->permissions()->sync($permissionIds);
+        $permissionRole->permissions()->sync($permissionIds->all());
         $staff = User::create([
             'name' => 'Personnel test',
             'email' => uniqid('campaign-staff-', true) . '@shoppro.test',
@@ -520,7 +521,11 @@ class AdminNotificationManagementTest extends TestCase
             'is_active' => true,
             'account_status' => 'active',
         ]);
-        $staff->roles()->attach([$staffRole->id, $permissionRole->id]);
+        $staff->roles()->attach($staffRole->id);
+        $staff->roles()->attach($permissionRole->id);
+        $staff->refresh();
+        $this->assertTrue($staff->hasRole('admin_staff'));
+        $this->assertTrue($staff->hasAnyPermission($permissionNames));
 
         return $staff;
     }
