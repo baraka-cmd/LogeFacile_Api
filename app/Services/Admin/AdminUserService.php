@@ -66,7 +66,7 @@ class AdminUserService
         if (!empty($filters['status'])) {
             match ($filters['status']) {
                 'active' => $query->where('users.is_active', true)
-                    ->where('users.account_status', 'active'),
+                    ->where(fn (Builder $status) => $status->where('users.account_status', 'active')->orWhereNull('users.account_status')),
                 'inactive', 'deactivated' => $query->where(function (Builder $status): void {
                     $status->where('users.account_status', 'deactivated')
                         ->orWhere(function (Builder $legacy): void {
