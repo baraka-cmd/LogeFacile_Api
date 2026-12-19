@@ -140,6 +140,14 @@ class VisitDisputeService
                 $dispute->save();
             }
             $this->event($dispute, $actor, 'explanation_received', null, ['message_id' => $response->id]);
+            if ($locked->sender_id) {
+                $this->notifications->notifyVisitDisputeUpdate(
+                    $dispute, (int) $locked->sender_id, 'response_received',
+                    'Réponse reçue sur une contestation',
+                    'Un participant a répondu à votre demande d’explications ou de preuve.',
+                    ['message_id' => $response->id],
+                );
+            }
             return $response->fresh(['sender', 'recipient']);
         });
     }
@@ -202,6 +210,15 @@ class VisitDisputeService
             'created_at' => now(),
         ]);
         $this->event($dispute, $actor, 'evidence_added', null, ['evidence_id' => $evidence->id]);
+        $notifyUserId = $dispute->assigned_to ?: $dispute->opened_by;
+        if ($notifyUserId && $notifyUserId !== $actor->id) {
+            $this->notifications->notifyVisitDisputeUpdate(
+                $dispute, (int) $notifyUserId, 'evidence_received',
+                'Nouvelle preuve reçue',
+                'Un participant a ajouté une pièce justificative à un dossier de contestation.',
+                ['evidence_id' => $evidence->id],
+            );
+        }
         return $evidence;
     }
 
@@ -235,7 +252,7 @@ class VisitDisputeService
         return DB::transaction(function () use ($dispute, $actor, $recipient, $reason) {
             $locked = VisitDispute::query()->lockForUpdate()->findOrFail($dispute->id);
             $this->ensureOpen($locked);
-            if ($recipient && !($recipient->isAdmin() || $recipient->hasRole('admin_staff'))) {
+            if ($recipient && (!($recipient->isAdmin() || $recipient->hasRole('admin_staff')) || !$recipient->canAccessApplication())) {
                 throw ValidationException::withMessages(['recipient_id' => 'Le destinataire doit être un membre du personnel administratif.']);
             }
             $old = ['status' => $locked->status, 'escalated_to' => $locked->escalated_to];
