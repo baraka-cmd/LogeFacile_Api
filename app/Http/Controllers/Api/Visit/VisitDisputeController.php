@@ -60,7 +60,8 @@ class VisitDisputeController extends Controller
                 'responded_at' => $m->responded_at?->toISOString(), 'created_at' => $m->created_at?->toISOString(),
             ])->values(),
             'evidences' => $dispute->evidences()->where('submitted_by', $request->user()->id)->get()->map(fn ($e) => [
-                'id' => $e->id, 'original_name' => $e->original_name,
+                'id' => $e->id, 'request_message_id' => $e->request_message_id,
+                'original_name' => $e->original_name,
                 'mime_type' => $e->mime_type, 'size' => $e->size,
                 'created_at' => $e->created_at?->toISOString(),
             ])->values(),
