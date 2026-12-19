@@ -139,7 +139,7 @@ class BannerController extends Controller
                 ]);
                 return $banner;
             });
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             foreach ([$image, $imageMobile, $thumbnail] as $storedPath) {
                 if ($storedPath) Storage::disk('public')->delete($storedPath);
             }
