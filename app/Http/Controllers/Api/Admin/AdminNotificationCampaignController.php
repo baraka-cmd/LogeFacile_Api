@@ -164,6 +164,30 @@ class AdminNotificationCampaignController extends Controller
         return response()->json(['success' => true, 'data' => $campaign]);
     }
 
+
+    public function rejectReview(Request $request, int $id): JsonResponse
+    {
+        $this->requirePermission($request, 'admin.notifications.broadcast');
+        $data = $request->validate(['reason' => ['required', 'string', 'min:5', 'max:1000']]);
+        $campaign = DB::transaction(function () use ($request, $id, $data) {
+            $campaign = NotificationCampaign::query()->whereKey($id)->lockForUpdate()->firstOrFail();
+            abort_unless($campaign->status === 'review_pending', Response::HTTP_CONFLICT,
+                'Cette campagne n’est pas en attente de vérification.');
+            abort_unless((int) $campaign->created_by !== (int) $request->user()->id,
+                Response::HTTP_FORBIDDEN, 'Le créateur ne peut pas refuser sa propre campagne.');
+            $campaign->forceFill([
+                'status' => 'draft',
+                'approved_by' => null,
+                'approved_at' => null,
+                'review_note' => trim($data['reason']),
+            ])->save();
+            $this->logChange($request, 'reject_notification_campaign_review', $campaign,
+                ['status' => 'review_pending'], ['status' => 'draft', 'review_note' => trim($data['reason'])]);
+            return $campaign;
+        });
+        return response()->json(['success' => true, 'data' => $campaign]);
+    }
+
     public function schedule(Request $request, int $id): JsonResponse
     {
         $this->requirePermission($request, 'admin.notifications.broadcast');
