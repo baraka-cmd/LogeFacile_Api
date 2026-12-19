@@ -68,6 +68,37 @@ class AdminAuditGovernanceTest extends TestCase
         $this->assertSame('deactivated', $log->new_data['account_status']);
     }
 
+    public function test_audit_and_security_records_are_append_only_through_eloquent(): void
+    {
+        $admin = $this->createAdmin();
+        $log = AdminLog::create([
+            'user_id' => $admin->id,
+            'action' => 'phase_15_append_only_test',
+            'module' => 'audit',
+            'description' => 'Journal append-only.',
+        ]);
+        $event = \\App\\Models\\Admin\\SecurityEvent::create([
+            'user_id' => $admin->id,
+            'event_type' => 'phase_15_append_only_test',
+            'severity' => 'info',
+            'description' => 'Événement append-only.',
+        ]);
+
+        foreach ([
+            fn () => $log->update(['description' => 'Tentative de modification.']),
+            fn () => $log->delete(),
+            fn () => $event->update(['description' => 'Tentative de modification.']),
+            fn () => $event->delete(),
+        ] as $attempt) {
+            try {
+                $attempt();
+                $this->fail('Un enregistrement d’audit ne doit pas être modifiable ou supprimable.');
+            } catch (\\LogicException) {
+                // Les journaux et événements sont conservés en ajout uniquement.
+            }
+        }
+    }
+
     public function test_non_admin_staff_cannot_read_audit_details_without_audit_permission(): void
     {
         $admin = $this->createAdmin();
