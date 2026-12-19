@@ -74,6 +74,7 @@ class RolesAndPermissionsSeeder extends Seeder
             ['name' => 'admin.owners.verification.correct', 'display_name' => 'Demander des corrections de vérification immobilière', 'group' => 'owner_verification', 'action' => 'correct'],
             ['name' => 'admin.owners.verification.approve', 'display_name' => 'Approuver les dossiers de vérification immobilière', 'group' => 'owner_verification', 'action' => 'approve'],
             ['name' => 'admin.owners.verification.reject', 'display_name' => 'Rejeter les dossiers de vérification immobilière', 'group' => 'owner_verification', 'action' => 'reject'],
+            ['name' => 'admin.owners.verification.reverify', 'display_name' => 'Demander une nouvelle vérification immobilière', 'group' => 'owner_verification', 'action' => 'reverify'],
             ['name' => 'admin.owners.verification.documents.view', 'display_name' => 'Consulter les justificatifs immobiliers sensibles', 'group' => 'owner_verification', 'action' => 'documents_view'],
             ['name' => 'admin.owners.verification.documents.download', 'display_name' => 'Télécharger les justificatifs immobiliers sensibles', 'group' => 'owner_verification', 'action' => 'documents_download'],
             ['name' => 'admin.users.view', 'display_name' => 'Consulter les utilisateurs', 'group' => 'users', 'action' => 'read'],
