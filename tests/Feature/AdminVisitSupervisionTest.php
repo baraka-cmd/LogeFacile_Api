@@ -199,7 +199,7 @@ class AdminVisitSupervisionTest extends TestCase
             'created_at' => now(),
         ]);
 
-        $this->expectException(\\LogicException::class);
+        $this->expectException(\LogicException::class);
         $event->update(['reason' => 'Tentative de réécriture']);
     }
 
