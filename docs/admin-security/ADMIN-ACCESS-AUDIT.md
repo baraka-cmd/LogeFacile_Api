@@ -44,7 +44,9 @@ Aucune nouvelle bibliothèque RBAC ni nouvelle relation de base de données n'a 
 
 - Suppression de la constante divergente `MANAGEABLE_PERMISSIONS`.
 - `AdminAccessController` consomme désormais `AdminPermissionCatalog::assignableNames()` pour lister et valider les permissions.
-- Les réponses de permissions et de rôles exposent les métadonnées de sensibilité, d'attribution et d'héritage.
+- Les réponses de permissions et de rôles exposent les métadonnées de sensibilité, d'attribution, d'héritage, de connaissance et d'activité.
+- Les affectations non attribuables, inactives ou inconnues sont conservées lors de la modification d'un rôle ; elles sont retournées comme droits non modifiables afin de ne pas les supprimer silencieusement.
+- Les mises à jour de rôles utilisent `lock_version`, un verrou pessimiste `lockForUpdate()` et un contrôle de version attendu ; une modification concurrente renvoie `409 STALE_ROLE_VERSION`.
 - `RolesAndPermissionsSeeder` construit les permissions administratives depuis le catalogue. Les permissions génériques non administratives historiques restent définies dans le seeder.
 - Les tables, relations, rôles existants et journaux ne sont pas remplacés.
 
@@ -73,7 +75,8 @@ Aucune nouvelle bibliothèque RBAC ni nouvelle relation de base de données n'a 
 5. Vérifier les contrôles objet/Policies et les données sensibles KYC sur les identifiants croisés.
 6. Déterminer la migration canonique de `moderate-review` uniquement après validation de l'équivalence fonctionnelle ; l'identifiant historique reste présent.
 7. Les permissions cibles `admin.dashboard.view`, `admin.owners.*`, `admin.visits.*`, `admin.listing_reviews.*` et `admin.support.*` ne sont pas déclarées actives ici : les routes et workflows correspondants doivent d'abord exister et être testés.
-8. Aucune migration de données ni fusion dans `main` n'a été effectuée.
+8. Les migrations réversibles ajoutent les permissions canoniques et `roles.lock_version`. Aucune migration des affectations historiques n'a été effectuée ; les droits historiques restent en compatibilité et sont préservés.
+9. Aucune fusion dans `main` n'a été effectuée.
 
 ## Commandes de validation à exécuter localement
 
