@@ -26,9 +26,9 @@ class AdminPropertyReportController extends Controller
         $ticketPeriod = SupportTicket::query()->whereBetween('created_at', [$from, $to]);
 
         $listingStatuses = Listing::withTrashed()
-            ->selectRaw('status, COUNT(*) as total')
-            ->groupBy('status')
-            ->pluck('total', 'status')
+            ->selectRaw('moderation_status, COUNT(*) as total')
+            ->groupBy('moderation_status')
+            ->pluck('total', 'moderation_status')
             ->map(fn ($count) => (int) $count);
 
         $visitStatuses = Visit::query()
@@ -68,10 +68,10 @@ class AdminPropertyReportController extends Controller
                         ->whereBetween('created_at', [$from, $to])
                         ->count(),
                     'listings_created' => (clone $listingPeriod)->count(),
-                    'listings_published' => (clone $listingPeriod)->where('status', 'published')->count(),
-                    'available_listings' => Listing::query()->where('status', 'available')->count(),
-                    'rented_listings' => Listing::query()->where('status', 'rented')->count(),
-                    'removed_listings' => Listing::withTrashed()->whereNotNull('deleted_at')->count(),
+                    'listings_published' => (clone $listingPeriod)->where('status', 'published')->where('moderation_status', 'normal')->count(),
+                    'available_listings' => Listing::query()->where('status', 'published')->where('moderation_status', 'normal')->where('availability_status', 'available')->count(),
+                    'rented_listings' => Listing::query()->where('availability_status', 'rented')->count(),
+                    'removed_listings' => Listing::query()->where('moderation_status', 'removed')->count(),
                     'visits_created' => (clone $visitPeriod)->count(),
                     'visits_completed' => (clone $visitPeriod)->where('status', 'completed')->count(),
                     'visits_no_show' => (clone $visitPeriod)->where('status', 'no_show')->count(),
@@ -88,7 +88,7 @@ class AdminPropertyReportController extends Controller
                         ->count(),
                     'support_created' => (clone $ticketPeriod)->count(),
                 ],
-                'listings_by_status' => $listingStatuses,
+                'listings_by_moderation_status' => $listingStatuses,
                 'visits_by_status' => $visitStatuses,
                 'support_by_status' => $ticketStatuses,
                 'published_reviews_by_rating' => $ratingDistribution,
