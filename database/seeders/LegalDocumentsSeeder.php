@@ -95,6 +95,10 @@ Pour toute question relative à l'utilisation du service, utilisez la rubrique *
 MARKDOWN,
                 'version' => '2.0.0',
                 'published_at' => '2026-12-17 00:00:00',
+                'effective_at' => '2026-12-17 00:00:00',
+                'audience' => 'all',
+                'requires_acceptance' => true,
+                'status' => 'published',
                 'is_active' => true,
             ],
             [
@@ -166,6 +170,10 @@ Cette politique peut être mise à jour. La version et la date applicables sont 
 MARKDOWN,
                 'version' => '2.0.0',
                 'published_at' => '2026-12-17 00:00:00',
+                'effective_at' => '2026-12-17 00:00:00',
+                'audience' => 'all',
+                'requires_acceptance' => false,
+                'status' => 'published',
                 'is_active' => true,
             ],
             [
@@ -175,15 +183,38 @@ MARKDOWN,
                 'content' => 'Cette politique commerciale héritée de l’application d’origine ne s’applique pas à LogeFacile. LogeFacile est une plateforme de mise en relation immobilière et ne traite pas les commandes de produits ni les remboursements de livraison.',
                 'version' => '2.0.0',
                 'published_at' => '2026-12-17 00:00:00',
+                'effective_at' => '2026-12-17 00:00:00',
+                'audience' => 'all',
+                'requires_acceptance' => false,
+                'status' => 'archived',
                 'is_active' => false,
             ],
         ];
 
-        foreach ($documents as $document) {
-            LegalDocument::updateOrCreate(
-                ['slug' => $document['slug']],
-                $document,
+        foreach ($documents as $attributes) {
+            $document = LegalDocument::firstOrCreate(
+                ['slug' => $attributes['slug']],
+                $attributes,
             );
+
+            if ($document->status === 'published' && $document->is_active) {
+                LegalDocumentVersion::firstOrCreate(
+                    [
+                        'legal_document_id' => $document->id,
+                        'version' => $document->version,
+                    ],
+                    [
+                        'title' => $document->title,
+                        'slug' => $document->slug,
+                        'type' => $document->type,
+                        'content' => $document->content,
+                        'published_at' => $document->published_at,
+                        'effective_at' => $document->effective_at ?? $document->published_at,
+                        'is_active' => true,
+                        'status' => 'published',
+                    ],
+                );
+            }
         }
     }
 }
