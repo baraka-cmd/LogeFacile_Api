@@ -83,7 +83,7 @@ class NotificationService
                 ->where('account_status', 'active')
                 ->whereHas('roles', fn ($roles) => $roles
                     ->where('roles.is_active', true)
-                    ->where('roles.name', 'admin_staff'))
+                    ->whereIn('roles.name', ['admin_staff', 'admin']))
                 ->whereHas('roles.permissions', fn ($permissions) => $permissions
                     ->where('permissions.is_active', true)
                     ->where('permissions.name', 'admin.support.view'))
