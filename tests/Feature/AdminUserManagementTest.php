@@ -482,4 +482,49 @@ class AdminUserManagementTest extends TestCase
         $this->assertNull($tenant->fresh()->suspension_reason);
     }
 
+    public function test_ban_and_unban_are_distinct_from_suspension(): void
+    {
+        $admin = $this->createUser('ban-admin');
+        $this->attachRole($admin, 'admin');
+        $tenant = $this->createUser('ban-target');
+        $this->attachRole($tenant, 'tenant');
+        $tenant->createToken('ban-test-token');
+
+        Sanctum::actingAs($admin);
+        $this->postJson('/api/v1/admin/users/'.$tenant->id.'/ban', [
+            'reason' => 'Décision administrative de test.',
+        ])->assertOk()
+            ->assertJsonPath('data.account_status', 'banned');
+
+        $this->assertDatabaseMissing('personal_access_tokens', [
+            'tokenable_id' => $tenant->id,
+            'name' => 'ban-test-token',
+        ]);
+
+        $this->postJson('/api/v1/admin/users/'.$tenant->id.'/unban')
+            ->assertOk()
+            ->assertJsonPath('data.account_status', 'active');
+    }
+
+    public function test_soft_deleted_account_is_restored_as_deactivated_not_reactivated(): void
+    {
+        $admin = $this->createUser('restore-admin');
+        $this->attachRole($admin, 'admin');
+        $tenant = $this->createUser('restore-target');
+        $this->attachRole($tenant, 'tenant');
+
+        Sanctum::actingAs($admin);
+        $this->deleteJson('/api/v1/admin/users/'.$tenant->id)
+            ->assertOk();
+
+        $this->assertSoftDeleted('users', ['id' => $tenant->id]);
+        $this->postJson('/api/v1/admin/users/'.$tenant->id.'/restore')
+            ->assertOk()
+            ->assertJsonPath('data.account_status', 'deactivated');
+
+        $restored = User::query()->findOrFail($tenant->id);
+        $this->assertFalse($restored->is_active);
+        $this->assertSame('deactivated', $restored->account_status);
+    }
+
 }
