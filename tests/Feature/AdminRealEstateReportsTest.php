@@ -264,15 +264,32 @@ class AdminRealEstateReportsTest extends TestCase
             'message' => 'Réponse de test.',
             'sender_type' => 'admin',
         ]);
+        $unansweredTicket = SupportTicket::create([
+            'ticket_number' => 'SUP-REPORT-0002',
+            'user_id' => $tenant->id,
+            'subject' => 'Autre demande',
+            'description' => 'Demande sans réponse humaine conservée.',
+            'category' => 'technical',
+            'priority' => 'low',
+            'status' => 'open',
+        ]);
+        $deletedReply = TicketMessage::create([
+            'ticket_id' => $unansweredTicket->id,
+            'user_id' => $admin->id,
+            'message' => 'Réponse supprimée.',
+            'sender_type' => 'admin',
+        ]);
+        $deletedReply->delete();
 
         Sanctum::actingAs($admin);
         $this->getJson('/api/v1/admin/reports/support?period=30d')
             ->assertOk()
-            ->assertJsonPath('data.summary.created', 1)
-            ->assertJsonPath('data.summary.currently_open', 1)
+            ->assertJsonPath('data.summary.created', 2)
+            ->assertJsonPath('data.summary.currently_open', 2)
             ->assertJsonPath('data.summary.currently_urgent', 1)
             ->assertJsonPath('data.summary.human_first_reply_count', 1)
-            ->assertJsonPath('data.rows.data.0.ticket_number', 'SUP-REPORT-0001')
+            ->assertJsonPath('data.summary.tickets_without_human_reply_in_period', 1)
+            ->assertJsonFragment(['ticket_number' => 'SUP-REPORT-0001'])
             ->assertJsonMissing(['Contenu privé qui ne doit pas apparaître dans le rapport.']);
     }
 
