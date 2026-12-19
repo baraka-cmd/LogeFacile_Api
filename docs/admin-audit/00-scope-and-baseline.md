@@ -19,13 +19,15 @@
 | `release/logefacile-api-complete-2026-12-18` | 1 | 18 | Divergente ; contient un document de cadrage non présent sur main |
 | `integration/api-owner-listings-reconcile-2026-12-18` | 0 | 2 | En retard ; ne pas utiliser sans mise à jour |
 | `integration/logefacile-api-final-2026-12-17` | 0 | 58 | En retard |
-| `feat/admin-navigation-phase-2` | 3 | 1 | Modifie `AdminAccessController` et les tests de gouvernance ; candidat de travail, pas baseline |
-| `feature/admin-access-phase-3` | 1 | 1 | Divergente ; aucun fichier de diff signalé par compare, à inspecter avant usage |
+| `feat/admin-navigation-phase-2` | 3 | 1 | Modifie `AdminAccessController` et les tests de gouvernance ; PR non ouverte lors de l'audit |
+| `feature/admin-access-phase-3` | 1 | 1 selon comparaison main | PR #29 : 11 fichiers modifiés (+467/-90), catalogue central et refonte des middlewares ; CI PHPUnit en échec |
 | `docs/admin-functional-organization-2026-12-19` | 2 | 1 | Documentation seulement ; PR #25 ouverte |
 
 Le commit spécifique à `logefacile-phase-1` comprend la réconciliation des filtres et du résumé des annonces propriétaire ; le commit propre à `main` comprend notamment les flux de conversations et ajustements du cycle des visites. Aucun merge automatique n'est justifié.
 
-La branche `feat/admin-navigation-phase-2` ajoute dans `MANAGEABLE_PERMISSIONS` les permissions `admin.listings.view/manage` et `admin.banners.view/manage`, ainsi qu'un test ciblé. Ces corrections sont présentes sur cette branche candidate, pas dans le SHA main audité ici. Il faut valider le reste de cette branche et ses tests avant toute intégration.
+La branche `feat/admin-navigation-phase-2` ajoute dans `MANAGEABLE_PERMISSIONS` les permissions `admin.listings.view/manage` et `admin.banners.view/manage` et un test ciblé. Ces corrections ne sont pas présentes dans le SHA main audité ici.
+
+La branche `feature/admin-access-phase-3` ajoute un catalogue central `AdminPermissionCatalog`, adapte les middlewares, le seeder et les contrôleurs. Sa CI sur le SHA `f161b56...` a échoué : ParseError dans `app/Support/AdminPermissionCatalog.php:3`, 8 tests échoués, 163 réussis ; le job migrations MariaDB 10.4 est réussi. Elle ne peut pas être intégrée en l'état.
 
 ## Protection Git
 
