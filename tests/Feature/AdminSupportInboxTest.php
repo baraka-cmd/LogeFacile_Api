@@ -358,4 +358,39 @@ class AdminSupportInboxTest extends TestCase
             'target_id' => $this->ticket->id,
         ]);
     }
+
+    public function test_private_attachments_require_permission_and_downloads_are_audited(): void
+    {
+        \Illuminate\Support\Facades\Storage::fake('local');
+        \Illuminate\Support\Facades\Storage::disk('local')->put('support/private-proof.png', 'private-proof');
+        $this->ticket->update(['attachment' => 'support/private-proof.png']);
+
+        $baseRole = Role::query()->where('name', 'admin_staff')->firstOrFail();
+        $readerRole = Role::firstOrCreate(
+            ['name' => 'admin_support_attachment_reader'],
+            ['display_name' => 'Lecteur support sans pièces jointes', 'is_active' => true, 'level' => 80, 'is_system' => false],
+        );
+        $readerRole->permissions()->sync(
+            Permission::query()->where('name', 'admin.support.view')->pluck('id'),
+        );
+        $reader = User::factory()->create(['is_active' => true, 'account_status' => 'active']);
+        $reader->roles()->attach([$baseRole->id, $readerRole->id]);
+
+        Sanctum::actingAs($reader);
+        $this->get('/api/v1/admin/support/tickets/'.$this->ticket->id.'/attachment')
+            ->assertForbidden();
+
+        $attachmentPermission = Permission::query()->where('name', 'admin.support.view_attachments')->firstOrFail();
+        $readerRole->permissions()->syncWithoutDetaching([$attachmentPermission->id]);
+
+        $this->get('/api/v1/admin/support/tickets/'.$this->ticket->id.'/attachment')
+            ->assertOk();
+
+        $this->assertDatabaseHas('admin_logs', [
+            'user_id' => $reader->id,
+            'action' => 'view_support_ticket_attachment',
+            'target_type' => SupportTicket::class,
+            'target_id' => $this->ticket->id,
+        ]);
+    }
 }
