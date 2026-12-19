@@ -136,7 +136,7 @@ class NotificationService
         );
     }
 
-        public function notifyVisitDisputeUpdate(
+    public function notifyVisitDisputeUpdate(
         VisitDispute $dispute,
         int $userId,
         string $event,
