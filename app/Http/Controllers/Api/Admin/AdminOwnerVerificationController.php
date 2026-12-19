@@ -468,15 +468,19 @@ class AdminOwnerVerificationController extends Controller
                     'access_available' => $canAccessDocument,
                 ];
             })->values();
+            $canViewCorrectionDetails = $actor?->isAdmin()
+                || $actor?->hasPermission('admin.owners.verification.review')
+                || $actor?->hasPermission('admin.owners.verification.correct');
+
             $data['corrections'] = $case->requests->map(fn ($item) => [
                 'id' => $item->id,
                 'document_id' => $item->document_id,
                 'category' => $item->category,
-                'reason' => $item->reason,
-                'expected_action' => $item->expected_action,
+                'reason' => $canViewCorrectionDetails ? $item->reason : null,
+                'expected_action' => $canViewCorrectionDetails ? $item->expected_action : null,
                 'status' => $item->status,
                 'due_at' => $item->due_at?->toIso8601String(),
-                'response_note' => $item->response_note,
+                'response_note' => $canViewCorrectionDetails ? $item->response_note : null,
                 'responded_at' => $item->responded_at?->toIso8601String(),
                 'requester' => $item->requester ? ['id' => $item->requester->id, 'name' => $item->requester->name] : null,
             ])->values();
