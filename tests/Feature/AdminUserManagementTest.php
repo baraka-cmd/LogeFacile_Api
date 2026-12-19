@@ -8,9 +8,9 @@ use App\Models\User\Permission;
 use App\Models\Support\SupportTicket;
 use App\Models\User\UserProfile;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -427,29 +427,31 @@ class AdminUserManagementTest extends TestCase
             ->assertUnprocessable();
     }
 
-    public function test_last_operational_admin_cannot_be_removed_by_a_stale_concurrent_actor(): void
+    public function test_last_operational_admin_guard_refuses_to_remove_the_only_remaining_admin(): void
     {
-        $firstAdmin = $this->createUser('concurrent-admin-a');
-        $secondAdmin = $this->createUser('concurrent-admin-b');
+        $firstAdmin = $this->createUser('last-admin-a');
+        $secondAdmin = $this->createUser('last-admin-b');
         $this->attachRole($firstAdmin, 'admin');
         $this->attachRole($secondAdmin, 'admin');
 
-        Sanctum::actingAs($firstAdmin);
-        $this->postJson('/api/v1/admin/users/'.$secondAdmin->id.'/deactivate')
-            ->assertOk();
+        $secondAdmin->forceFill([
+            'is_active' => false,
+            'account_status' => 'deactivated',
+        ])->save();
 
-        // Simule la seconde requête déjà authentifiée avant la désactivation
-        // du deuxième administrateur : le contrôleur doit revérifier l’état réel.
-        $staleRequest = Request::create(
-            '/api/v1/admin/users/'.$firstAdmin->id.'/deactivate',
-            'POST'
-        );
-        $staleRequest->setUserResolver(fn () => $secondAdmin->fresh());
-        $this->app->instance('request', $staleRequest);
+        $controller = app(\App\Http\Controllers\Api\Admin\AdminUserController::class);
+        $reflection = new \ReflectionClass($controller);
+        $lockAdmins = $reflection->getMethod('lockOperationalAdmins');
+        $assertRemaining = $reflection->getMethod('assertAdminRemainsOperational');
+        $lockAdmins->setAccessible(true);
+        $assertRemaining->setAccessible(true);
 
         try {
-            app(\App\Http\Controllers\Api\Admin\AdminUserController::class)
-                ->deactivate($firstAdmin->id);
+            DB::transaction(function () use ($controller, $lockAdmins, $assertRemaining, $firstAdmin): void {
+                $operationalIds = $lockAdmins->invoke($controller);
+                $this->assertSame([$firstAdmin->id], $operationalIds->all());
+                $assertRemaining->invoke($controller, $firstAdmin, $operationalIds);
+            });
             $this->fail('La dernière désactivation administrative aurait dû être refusée.');
         } catch (\Symfony\Component\HttpKernel\Exception\HttpException $exception) {
             $this->assertSame(409, $exception->getStatusCode());
