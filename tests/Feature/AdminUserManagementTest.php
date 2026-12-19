@@ -127,6 +127,7 @@ class AdminUserManagementTest extends TestCase
         $staff->roles()->syncWithoutDetaching([$staffRole->id]);
         Sanctum::actingAs($staff);
 
+        $this->attachRole($this->createUser('tenant-role-seed'), 'tenant');
         $owner = $this->createUser('role-target');
         $this->attachRole($owner, 'owner');
 
@@ -194,6 +195,7 @@ class AdminUserManagementTest extends TestCase
 
         $admin = $this->createUser('creator');
         $this->attachRole($admin, 'admin');
+        $this->attachRole($this->createUser('owner-role-seed'), 'owner');
         Sanctum::actingAs($admin);
 
         $response = $this->postJson('/api/v1/admin/users', [
