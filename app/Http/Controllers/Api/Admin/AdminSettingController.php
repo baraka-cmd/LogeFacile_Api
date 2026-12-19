@@ -39,7 +39,11 @@ class AdminSettingController extends Controller
 
             // Filtres
             if ($request->has('group') && !empty($request->query('group'))) {
-                $query->where('group', $request->query('group'));
+                $groupKeys = array_keys(array_filter(
+                    PlatformSettingRegistry::definitions(),
+                    fn (array $definition) => ($definition['domain'] ?? null) === $request->query('group'),
+                ));
+                $query->whereIn('key', $groupKeys);
             }
 
             if ($request->has('is_public')) {
@@ -68,7 +72,7 @@ class AdminSettingController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de la récupération des paramètres',
-                'error' => $e->getMessage(),
+                'code' => 'SETTINGS_OPERATION_FAILED',
             ], 500);
         }
     }
@@ -155,7 +159,11 @@ class AdminSettingController extends Controller
     public function byGroup($group)
     {
         try {
-            $settings = Setting::where('group', $group)
+            $groupKeys = array_keys(array_filter(
+                PlatformSettingRegistry::definitions(),
+                fn (array $definition) => ($definition['domain'] ?? null) === $group,
+            ));
+            $settings = Setting::whereIn('key', $groupKeys)
                 ->orderBy('key')
                 ->get()
                 ->reject(fn (Setting $setting) => $this->isSecretKey($setting->key));
