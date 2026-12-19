@@ -10,6 +10,10 @@ use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use App\Http\Requests\Api\Admin\AssignOwnerVerificationCaseRequest;
+use App\Http\Requests\Api\Admin\ReviewOwnerVerificationDocumentRequest;
+use App\Http\Requests\Api\Admin\RequestOwnerVerificationCorrectionRequest;
+use App\Http\Requests\Api\Admin\RejectOwnerVerificationCaseRequest;
 use Illuminate\Validation\Rule;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
@@ -146,10 +150,10 @@ class AdminOwnerVerificationController extends Controller
         ]);
     }
 
-    public function assign(Request $request, OwnerVerificationCase $case)
+    public function assign(AssignOwnerVerificationCaseRequest $request, OwnerVerificationCase $case)
     {
         Gate::authorize('assign', $case);
-        $data = $request->validate(['assigned_to' => ['nullable', 'integer', 'min:1']]);
+        $data = $request->validated();
         $case = $this->service->assign($case, $request->user(), $data['assigned_to'] ?? null);
 
         return response()->json(['success' => true, 'data' => $this->formatCase($case, true)]);
@@ -178,16 +182,10 @@ class AdminOwnerVerificationController extends Controller
         return response()->json(['success' => true, 'data' => $this->formatCase($case, true)]);
     }
 
-    public function requestCorrection(Request $request, OwnerVerificationCase $case)
+    public function requestCorrection(RequestOwnerVerificationCorrectionRequest $request, OwnerVerificationCase $case)
     {
         Gate::authorize('correct', $case);
-        $data = $request->validate([
-            'category' => ['required', 'string', 'max:40'],
-            'reason' => ['required', 'string', 'min:5', 'max:1500'],
-            'expected_action' => ['nullable', 'string', 'max:1500'],
-            'document_id' => ['nullable', 'integer', 'min:1'],
-            'due_at' => ['nullable', 'date', 'after:today'],
-        ]);
+        $data = $request->validated();
         if (!empty($data['document_id'])) {
             $document = $case->documents()->findOrFail((int) $data['document_id']);
             Gate::authorize('viewDocument', [$case, $document]);
@@ -213,10 +211,10 @@ class AdminOwnerVerificationController extends Controller
         return response()->json(['success' => true, 'message' => 'Dossier immobilier approuvé.', 'data' => $this->formatCase($case, true)]);
     }
 
-    public function reject(Request $request, OwnerVerificationCase $case)
+    public function reject(RejectOwnerVerificationCaseRequest $request, OwnerVerificationCase $case)
     {
         Gate::authorize('reject', $case);
-        $data = $request->validate(['reason' => ['required', 'string', 'min:5', 'max:1500']]);
+        $data = $request->validated();
         $case = $this->service->reject($case, $request->user(), trim($data['reason']));
 
         return response()->json(['success' => true, 'message' => 'Dossier immobilier rejeté.', 'data' => $this->formatCase($case, true)]);
