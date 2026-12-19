@@ -85,6 +85,9 @@ class CheckAdminPanelAccess
         if (preg_match('#^owner-verifications/cases/[^/]+(?:/history)?$#', $path) && $method === 'GET') {
             return 'admin.owners.verification.view';
         }
+        if (preg_match('#^owner-verifications/cases/[^/]+/documents/[^/]+/download$#', $path) && $method === 'GET') {
+            return 'admin.owners.verification.documents.download';
+        }
         if (preg_match('#^owner-verifications/cases/[^/]+/documents/[^/]+$#', $path) && $method === 'GET') {
             return 'admin.owners.verification.documents.view';
         }
