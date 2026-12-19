@@ -9,9 +9,9 @@ use Illuminate\Database\Eloquent\Builder;
 
 class AdminVisitService
 {
-    public function paginate(array $filters, User $actor)
+    public function paginate(array $filters, ?User $actor = null)
     {
-        $canSearchPhones = $actor->isAdmin() || $actor->hasAnyPermission(['admin.visits.view_sensitive_details']);
+        $canSearchPhones = $actor !== null && ($actor->isAdmin() || $actor->hasAnyPermission(['admin.visits.view_sensitive_details']));
         $base = $this->filteredQuery($filters, $canSearchPhones);
         $summary = [
             'total' => (clone $base)->count(),
@@ -22,7 +22,7 @@ class AdminVisitService
             'completed' => (clone $base)->where('status', 'completed')->count(),
             'cancelled' => (clone $base)->where('status', 'cancelled')->count(),
         ];
-        if ($actor->isAdmin() || $actor->hasAnyPermission(['admin.visit_disputes.view'])) {
+        if ($actor !== null && ($actor->isAdmin() || $actor->hasAnyPermission(['admin.visit_disputes.view']))) {
             $summary['open_disputes'] = VisitDispute::query()
                 ->whereNotIn('status', ['resolved', 'dismissed'])
                 ->whereIn('visit_id', (clone $base)->select('id'))
