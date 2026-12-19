@@ -135,20 +135,32 @@ class NotificationService
         );
     }
 
-    public function notifyListingReviewModerated(ListingReview $review, string $status, int $eventId): void
-    {
+    public function notifyListingReviewModerated(
+        ListingReview $review,
+        string $status,
+        int $eventId,
+        ?string $action = null,
+        ?string $oldStatus = null,
+    ): void {
         if (! $this->notificationsEnabled((int) $review->tenant_id, 'review_updates')) {
             return;
         }
 
         $hidden = $status === 'hidden';
+        $keptPublished = ! $hidden
+            && in_array($action, ['keep', 'keep_published'], true)
+            && $oldStatus === 'published';
         $this->createOnce(
             (int) $review->tenant_id,
             'review', // Existing cross-database notification enum/check constraint.
-            $hidden ? 'Votre avis a été masqué' : 'Votre avis a été rétabli',
+            $hidden
+                ? 'Votre avis a été masqué'
+                : ($keptPublished ? 'Votre avis reste publié' : 'Votre avis a été rétabli'),
             $hidden
                 ? 'Après examen, votre avis a été masqué pour non-conformité aux règles de publication.'
-                : 'Après réexamen, votre avis est de nouveau publié.',
+                : ($keptPublished
+                    ? 'Après examen du signalement, votre avis est maintenu en publication.'
+                    : 'Après réexamen, votre avis est de nouveau publié.'),
             ['review_id' => $review->id, 'listing_id' => $review->listing_id],
             'review:'.$review->id.':moderation:'.$eventId,
             'listing',
