@@ -20,7 +20,7 @@ class AdminReportService
         'confirmed', 'rejected', 'cancelled', 'completed', 'no_show', 'expired',
     ];
 
-    public function generate(string $domain, array $filters, bool $includeRows = true): array
+    public function generate(string $domain, array $filters, bool $includeRows = true, bool $includeComparison = true): array
     {
         [$start, $endExclusive] = $this->bounds($filters);
         $timezone = $filters['timezone'];
@@ -37,6 +37,49 @@ class AdminReportService
             default => abort(404),
         };
 
+        $comparison = [];
+        if ($includeComparison) {
+            $durationSeconds = (int) $start->diffInSeconds($endExclusive);
+            $previousStart = $start->subSeconds($durationSeconds);
+            $previousEnd = $start;
+            $previousFromUtc = $previousStart->setTimezone('UTC')->toDateTimeString();
+            $previousToUtc = $previousEnd->setTimezone('UTC')->toDateTimeString();
+            $previous = match ($domain) {
+                'users' => $this->users($filters, $previousStart, $previousEnd, $previousFromUtc, $previousToUtc, $timezone, $groupBy),
+                'listings' => $this->listings($filters, $previousStart, $previousEnd, $previousFromUtc, $previousToUtc, $timezone, $groupBy),
+                'visits' => $this->visits($filters, $previousStart, $previousEnd, $previousFromUtc, $previousToUtc, $timezone, $groupBy),
+                'reviews' => $this->reviews($filters, $previousStart, $previousEnd, $previousFromUtc, $previousToUtc, $timezone, $groupBy),
+                'support' => $this->support($filters, $previousStart, $previousEnd, $previousFromUtc, $previousToUtc, $timezone, $groupBy),
+                default => abort(404),
+            };
+            $comparisonKeys = [
+                'users' => ['registrations'],
+                'listings' => ['created', 'published_at_in_period'],
+                'visits' => ['requests_received', 'confirmations_in_period', 'completed_in_period', 'cancellations_in_period', 'expirations_in_period', 'rejections_in_period', 'no_show_declarations_in_period'],
+                'reviews' => ['created', 'reports_received_in_period', 'owner_responses_in_period'],
+                'support' => ['created', 'resolved_at_timestamp_in_period', 'human_first_reply_count'],
+            ][$domain];
+            $comparisonMetrics = [];
+            foreach ($comparisonKeys as $key) {
+                $currentValue = (int) ($result['summary'][$key] ?? 0);
+                $previousValue = (int) ($previous['summary'][$key] ?? 0);
+                $comparisonMetrics[$key] = [
+                    'current' => $currentValue,
+                    'previous' => $previousValue,
+                    'change_percent' => $previousValue === 0
+                        ? null
+                        : round((($currentValue - $previousValue) / $previousValue) * 100, 2),
+                ];
+            }
+            $comparison = [
+                'previous_period' => [
+                    'from' => $previousStart->toIso8601String(),
+                    'to_exclusive' => $previousEnd->toIso8601String(),
+                ],
+                'metrics' => $comparisonMetrics,
+            ];
+        }
+
         return [
             'domain' => $domain,
             'period' => [
@@ -47,6 +90,7 @@ class AdminReportService
             ],
             'generated_at' => now()->toIso8601String(),
             'summary' => $result['summary'],
+            'comparison' => $comparison,
             'rows' => $includeRows ? $this->detailRows($domain, $filters, $fromUtc, $toUtc) : [],
             'series' => $result['series'] ?? [],
             'breakdown' => $result['breakdown'] ?? [],
