@@ -98,7 +98,7 @@ class AdminVisitResource extends JsonResource
                 'source' => $event->changed_by === null ? 'system' :
                     (in_array($event->changed_by, [$this->tenant_id, $this->owner_id], true) ? 'participant' : 'administration'),
                 'reason' => $event->reason, 'metadata' => $event->metadata,
-                'correlation_id' => $event->metadata['correlation_id'] ?? null,
+                'correlation_id' => data_get($event->metadata, 'correlation_id'),
                 'created_at' => $event->created_at?->toISOString(),
             ])->values();
         }
