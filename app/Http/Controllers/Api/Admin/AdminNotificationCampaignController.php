@@ -32,7 +32,7 @@ class AdminNotificationCampaignController extends Controller
             if (isset($filters[$field])) $query->where($field, $filters[$field]);
         }
         if (! empty($filters['search'])) {
-            $term = '%'.addcslashes($filters['search'], '%_\\\\').'%';
+            $term = '%'.addcslashes($filters['search'], '%_\\').'%';
             $query->where(fn ($builder) => $builder
                 ->where('name', 'like', $term)
                 ->orWhere('title', 'like', $term)
