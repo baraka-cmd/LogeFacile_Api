@@ -27,10 +27,14 @@ class AdminVisitResource extends JsonResource
 
         $ownerData = $participant($this->owner, (bool) $sensitive);
         if ($ownerData !== null) {
-            $verificationLoaded = $this->owner->relationLoaded('latestOwnerVerificationCase');
+            $canViewOwnerVerification = $user?->isAdmin()
+                || $user?->hasAnyPermission(['admin.owners.verification.view']);
+            $verificationLoaded = $canViewOwnerVerification
+                && $this->owner->relationLoaded('latestOwnerVerificationCase');
             $verificationCase = $verificationLoaded
                 ? $this->owner->getRelation('latestOwnerVerificationCase')
                 : null;
+            $ownerData['verification_access'] = (bool) $canViewOwnerVerification;
             $ownerData['verification'] = $verificationLoaded
                 ? ($verificationCase ? [
                     'status' => $verificationCase->status,
