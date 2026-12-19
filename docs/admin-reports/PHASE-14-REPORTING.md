@@ -59,11 +59,11 @@ Ces limites sont retournées dans `unavailable_metrics`, au lieu de produire des
 
 ## Format de réponse
 
-Les rapports renvoient `domain`, `period`, `generated_at`, `summary`, `series`, `breakdown`, `definitions` et `unavailable_metrics`. Les séries contiennent des périodes sans événement avec la valeur zéro. Les indicateurs d'état courants sont distincts des événements produits pendant la période.
+Les rapports renvoient `domain`, `period`, `generated_at`, `summary`, `comparison`, `rows`, `series`, `breakdown`, `definitions` et `unavailable_metrics`. `rows` est une pagination serveur (`data`, `current_page`, `last_page`, `per_page`, `total`) et ne contient que les champs nécessaires à la lecture du rapport. La comparaison reprend une durée identique immédiatement précédente et ne compare que les métriques d’événements ; si la période précédente vaut zéro, `change_percent` est `null` plutôt qu’un pourcentage artificiel. Les séries contiennent des périodes sans événement avec la valeur zéro. Les indicateurs d'état courants sont distincts des événements produits pendant la période.
 
 ## Exports
 
-Les exports contiennent les agrégats, séries, répartitions, définitions et limites du rapport. Ils n'exportent pas les contenus de tickets, coordonnées personnelles ou identifiants de comptes. Les valeurs textuelles susceptibles d'être interprétées comme des formules de tableur sont neutralisées avant CSV/XLSX. Les routes d'export exigent la permission d'export et la permission de lecture du domaine.
+Les exports contiennent les agrégats, comparaisons de périodes, séries, répartitions, définitions et limites du rapport. Ils n'exportent pas les contenus de tickets, coordonnées personnelles ou identifiants de comptes. Les valeurs textuelles susceptibles d'être interprétées comme des formules de tableur sont neutralisées avant CSV/XLSX. Les routes d'export exigent la permission d'export et la permission de lecture du domaine.
 
 ## Flutter
 
