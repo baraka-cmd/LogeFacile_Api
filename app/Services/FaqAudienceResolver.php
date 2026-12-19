@@ -13,7 +13,11 @@ class FaqAudienceResolver
     {
         $audiences = ['all'];
 
-        if ($user?->isTenant()) {
+        if (!$user || !$user->canAccessApplication()) {
+            return $audiences;
+        }
+
+        if ($user->isTenant()) {
             $audiences[] = 'tenant';
         }
 
