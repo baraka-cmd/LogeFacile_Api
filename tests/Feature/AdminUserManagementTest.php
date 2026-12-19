@@ -248,4 +248,49 @@ class AdminUserManagementTest extends TestCase
         $this->assertFalse($tenant->hasRole('admin'));
     }
 
+    public function test_account_history_is_only_returned_to_audit_authorized_administrator(): void
+    {
+        $admin = $this->createUser('history-admin');
+        $this->attachRole($admin, 'admin');
+        $tenant = $this->createUser('history-tenant');
+        $this->attachRole($tenant, 'tenant');
+
+        Sanctum::actingAs($admin);
+        $this->putJson('/api/v1/admin/users/'.$tenant->id, [
+            'name' => 'Tenant historisé',
+        ])->assertOk();
+
+        $this->getJson('/api/v1/admin/users/'.$tenant->id)
+            ->assertOk()
+            ->assertJsonPath('data.activity.admin_history.0.action', 'update_user');
+
+        $viewPermission = Permission::firstOrCreate(
+            ['name' => 'admin.users.view'],
+            [
+                'display_name' => 'Consulter les comptes',
+                'group' => 'users',
+                'action' => 'read',
+                'is_active' => true,
+                'is_system' => true,
+            ]
+        );
+        $staffRole = Role::firstOrCreate(
+            ['name' => 'admin_staff'],
+            [
+                'display_name' => 'Personnel administratif',
+                'level' => 80,
+                'is_active' => true,
+                'is_system' => true,
+            ]
+        );
+        $staffRole->permissions()->sync([$viewPermission->id]);
+        $staff = $this->createUser('history-reader');
+        $staff->roles()->syncWithoutDetaching([$staffRole->id]);
+
+        Sanctum::actingAs($staff);
+        $this->getJson('/api/v1/admin/users/'.$tenant->id)
+            ->assertOk()
+            ->assertJsonMissingPath('data.activity.admin_history');
+    }
+
 }
