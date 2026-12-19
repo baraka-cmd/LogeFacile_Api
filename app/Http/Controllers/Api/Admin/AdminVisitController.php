@@ -9,6 +9,7 @@ use App\Models\Visit;
 use App\Models\Admin\AdminLog;
 use App\Services\Admin\AdminVisitService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 
 class AdminVisitController extends Controller
