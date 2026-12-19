@@ -38,7 +38,25 @@ class VisitDisputeController extends Controller
     {
         Gate::authorize('view', $visit);
         abort_unless(in_array($request->user()->id, [$visit->tenant_id, $visit->owner_id], true), 403);
-        return response()->json(['success' => true, 'data' => $visit->disputes()->latest()->get()]);
+
+        $disputes = $visit->disputes()
+            ->with('opener')
+            ->latest()
+            ->get()
+            ->filter(fn (VisitDispute $dispute) => Gate::forUser($request->user())->allows('viewParticipant', $dispute))
+            ->map(fn (VisitDispute $dispute) => [
+                'id' => $dispute->id,
+                'visit_id' => $dispute->visit_id,
+                'category' => $dispute->category,
+                'description' => $dispute->description,
+                'status' => $dispute->status,
+                'resolution_type' => $dispute->resolution_type,
+                'resolution_reason' => $dispute->resolution_reason,
+                'created_at' => $dispute->created_at?->toISOString(),
+                'resolved_at' => $dispute->resolved_at?->toISOString(),
+            ])->values();
+
+        return response()->json(['success' => true, 'data' => $disputes]);
     }
 
     public function participantShow(Request $request, VisitDispute $dispute): JsonResponse
