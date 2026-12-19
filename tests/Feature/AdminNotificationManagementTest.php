@@ -210,6 +210,39 @@ class AdminNotificationManagementTest extends TestCase
         ]);
     }
 
+
+    public function test_scheduler_dispatches_only_due_campaigns(): void
+    {
+        Queue::fake();
+        config(['queue.default' => 'database']);
+        $campaign = NotificationCampaign::create([
+            'name' => 'Rappel locataires',
+            'title' => 'Information',
+            'body' => 'Message planifié.',
+            'audience' => 'tenant',
+            'channels' => ['in_app'],
+            'status' => 'scheduled',
+            'scheduled_at' => now()->subMinute(),
+        ]);
+        $future = NotificationCampaign::create([
+            'name' => 'Annonce future',
+            'title' => 'Information future',
+            'body' => 'Message futur.',
+            'audience' => 'tenant',
+            'channels' => ['in_app'],
+            'status' => 'scheduled',
+            'scheduled_at' => now()->addHour(),
+        ]);
+
+        Artisan::call('notifications:dispatch-scheduled-campaigns');
+
+        Queue::assertPushed(SendNotificationCampaignJob::class, fn ($job) => $job->campaignId === $campaign->id);
+        Queue::assertNotPushed(SendNotificationCampaignJob::class, fn ($job) => $job->campaignId === $future->id);
+        $this->assertSame('processing', $campaign->fresh()->status);
+        $this->assertSame('scheduled', $future->fresh()->status);
+        $this->assertNotNull($campaign->fresh()->audience_snapshot_at);
+    }
+
     public function test_admin_notification_queries_cannot_read_another_staff_members_notifications(): void
     {
         $firstStaff = $this->createStaff(['admin.notifications.manage']);
