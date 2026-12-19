@@ -26,6 +26,7 @@ class AdminVisitController extends Controller
             ->selectRaw('COUNT(*) as total')
             ->groupBy('status')
             ->pluck('total', 'status')
+            ->map(fn ($total) => (int) $total)
             ->all();
 
         $summary = $result['summary'];
