@@ -289,6 +289,7 @@ class ListingApiTest extends TestCase
             'photo' => UploadedFile::fake()->image('house.jpg', 800, 600),
         ])
             ->assertCreated();
+        $this->approveListingModeration($listing, $this->ownerA);
 
         $this->postJson('/api/v1/owner/listings/' . $listing->id . '/publish')
             ->assertOk()
@@ -334,7 +335,9 @@ class ListingApiTest extends TestCase
             'bedrooms' => 3,
             'description' => 'Maison avec trois chambres.',
             'status' => 'draft',
+            'moderation_status' => 'compliant',
         ]);
+        $this->approveOwnerVerification($this->ownerA);
 
         $this->postJson('/api/v1/owner/listings/' . $listing->id . '/publish')
             ->assertUnprocessable()
@@ -344,6 +347,7 @@ class ListingApiTest extends TestCase
             'photo' => UploadedFile::fake()->image('house.jpg', 800, 600),
         ])
             ->assertCreated();
+        $this->approveListingModeration($listing, $this->ownerA);
 
         $this->postJson('/api/v1/owner/listings/' . $listing->id . '/publish')
             ->assertOk()
