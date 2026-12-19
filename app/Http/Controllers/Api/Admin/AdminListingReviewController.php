@@ -15,7 +15,6 @@ use App\Models\ListingReviewReport;
 use App\Services\Admin\AdminListingReviewService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Facades\Log;
 
 class AdminListingReviewController extends Controller
 {
