@@ -20,6 +20,8 @@ use App\Models\Listing;
 use App\Models\Support\Notification;
 use App\Models\Visit;
 use App\Models\ListingReview;
+use App\Models\OwnerVerification\OwnerVerificationCase;
+use App\Models\OwnerVerification\OwnerVerificationDocument;
 use App\Models\Order\OrderItem;
 
 // Policies
@@ -33,6 +35,8 @@ use App\Policies\ListingPolicy;
 use App\Policies\NotificationPolicy;
 use App\Policies\VisitPolicy;
 use App\Policies\ListingReviewPolicy;
+use App\Policies\OwnerVerificationCasePolicy;
+use App\Policies\OwnerVerificationDocumentPolicy;
 
 // Observers
 use App\Observers\UserObserver;
@@ -54,6 +58,14 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        RateLimiter::for('owner-verification-actions', function (Request $request) {
+            return Limit::perMinute(30)->by('owner-verification:' . ($request->user()?->getAuthIdentifier() ?? $request->ip()));
+        });
+
+        RateLimiter::for('owner-verification-upload', function (Request $request) {
+            return Limit::perMinute(8)->by('owner-verification-upload:' . ($request->user()?->getAuthIdentifier() ?? $request->ip()));
+        });
+
         RateLimiter::for('auth', function (Request $request) {
             $email = strtolower(trim((string) $request->input('email', '')));
             $credentialKey = hash(
@@ -80,6 +92,8 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(Visit::class,         VisitPolicy::class);
         Gate::policy(ListingReview::class, ListingReviewPolicy::class);
         Gate::policy(Notification::class,  NotificationPolicy::class);
+        Gate::policy(OwnerVerificationCase::class, OwnerVerificationCasePolicy::class);
+        Gate::policy(OwnerVerificationDocument::class, OwnerVerificationDocumentPolicy::class);
 
         // ============================================
         // OBSERVERS
