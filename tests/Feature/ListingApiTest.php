@@ -48,7 +48,38 @@ class ListingApiTest extends TestCase
         $this->tenant->roles()->attach($tenantRole);
 
         Storage::fake('public');
+        private function approveOwnerVerification(User $owner): void
+    {
+        OwnerVerificationCase::create([
+            'owner_id' => $owner->id,
+            'reference' => 'OV-'.str()->uuid(),
+            'representation_type' => 'owner',
+            'status' => 'approved',
+            'identity_status' => 'verified',
+            'authority_status' => 'verified',
+        ]);
     }
+
+    private function approveListingModeration(Listing $listing, User $owner): void
+    {
+        $adminRole = Role::firstOrCreate(
+            ['name' => 'admin'],
+            ['display_name' => 'Administrateur', 'is_active' => true],
+        );
+        $admin = User::factory()->create(['is_active' => true]);
+        $admin->roles()->attach($adminRole);
+
+        Sanctum::actingAs($admin);
+        $this->patchJson('/api/v1/admin/annonces/'.$listing->id.'/moderation', [
+            'action' => 'mark_compliant',
+            'reason_code' => 'review_completed',
+            'reason' => 'Les informations et les photos ont été vérifiées.',
+        ])->assertOk();
+
+        Sanctum::actingAs($owner);
+    }
+
+}
 
     public function test_owner_can_create_and_list_only_its_listings(): void
     {
@@ -316,6 +347,7 @@ class ListingApiTest extends TestCase
             'bedrooms' => 3,
             'description' => 'Maison prête à être publiée.',
             'status' => 'draft',
+            'moderation_status' => 'compliant',
         ]);
 
         $this->postJson('/api/v1/owner/listings/' . $listing->id . '/publish')
@@ -326,6 +358,8 @@ class ListingApiTest extends TestCase
             'photo' => UploadedFile::fake()->image('house.jpg', 800, 600),
         ])
             ->assertCreated();
+
+        $this->approveListingModeration($listing, $this->ownerA);
 
         $this->postJson('/api/v1/owner/listings/' . $listing->id . '/publish')
             ->assertOk()
@@ -371,6 +405,7 @@ class ListingApiTest extends TestCase
             'bedrooms' => 3,
             'description' => 'Maison avec trois chambres.',
             'status' => 'draft',
+            'moderation_status' => 'compliant',
         ]);
 
         $this->postJson('/api/v1/owner/listings/' . $listing->id . '/publish')
@@ -381,6 +416,8 @@ class ListingApiTest extends TestCase
             'photo' => UploadedFile::fake()->image('house.jpg', 800, 600),
         ])
             ->assertCreated();
+
+        $this->approveListingModeration($listing, $this->ownerA);
 
         $this->postJson('/api/v1/owner/listings/' . $listing->id . '/publish')
             ->assertOk()
@@ -694,6 +731,7 @@ class ListingApiTest extends TestCase
             ->assertJsonPath('data.title', 'Maison en préparation');
 
         $listingId = $response->json('data.id');
+        Listing::query()->whereKey($listingId)->update(['moderation_status' => 'compliant']);
 
         $this->assertDatabaseHas('annonces', [
             'id' => $listingId,
