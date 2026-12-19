@@ -1,0 +1,212 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Admin\Setting;
+use App\Models\Admin\SettingHistory;
+use App\Models\Listing;
+use App\Models\User;
+use App\Models\User\Permission;
+use App\Models\User\Role;
+use App\Services\VisitService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Cache;
+use Laravel\Sanctum\Sanctum;
+use Tests\TestCase;
+
+class AdminSettingsCenterTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $staff;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        Cache::flush();
+
+        $baseRole = Role::firstOrCreate(
+            ['name' => 'admin_staff'],
+            ['display_name' => 'Personnel administratif', 'is_active' => true, 'level' => 80, 'is_system' => true],
+        );
+        $settingsRole = Role::firstOrCreate(
+            ['name' => 'admin_settings_phase13'],
+            ['display_name' => 'Gestionnaire des paramètres', 'is_active' => true, 'level' => 80, 'is_system' => false],
+        );
+
+        $permissionNames = [
+            'admin.settings.view',
+            'admin.settings.history.view',
+            'admin.settings.real_estate.update',
+            'admin.settings.communication.update',
+            'admin.settings.general.update',
+        ];
+        $permissionIds = Permission::query()->whereIn('name', $permissionNames)->pluck('id');
+        $settingsRole->permissions()->sync($permissionIds);
+
+        $this->staff = User::factory()->create(['is_active' => true]);
+        $this->staff->roles()->attach([$baseRole->id, $settingsRole->id]);
+    }
+
+    private function setting(string $key, string $value, string $group, string $type = 'string', bool $public = false): Setting
+    {
+        return Setting::query()->create([
+            'key' => $key,
+            'value' => $value,
+            'group' => $group,
+            'type' => $type,
+            'description' => 'Paramètre de test.',
+            'is_public' => $public,
+            'is_active' => true,
+        ]);
+    }
+
+    public function test_registry_exposes_only_logefacile_settings_and_includes_domain_metadata(): void
+    {
+        $this->setting('real_estate.max_listing_images', '8', 'real_estate', 'integer', true);
+        $this->setting('free_shipping_threshold', '50000', 'shipping');
+
+        Sanctum::actingAs($this->staff);
+
+        $this->getJson('/api/v1/admin/settings')
+            ->assertOk()
+            ->assertJsonFragment([
+                'key' => 'real_estate.max_listing_images',
+                'domain' => 'real_estate',
+                'editable' => true,
+                'permission' => 'admin.settings.real_estate.update',
+            ])
+            ->assertJsonMissing(['key' => 'free_shipping_threshold']);
+    }
+
+    public function test_setting_update_is_typed_audited_and_uses_optimistic_concurrency(): void
+    {
+        $setting = $this->setting('real_estate.max_listing_images', '8', 'real_estate', 'integer', true);
+        Sanctum::actingAs($this->staff);
+
+        $this->putJson('/api/v1/admin/settings/real_estate.max_listing_images', [
+            'value' => 10,
+            'reason' => 'Ajustement opérationnel des annonces.',
+            'expected_updated_at' => $setting->updated_at->toIso8601String(),
+        ])
+            ->assertOk()
+            ->assertJsonPath('data.setting.value', '10')
+            ->assertJsonPath('data.setting.domain', 'real_estate');
+
+        $this->assertDatabaseHas('settings', [
+            'key' => 'real_estate.max_listing_images',
+            'value' => '10',
+        ]);
+        $this->assertDatabaseHas('setting_history', [
+            'setting_key' => 'real_estate.max_listing_images',
+            'old_value' => '8',
+            'new_value' => '10',
+            'reason' => 'Ajustement opérationnel des annonces.',
+            'changed_by' => $this->staff->id,
+        ]);
+
+        $staleTimestamp = $setting->updated_at->toIso8601String();
+        $this->putJson('/api/v1/admin/settings/real_estate.max_listing_images', [
+            'value' => 11,
+            'expected_updated_at' => $staleTimestamp,
+        ])->assertStatus(409);
+
+        $this->assertDatabaseHas('settings', [
+            'key' => 'real_estate.max_listing_images',
+            'value' => '10',
+        ]);
+    }
+
+    public function test_domain_permission_does_not_grant_access_to_another_settings_domain(): void
+    {
+        $this->setting('site_name', 'LogeFacile', 'general');
+        Sanctum::actingAs($this->staff);
+
+        $this->putJson('/api/v1/admin/settings/site_name', [
+            'value' => 'Nouveau nom',
+        ])->assertForbidden();
+
+        $this->assertDatabaseHas('settings', [
+            'key' => 'site_name',
+            'value' => 'LogeFacile',
+        ]);
+    }
+
+    public function test_invalid_setting_value_is_rejected_without_changing_the_stored_value(): void
+    {
+        $this->setting('real_estate.max_listing_images', '8', 'real_estate', 'integer');
+        Sanctum::actingAs($this->staff);
+
+        $this->putJson('/api/v1/admin/settings/real_estate.max_listing_images', [
+            'value' => 99,
+        ])->assertUnprocessable();
+
+        $this->assertDatabaseHas('settings', [
+            'key' => 'real_estate.max_listing_images',
+            'value' => '8',
+        ]);
+        $this->assertDatabaseMissing('setting_history', [
+            'setting_key' => 'real_estate.max_listing_images',
+            'new_value' => '99',
+        ]);
+    }
+
+    public function test_public_about_response_does_not_expose_unknown_or_private_settings(): void
+    {
+        $this->setting('site_name', 'LogeFacile', 'general', 'string', true);
+        $this->setting('api_secret', 'do-not-expose', 'security', 'string', true);
+        $this->setting('real_estate.allowed_currencies', json_encode(['USD', 'CDF']), 'real_estate', 'json', true);
+
+        $this->getJson('/api/v1/app/about')
+            ->assertOk()
+            ->assertJsonPath('data.name', 'LogeFacile')
+            ->assertJsonPath('data.real_estate.allowed_currencies.0', 'USD')
+            ->assertJsonMissing(['api_secret' => 'do-not-expose'])
+            ->assertDontSee('do-not-expose');
+    }
+
+    public function test_visit_validity_is_snapshotted_for_new_requests_only(): void
+    {
+        $ownerRole = Role::firstOrCreate(['name' => 'owner'], ['display_name' => 'Propriétaire', 'is_active' => true]);
+        $tenantRole = Role::firstOrCreate(['name' => 'tenant'], ['display_name' => 'Locataire', 'is_active' => true]);
+        $owner = User::factory()->create(['is_active' => true]);
+        $owner->roles()->attach($ownerRole);
+        $tenant = User::factory()->create(['is_active' => true]);
+        $tenant->roles()->attach($tenantRole);
+
+        $listing = Listing::create([
+            'owner_id' => $owner->id,
+            'title' => 'Maison disponible',
+            'property_type' => 'house',
+            'neighborhood' => 'Himbi',
+            'monthly_rent' => 250,
+            'currency' => 'USD',
+            'bedrooms' => 3,
+            'description' => 'Maison disponible pour les visites.',
+            'status' => 'published',
+            'availability_status' => 'available',
+            'moderation_status' => 'normal',
+        ]);
+
+        $this->setting('real_estate.visit_request_validity_hours', '48', 'real_estate', 'integer');
+        $visits = app(VisitService::class);
+        $first = $visits->request($tenant, [
+            'listing_id' => $listing->id,
+            'requested_for' => now()->addDays(2)->setTime(10, 0),
+        ]);
+
+        $firstExpiry = $first->expires_at;
+        $setting = Setting::query()->where('key', 'real_estate.visit_request_validity_hours')->firstOrFail();
+        $setting->update(['value' => '72']);
+        Cache::forget('setting_real_estate.visit_request_validity_hours');
+
+        $second = $visits->request($tenant, [
+            'listing_id' => $listing->id,
+            'requested_for' => now()->addDays(3)->setTime(10, 0),
+        ]);
+
+        $this->assertSame($firstExpiry->toDateTimeString(), $first->fresh()->expires_at->toDateTimeString());
+        $this->assertEquals(48, (int) $first->created_at->diffInHours($first->expires_at));
+        $this->assertEquals(72, (int) $second->created_at->diffInHours($second->expires_at));
+    }
+}
