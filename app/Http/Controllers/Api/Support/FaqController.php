@@ -8,6 +8,7 @@ use App\Models\Support\Faq;
 use App\Services\FaqAudienceResolver;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
 class FaqController extends Controller
@@ -20,7 +21,6 @@ class FaqController extends Controller
             'popular' => ['nullable', 'boolean'],
             'search' => ['nullable', 'string', 'max:100'],
         ]);
-        $user = Auth::guard('sanctum')->user();
         $user = Auth::guard('sanctum')->user();
         $query = Faq::active()
             ->with('faqCategory')
@@ -63,6 +63,7 @@ class FaqController extends Controller
 
     public function show(Request $request, int $id, FaqAudienceResolver $audienceResolver): JsonResponse
     {
+        $user = Auth::guard('sanctum')->user();
         $query = Faq::active()
             ->with('faqCategory')
             ->whereHas('faqCategory', fn ($category) => $category->where('is_active', true))
@@ -96,6 +97,7 @@ class FaqController extends Controller
         FaqAudienceResolver $audienceResolver,
     ): JsonResponse {
         $user = Auth::guard('sanctum')->user();
+        abort_unless($user, 401);
         $faq = Faq::active()
             ->whereHas('faqCategory', fn ($category) => $category->where('is_active', true))
             ->whereIn('audience', $audienceResolver->forUser($user))
