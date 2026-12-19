@@ -16,18 +16,9 @@ class AdminListingReportController extends Controller
     {
     }
 
-    public function index(Request $request): JsonResponse
+    public function index(AdminListingReportIndexRequest $request): JsonResponse
     {
-        $filters = $request->validate([
-            'status' => ['nullable', 'string', 'in:open,in_review,resolved,dismissed'],
-            'reason_code' => ['nullable', 'string', 'in:'.implode(',', ListingReport::REASONS)],
-            'listing_id' => ['nullable', 'integer', 'min:1'],
-            'assigned_to' => ['nullable', 'integer', 'min:1'],
-            'per_page' => ['nullable', 'integer', 'min:1', 'max:50'],
-            'page' => ['nullable', 'integer', 'min:1'],
-        ]);
-
-        $reports = $this->service->paginate($filters);
+        $reports = $this->service->paginate($request->validated());
 
         return response()->json([
             'success' => true,
