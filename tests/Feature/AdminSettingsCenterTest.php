@@ -485,4 +485,28 @@ class AdminSettingsCenterTest extends TestCase
         ]);
     }
 
+    public function test_official_phone_numbers_are_normalized_before_storage(): void
+    {
+        $adminRole = Role::firstOrCreate(
+            ['name' => 'admin'],
+            ['display_name' => 'Administrateur', 'is_active' => true, 'level' => 100, 'is_system' => true],
+        );
+        $admin = User::factory()->create(['is_active' => true]);
+        $admin->roles()->attach($adminRole);
+        $this->setting('whatsapp_number', '', 'communication');
+        Sanctum::actingAs($admin);
+
+        $this->putJson('/api/v1/admin/settings/whatsapp_number', [
+            'value' => '+243 991-234-567',
+            'expected_version' => 1,
+            'reason' => 'Normalisation du contact officiel.',
+        ])->assertOk()
+          ->assertJsonPath('data.setting.value', '+243991234567');
+
+        $this->assertDatabaseHas('settings', [
+            'key' => 'whatsapp_number',
+            'value' => '+243991234567',
+        ]);
+    }
+
 }
