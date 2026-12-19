@@ -34,7 +34,13 @@ class AdminOwnerVerificationController extends Controller
             ->withCount(['documents', 'requests as open_corrections_count' => fn ($q) => $q->where('status', 'open')]);
 
         if (!$actor->isAdmin()) {
-            $query->where('assigned_to', $actor->id);
+            if ($actor->hasPermission('admin.owners.verification.assign')) {
+                $query->where(fn (Builder $scope) => $scope
+                    ->whereNull('assigned_to')
+                    ->orWhere('assigned_to', $actor->id));
+            } else {
+                $query->where('assigned_to', $actor->id);
+            }
         }
         $query->when($filters['status'] ?? null, fn (Builder $q, $v) => $q->where('status', $v))
             ->when($filters['identity_status'] ?? null, fn (Builder $q, $v) => $q->where('identity_status', $v))
@@ -66,6 +72,19 @@ class AdminOwnerVerificationController extends Controller
                 'has_more' => $cases->hasMorePages(),
             ],
         ]);
+    }
+
+    public function agents()
+    {
+        $agents = User::query()
+            ->where('is_active', true)
+            ->whereHas('roles', fn ($q) => $q
+                ->where('roles.name', 'admin_staff')
+                ->where('roles.is_active', true))
+            ->orderBy('name')
+            ->get(['id', 'name', 'email']);
+
+        return response()->json(['success' => true, 'data' => $agents]);
     }
 
     public function stats()
@@ -199,7 +218,11 @@ class AdminOwnerVerificationController extends Controller
 
     private function assertCaseVisible(User $actor, OwnerVerificationCase $case): void
     {
-        if (!$actor->isAdmin() && (int) $case->assigned_to !== (int) $actor->id) {
+        if (
+            !$actor->isAdmin()
+            && (int) $case->assigned_to !== (int) $actor->id
+            && !($case->assigned_to === null && $actor->hasPermission('admin.owners.verification.assign'))
+        ) {
             throw new NotFoundHttpException('Dossier introuvable.');
         }
     }
