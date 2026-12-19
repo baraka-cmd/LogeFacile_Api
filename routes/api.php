@@ -227,7 +227,7 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'user.active'])->group(function
     // ============ SIGNALEMENTS D’ANNONCES PAR LES LOCATAIRES ============
     Route::post('/annonces/{listing}/reports', [ListingReportController::class, 'store'])
         ->whereNumber('listing')
-        ->middleware(['role:tenant,client', 'throttle:5,1']);
+        ->middleware(['role:tenant', 'throttle:5,1']);
 
     // ============ AVIS LOCATAIRE SUR LES LOGEMENTS ============
     Route::prefix('me/annonces/{listing}/reviews')
