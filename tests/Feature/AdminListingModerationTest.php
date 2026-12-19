@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Listing;
 use App\Models\ListingModerationEvent;
 use App\Models\ListingReport;
+use App\Models\OwnerVerification\OwnerVerificationCase;
 use App\Models\Visit;
 use App\Services\ListingService;
 use App\Models\User;
@@ -211,6 +212,15 @@ class AdminListingModerationTest extends TestCase
         $staff->roles()->attach($staffRole);
         $owner = User::factory()->create(['is_active' => true]);
         $owner->roles()->attach($ownerRole);
+
+        OwnerVerificationCase::create([
+            'owner_id' => $owner->id,
+            'reference' => 'OV-MOD-' . $owner->id,
+            'representation_type' => 'owner',
+            'status' => 'approved',
+            'identity_status' => 'verified',
+            'authority_status' => 'verified',
+        ]);
         $listing = $this->createListing($owner, 'published', 'available', 'normal');
 
         $view = Permission::firstOrCreate([
