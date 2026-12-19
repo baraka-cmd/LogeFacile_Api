@@ -1,15 +1,15 @@
 <?php
 
-namespace App\\Services\\Admin;
+namespace App\Services\Admin;
 
-use App\\Models\\ListingFavorite;
-use App\\Models\\ListingReview;
-use App\\Models\\Visit;
-use App\\Models\\ListingReviewReport;
-use App\\Models\\Support\\SupportTicket;
-use App\\Models\\User;
-use Illuminate\\Database\\Eloquent\\Builder;
-use Illuminate\\Pagination\\LengthAwarePaginator;
+use App\Models\ListingFavorite;
+use App\Models\ListingReview;
+use App\Models\Visit;
+use App\Models\ListingReviewReport;
+use App\Models\Support\SupportTicket;
+use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Pagination\LengthAwarePaginator;
 
 class AdminUserService
 {
