@@ -84,6 +84,7 @@ class AdminLegalDocumentController extends Controller
                 'title' => $data['title'],
                 'slug' => $slug,
                 'type' => $data['type'],
+                'audience' => $data['audience'],
                 'content' => '',
                 'version' => $data['version'],
                 'published_at' => null,
@@ -110,6 +111,9 @@ class AdminLegalDocumentController extends Controller
     {
         $document = LegalDocument::query()->findOrFail($id);
         $data = $this->validateDocument($request, $document);
+        if ($document->is_active && $data['audience'] !== ($document->audience ?? 'all')) {
+            abort(409, 'L’audience d’un document publié ne peut pas être modifiée sans dépublier le document.');
+        }
         $versionAlreadyInWorkflow = $document->versions()
             ->where('version', $data['version'])
             ->where('status', '<>', 'draft')
@@ -127,6 +131,9 @@ class AdminLegalDocumentController extends Controller
         }
 
         $version = DB::transaction(function () use ($request, $document, $data, $slug) {
+            if (!$document->is_active) {
+                $document->update(['audience' => $data['audience']]);
+            }
             // Seul un brouillon est modifiable. Une version soumise, approuvée,
             // programmée ou publiée conserve son contenu et son historique.
             $draft = $document->versions()
@@ -408,9 +415,11 @@ class AdminLegalDocumentController extends Controller
             'title' => ['required', 'string', 'max:255'],
             'slug' => ['nullable', 'string', 'max:250', $slugRule],
             'type' => ['required', Rule::in(self::TYPES)],
+            'audience' => ['sometimes', 'required', Rule::in(['all', 'tenant', 'owner'])],
             'content' => ['required', 'string', 'min:1', 'max:1000000'],
             'version' => ['required', 'string', 'regex:/^\d+\.\d+(\.\d+)?$/', 'max:20'],
         ]);
+        $data['audience'] = $data['audience'] ?? ($document?->audience ?? 'all');
         $data['content'] = $this->sanitizeContent($data['content']);
         if (trim(strip_tags($data['content'])) === '') {
             abort(422, 'Le contenu du document ne peut pas être vide.');
@@ -486,6 +495,7 @@ class AdminLegalDocumentController extends Controller
             'title' => $document->title,
             'slug' => $document->slug,
             'type' => $document->type,
+            'audience' => $document->audience ?? 'all',
             'content' => $document->content,
             'version' => $document->version,
             'published_at' => $document->published_at,
