@@ -109,6 +109,13 @@ class AdminLegalDocumentController extends Controller
     {
         $document = LegalDocument::query()->findOrFail($id);
         $data = $this->validateDocument($request, $document);
+        $versionAlreadyInWorkflow = $document->versions()
+            ->where('version', $data['version'])
+            ->where('status', '<>', 'draft')
+            ->exists();
+        if ($versionAlreadyInWorkflow) {
+            abort(409, 'Ce numéro de version est déjà engagé dans un workflow de révision ou de publication.');
+        }
         $slug = Str::slug($data['slug'] ?? $data['title']);
         if ($slug === '') {
             return response()->json([
