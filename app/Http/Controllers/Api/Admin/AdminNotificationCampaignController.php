@@ -53,6 +53,7 @@ class AdminNotificationCampaignController extends Controller
                 'approved_by' => null,
                 'approved_at' => null,
                 'review_submitted_at' => null,
+                'review_note' => null,
             ]);
             $this->logChange($request, 'create_notification_campaign', $campaign, null, [
                 'name' => $campaign->name,
