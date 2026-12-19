@@ -160,6 +160,17 @@ class AdminAuditController extends Controller
             ->limit(5000)
             ->get();
 
+        $this->audit->record(
+            request: $request,
+            actor: $request->user(),
+            action: 'export_audit_logs',
+            module: 'audit',
+            after: [
+                'row_count' => $rows->count(),
+                'filters' => array_diff_key($filters, ['search' => true]),
+            ],
+            description: 'Export sécurisé du journal administratif.',
+        );
         $this->audit->recordSecurityEvent(
             $request,
             $request->user(),

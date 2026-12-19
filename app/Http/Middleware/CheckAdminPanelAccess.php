@@ -22,6 +22,8 @@ class CheckAdminPanelAccess
         }
 
         if (!$user->canAccessApplication()) {
+            $this->recordDeniedAccess($request, $request->path(), 'account_inactive');
+
             return response()->json([
                 'success' => false,
                 'message' => 'Votre compte ne dispose plus d’un accès actif.',

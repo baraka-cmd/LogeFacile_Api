@@ -107,7 +107,8 @@ class AdminAuditService
 
     public function sanitizeText(string $value, int $limit = 2000): string
     {
-        $clean = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u', '', $value) ?? '';
+        $clean = preg_replace('/[\x00-\x1F\x7F]/u', ' ', $value) ?? '';
+        $clean = preg_replace('/\s+/u', ' ', $clean) ?? '';
         return Str::limit(trim($clean), $limit, '');
     }
 

@@ -143,6 +143,23 @@ class AdminAuditGovernanceTest extends TestCase
         ]);
     }
 
+    public function test_disabled_account_attempt_is_recorded_as_a_security_event(): void
+    {
+        $user = User::factory()->create([
+            'is_active' => false,
+            'account_status' => 'deactivated',
+        ]);
+
+        Sanctum::actingAs($user);
+
+        $this->getJson('/api/v1/admin/users')->assertForbidden();
+
+        $this->assertDatabaseHas('security_events', [
+            'user_id' => $user->id,
+            'event_type' => 'admin_access_denied',
+        ]);
+    }
+
     private function createAdmin(): User
     {
         $role = Role::firstOrCreate(
