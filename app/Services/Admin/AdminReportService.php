@@ -244,9 +244,11 @@ class AdminReportService
         if (!empty($f['rating'])) $created->where('rating', (int) $f['rating']);
         if (!empty($f['status'])) $created->where('status', $f['status']);
         if (!empty($f['listing_id'])) $created->where('listing_id', (int) $f['listing_id']);
-        $published = ListingReview::query()->where('status', 'published');
-        if (!empty($f['listing_id'])) $published->where('listing_id', (int) $f['listing_id']);
-        if (!empty($f['rating'])) $published->where('rating', (int) $f['rating']);
+        $currentReviews = ListingReview::query()
+            ->when(!empty($f['listing_id']), fn ($q) => $q->where('listing_id', (int) $f['listing_id']))
+            ->when(!empty($f['rating']), fn ($q) => $q->where('rating', (int) $f['rating']))
+            ->when(!empty($f['status']), fn ($q) => $q->where('status', $f['status']));
+        $published = (clone $currentReviews)->where('status', 'published');
         $reports = ListingReviewReport::query()->where('created_at', '>=', $from)->where('created_at', '<', $to);
         if (!empty($f['listing_id']) || !empty($f['rating']) || !empty($f['status'])) {
             $reports->whereHas('review', function (Builder $q) use ($f): void {
@@ -279,12 +281,12 @@ class AdminReportService
             'summary' => [
                 'created' => (clone $created)->count(),
                 'currently_published' => (clone $published)->count(),
-                'currently_hidden' => ListingReview::query()->where('status', 'hidden')->when(!empty($f['listing_id']), fn ($q) => $q->where('listing_id', (int) $f['listing_id']))->count(),
-                'currently_pending' => ListingReview::query()->where('status', 'pending')->when(!empty($f['listing_id']), fn ($q) => $q->where('listing_id', (int) $f['listing_id']))->count(),
-                'currently_rejected' => ListingReview::query()->where('status', 'rejected')->when(!empty($f['listing_id']), fn ($q) => $q->where('listing_id', (int) $f['listing_id']))->count(),
-                'currently_removed' => ListingReview::query()->where('status', 'removed')->when(!empty($f['listing_id']), fn ($q) => $q->where('listing_id', (int) $f['listing_id']))->count(),
+                'currently_hidden' => (clone $currentReviews)->where('status', 'hidden')->count(),
+                'currently_pending' => (clone $currentReviews)->where('status', 'pending')->count(),
+                'currently_rejected' => (clone $currentReviews)->where('status', 'rejected')->count(),
+                'currently_removed' => (clone $currentReviews)->where('status', 'removed')->count(),
                 'published_average_rating' => round((float) ((clone $published)->avg('rating') ?? 0), 2),
-                'period_average_rating' => round((float) (ListingReview::query()->where('status', 'published')->when(!empty($f['listing_id']), fn ($q) => $q->where('listing_id', (int) $f['listing_id']))->when(!empty($f['rating']), fn ($q) => $q->where('rating', (int) $f['rating']))->where('created_at', '>=', $from)->where('created_at', '<', $to)->avg('rating') ?? 0), 2),
+                'period_average_rating' => round((float) ((clone $published)->where('created_at', '>=', $from)->where('created_at', '<', $to)->avg('rating') ?? 0), 2),
                 'reviews_with_reports_in_period' => (clone $reports)->distinct('listing_review_id')->count('listing_review_id'),
                 'reports_received_in_period' => (clone $reports)->count(),
                 'reports_open_now' => ListingReviewReport::query()->where('status', 'open')->when(!empty($f['listing_id']) || !empty($f['rating']) || !empty($f['status']), function ($q) use ($f): void { $q->whereHas('review', function (Builder $review) use ($f): void { if (!empty($f['listing_id'])) $review->where('listing_id', (int) $f['listing_id']); if (!empty($f['rating'])) $review->where('rating', (int) $f['rating']); if (!empty($f['status'])) $review->where('status', $f['status']); }); })->count(),
@@ -316,11 +318,16 @@ class AdminReportService
         if (!empty($f['status'])) $created->where('status', $f['status']);
         if (!empty($f['category'])) $created->where('category', $f['category']);
         if (!empty($f['priority'])) $created->where('priority', $f['priority']);
-        $active = SupportTicket::query()->whereIn('status', ['open', 'pending', 'reopened']);
-        if (!empty($f['status'])) $active->where('status', $f['status']);
+        $currentTickets = SupportTicket::query()
+            ->when(!empty($f['category']), fn ($q) => $q->where('category', $f['category']))
+            ->when(!empty($f['priority']), fn ($q) => $q->where('priority', $f['priority']))
+            ->when(!empty($f['status']), fn ($q) => $q->where('status', $f['status']));
+        $active = (clone $currentTickets)->whereIn('status', ['open', 'pending', 'reopened']);
         $resolvedInPeriod = SupportTicket::query()->whereNotNull('resolved_at')
             ->where('resolved_at', '>=', $from)->where('resolved_at', '<', $to);
         if (!empty($f['status'])) $resolvedInPeriod->where('status', $f['status']);
+        if (!empty($f['category'])) $resolvedInPeriod->where('category', $f['category']);
+        if (!empty($f['priority'])) $resolvedInPeriod->where('priority', $f['priority']);
         $firstReplies = DB::table('ticket_messages')
             ->selectRaw('ticket_id, MIN(created_at) as first_response_at')
             ->where('sender_type', 'admin')->whereNull('deleted_at')->groupBy('ticket_id');
@@ -344,14 +351,14 @@ class AdminReportService
         return [
             'summary' => [
                 'created' => (clone $created)->count(),
-                'currently_open' => SupportTicket::query()->where('status', 'open')->count(),
-                'currently_pending' => SupportTicket::query()->where('status', 'pending')->count(),
-                'currently_reopened' => SupportTicket::query()->where('status', 'reopened')->count(),
-                'currently_urgent' => SupportTicket::query()->where('priority', 'urgent')->count(),
+                'currently_open' => (clone $currentTickets)->where('status', 'open')->count(),
+                'currently_pending' => (clone $currentTickets)->where('status', 'pending')->count(),
+                'currently_reopened' => (clone $currentTickets)->where('status', 'reopened')->count(),
+                'currently_urgent' => (clone $currentTickets)->where('priority', 'urgent')->count(),
                 'active_workload' => (clone $active)->count(),
                 'resolved_at_timestamp_in_period' => (clone $resolvedInPeriod)->count(),
-                'currently_resolved' => SupportTicket::query()->where('status', 'resolved')->count(),
-                'currently_closed' => SupportTicket::query()->where('status', 'closed')->count(),
+                'currently_resolved' => (clone $currentTickets)->where('status', 'resolved')->count(),
+                'currently_closed' => (clone $currentTickets)->where('status', 'closed')->count(),
                 'tickets_without_human_reply_in_period' => (clone $created)->whereDoesntHave('messages', fn (Builder $q) => $q->where('sender_type', 'admin'))->count(),
                 'human_first_reply_count' => $replyCount,
                 'average_first_reply_minutes' => $replyCount === 0 ? null : round($replyDelayTotal / $replyCount, 2),
@@ -359,9 +366,7 @@ class AdminReportService
             'series' => $this->series($created, 'created_at', $start, $end, $tz, $group),
             'breakdown' => [
                 'categories' => $categories,
-                'current_statuses' => SupportTicket::query()
-                    ->when(!empty($f['category']), fn ($q) => $q->where('category', $f['category']))
-                    ->when(!empty($f['priority']), fn ($q) => $q->where('priority', $f['priority']))
+                'current_statuses' => (clone $currentTickets)
                     ->selectRaw('status as label, COUNT(*) as value')
                     ->groupBy('status')->orderByDesc('value')->get()
                     ->map(fn ($r) => ['label' => (string) $r->label, 'value' => (int) $r->value])->all(),
