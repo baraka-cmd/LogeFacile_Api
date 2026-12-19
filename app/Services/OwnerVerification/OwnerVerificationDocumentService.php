@@ -244,6 +244,10 @@ class OwnerVerificationDocumentService
 
     public function assertRequiredDocuments(OwnerVerificationCase $case, bool $mustBeReviewed): void
     {
+        if ($case->documents()->where('scan_status', '!=', 'clean')->exists()) {
+            throw new ConflictHttpException('Tous les justificatifs du dossier doivent passer l’analyse antivirus avant la soumission ou la décision.');
+        }
+
         $catalogue = config('owner_verification.document_types', []);
         foreach ($catalogue as $type => $definition) {
             if (!in_array($case->representation_type, $definition['required_for'] ?? [], true)) {
