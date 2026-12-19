@@ -266,7 +266,7 @@ class AdminDashboardService
         if ($canVisits) {
             $unavailableMetrics['visits_disputed'] = 'visit_dispute_workflow_not_available';
         }
-        if ($isAdmin || $actor->hasPermission('admin.notifications.view')) {
+        if ($isAdmin || $actor->hasAnyPermission(['admin.notifications.view', 'admin.notifications.manage'])) {
             $unavailableMetrics['admin_notifications_pending'] = 'admin_notification_inbox_not_available';
         }
         if ($canListings) {
