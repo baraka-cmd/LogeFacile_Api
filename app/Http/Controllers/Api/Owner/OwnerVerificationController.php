@@ -6,6 +6,10 @@ use App\Http\Controllers\Controller;
 use App\Models\OwnerVerification\OwnerVerificationCase;
 use App\Models\OwnerVerification\OwnerVerificationRequest;
 use App\Services\OwnerVerification\OwnerVerificationService;
+use App\Http\Requests\Api\OwnerVerification\CreateOwnerVerificationCaseRequest;
+use App\Http\Requests\Api\OwnerVerification\UpdateOwnerVerificationCaseRequest;
+use App\Http\Requests\Api\OwnerVerification\UploadOwnerVerificationDocumentRequest;
+use App\Http\Requests\Api\OwnerVerification\RespondOwnerVerificationCorrectionRequest;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -24,11 +28,9 @@ class OwnerVerificationController extends Controller
         ]);
     }
 
-    public function store(Request $request)
+    public function store(CreateOwnerVerificationCaseRequest $request)
     {
-        $data = $request->validate([
-            'representation_type' => ['required', Rule::in(['owner', 'mandatary'])],
-        ]);
+        $data = $request->validated();
         $case = $this->service->createDraft($request->user(), $data);
 
         return response()->json([
@@ -38,23 +40,17 @@ class OwnerVerificationController extends Controller
         ], 201);
     }
 
-    public function update(Request $request, OwnerVerificationCase $case)
+    public function update(UpdateOwnerVerificationCaseRequest $request, OwnerVerificationCase $case)
     {
-        $data = $request->validate([
-            'representation_type' => ['sometimes', 'required', Rule::in(['owner', 'mandatary'])],
-        ]);
+        $data = $request->validated();
         $case = $this->service->updateDraft($case, $request->user(), $data);
 
         return response()->json(['success' => true, 'data' => $this->formatCase($case, true)]);
     }
 
-    public function uploadDocument(Request $request, OwnerVerificationCase $case)
+    public function uploadDocument(UploadOwnerVerificationDocumentRequest $request, OwnerVerificationCase $case)
     {
-        $data = $request->validate([
-            'document_type' => ['required', 'string', 'max:60'],
-            'document' => ['required', 'file'],
-            'replaces_document_id' => ['nullable', 'integer', 'min:1'],
-        ]);
+        $data = $request->validated();
 
         $document = $this->service->uploadDocument(
             $case,
@@ -89,11 +85,9 @@ class OwnerVerificationController extends Controller
         ]);
     }
 
-    public function respondCorrection(Request $request, OwnerVerificationCase $case, OwnerVerificationRequest $correction)
+    public function respondCorrection(RespondOwnerVerificationCorrectionRequest $request, OwnerVerificationCase $case, OwnerVerificationRequest $correction)
     {
-        $data = $request->validate([
-            'response_note' => ['required', 'string', 'min:3', 'max:1500'],
-        ]);
+        $data = $request->validated();
         $case = $this->service->respondToCorrection(
             $case,
             $correction,
