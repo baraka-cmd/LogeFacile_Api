@@ -86,10 +86,11 @@ class LogeFacileBannerTest extends TestCase
             'account_status' => 'active',
         ]);
         $owner->roles()->attach($ownerRole);
-        Sanctum::actingAs($owner);
+        $ownerToken = $owner->createToken('banner-audience-test')->plainTextToken;
+        auth()->forgetGuards();
 
         // The requested audience is deliberately tenant; server identity remains authoritative.
-        $this->getJson('/api/v1/banners?audience=tenant')
+        $this->withToken($ownerToken)->getJson('/api/v1/banners?audience=tenant')
             ->assertOk()
             ->assertJsonCount(2, 'data')
             ->assertJsonPath('data.0.audience', 'all')
