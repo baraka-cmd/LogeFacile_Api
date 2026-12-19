@@ -10,7 +10,7 @@ class VisitDisputeEvidence extends Model
     public $timestamps = false;
 
     protected $fillable = [
-        'dispute_id', 'submitted_by', 'storage_disk', 'storage_path',
+        'dispute_id', 'submitted_by', 'request_message_id', 'storage_disk', 'storage_path',
         'original_name', 'mime_type', 'size', 'created_at',
     ];
 
@@ -18,4 +18,5 @@ class VisitDisputeEvidence extends Model
 
     public function dispute(): BelongsTo { return $this->belongsTo(VisitDispute::class, 'dispute_id'); }
     public function submitter(): BelongsTo { return $this->belongsTo(User::class, 'submitted_by'); }
+    public function requestMessage(): BelongsTo { return $this->belongsTo(VisitDisputeMessage::class, 'request_message_id'); }
 }
