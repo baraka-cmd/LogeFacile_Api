@@ -297,6 +297,7 @@ class VisitDisputeService
                     $locked, (int) $recipientId, 'escalated',
                     'Contestation transmise à un niveau supérieur',
                     'Votre dossier de contestation a été transmis pour un examen complémentaire.',
+                    ['event_id' => $escalationEvent->id],
                 );
             }
             return $locked->fresh(['visit', 'assignee']);
