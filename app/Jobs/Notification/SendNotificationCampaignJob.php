@@ -133,7 +133,7 @@ class SendNotificationCampaignJob implements ShouldQueue
                     'error_code' => null,
                 ])->save();
 
-                $notification = Notification::query()->firstOrCreate(
+                $notification = Notification::withTrashed()->firstOrCreate(
                     [
                         'user_id' => $user->id,
                         'deduplication_key' => 'campaign:'.$campaign->id.':user:'.$user->id.':in_app',
