@@ -520,24 +520,13 @@ class NotificationService
             $targetId,
             $priority,
         ) {
-            $existing = Notification::withTrashed()
-                ->where('user_id', $userId)
-                ->where('deduplication_key', $deduplicationKey)
-                ->first();
-
-            if ($existing) {
-                if ($existing->trashed()) {
-                    $existing->restore();
-                }
-                return $existing;
-            }
-
-            return Notification::create([
+            $notification = Notification::withTrashed()->firstOrCreate([
                 'user_id' => $userId,
+                'deduplication_key' => $deduplicationKey,
+            ], [
                 'title' => $title,
                 'body' => $body,
                 'data' => $data,
-                'deduplication_key' => $deduplicationKey,
                 'type' => $type,
                 'priority' => $priority,
                 'target_type' => $targetType,
@@ -546,8 +535,15 @@ class NotificationService
                 'is_active' => true,
                 'received_at' => now(),
             ]);
+
+            if ($notification->trashed()) {
+                $notification->restore();
+            }
+
+            return $notification;
         });
     }
+
 
     private function notificationsEnabled(int $userId, string $eventKey): bool
     {
