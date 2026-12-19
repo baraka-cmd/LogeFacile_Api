@@ -13,6 +13,43 @@ class AdminGovernanceWorkflowTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_staff_permission_catalog_includes_current_real_estate_navigation_capabilities(): void
+    {
+        foreach ([
+            'admin.listings.view',
+            'admin.listings.manage',
+            'admin.banners.view',
+            'admin.banners.manage',
+            'admin.legal.approve',
+        ] as $name) {
+            Permission::firstOrCreate(
+                ['name' => $name],
+                [
+                    'display_name' => $name,
+                    'group' => 'admin',
+                    'action' => 'manage',
+                    'is_active' => true,
+                    'is_system' => true,
+                ]
+            );
+        }
+
+        Sanctum::actingAs($this->createAdmin());
+
+        $response = $this->getJson('/api/v1/admin/access/permissions')
+            ->assertOk();
+
+        foreach ([
+            'admin.listings.view',
+            'admin.listings.manage',
+            'admin.banners.view',
+            'admin.banners.manage',
+            'admin.legal.approve',
+        ] as $name) {
+            $response->assertJsonFragment(['name' => $name]);
+        }
+    }
+
     public function test_legal_draft_keeps_public_version_until_publish_and_acceptance_is_versioned(): void
     {
         $admin = $this->createAdmin();
