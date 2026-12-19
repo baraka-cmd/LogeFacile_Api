@@ -49,14 +49,14 @@ class ListingReviewPolicy
 
     public function hide(User $user, ListingReview $review): Response
     {
-        return $user->isAdmin() || $user->hasPermission('admin.listing_reviews.hide')
+        return $user->isAdmin() || $user->hasAnyPermission(['admin.listing_reviews.hide', 'moderate-review'])
             ? Response::allow()
             : Response::denyAsNotFound();
     }
 
     public function restore(User $user, ListingReview $review): Response
     {
-        return $user->isAdmin() || $user->hasPermission('admin.listing_reviews.restore')
+        return $user->isAdmin() || $user->hasAnyPermission(['admin.listing_reviews.restore', 'moderate-review'])
             ? Response::allow()
             : Response::denyAsNotFound();
     }
