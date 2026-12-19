@@ -34,14 +34,13 @@ class SettingManagementService
             ? json_encode($value, JSON_THROW_ON_ERROR)
             : (string) $value;
         $oldValue = $setting->value;
-        $scheduledAt = $effectiveAt ? Carbon::parse($effectiveAt) : null;
-        $isScheduled = $scheduledAt?->isFuture() ?? false;
-
-        if ($effectiveAt !== null && $setting->key !== 'default_currency') {
+        if ($effectiveAt !== null) {
             throw ValidationException::withMessages([
-                'effective_at' => 'La programmation n’est pas prise en charge pour ce paramètre.',
+                'effective_at' => 'La programmation des paramètres n’est pas activée dans LogeFacile.',
             ]);
         }
+        $scheduledAt = null;
+        $isScheduled = false;
 
         if ($setting->key === 'default_currency' && ! $isScheduled) {
             SettingHistory::query()
