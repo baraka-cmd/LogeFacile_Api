@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\Legal;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\Api\Legal\LegalDocumentResource;
 use App\Models\Legal\LegalDocument;
+use App\Services\Content\LegalDocumentPublicationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
