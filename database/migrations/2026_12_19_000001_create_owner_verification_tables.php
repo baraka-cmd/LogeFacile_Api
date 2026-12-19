@@ -46,7 +46,7 @@ return new class extends Migration
             $table->text('review_reason')->nullable();
             $table->timestamp('uploaded_at')->useCurrent();
             $table->timestamps();
-            $table->index(['verification_case_id', 'document_type']);
+            $table->index(['verification_case_id', 'document_type'], 'ov_docs_case_type_idx');
         });
 
         Schema::create('owner_verification_requests', function (Blueprint $table) {
