@@ -186,6 +186,19 @@ class AdminPermissionCatalogTest extends TestCase
             ->assertJsonPath('code', 'FORBIDDEN');
     }
 
+    public function test_non_admin_staff_cannot_assign_roles_even_with_legacy_manage_permission(): void
+    {
+        $actor = $this->createStaffWithPermission('admin.users.manage_roles');
+        $target = $this->createStaffWithPermission('admin.users.view');
+
+        Sanctum::actingAs($actor);
+
+        $this->putJson("/api/v1/admin/access/staff/{$target->id}/roles", [
+            'role_names' => [],
+        ])->assertForbidden()
+            ->assertJsonPath('code', 'FORBIDDEN');
+    }
+
     public function test_permission_middleware_rejects_non_staff_even_with_admin_permission(): void
     {
         Route::middleware(['auth:sanctum', 'admin.permission:admin.users.view'])
