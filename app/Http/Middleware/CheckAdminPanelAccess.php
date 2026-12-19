@@ -33,6 +33,15 @@ class CheckAdminPanelAccess
             return $next($request);
         }
 
+        if (!$user->hasRole('admin_staff')) {
+            $this->recordDeniedAccess($request, $user->id, $request->path());
+            return response()->json([
+                'success' => false,
+                'message' => 'Un accès réservé au personnel administratif est requis.',
+                'code' => 'FORBIDDEN',
+            ], Response::HTTP_FORBIDDEN);
+        }
+
         $path = preg_replace('#^api/v1/admin/?#', '', $request->path());
         $method = $request->method();
         if (str_starts_with($path, 'access/') || preg_match('#^users/[^/]+/role$#', $path)) {
