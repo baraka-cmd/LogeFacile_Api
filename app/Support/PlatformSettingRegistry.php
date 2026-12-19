@@ -206,13 +206,41 @@ final class PlatformSettingRegistry
         }
 
         if ($setting->key === 'about_features') {
-            $features = is_string($value) ? json_decode($value, true) : $value;
-            if (! is_array($features)) {
-                throw ValidationException::withMessages(['value' => 'Les fonctionnalités doivent être un tableau JSON.']);
+            $features = is_string($value)
+                ? json_decode($value, true)
+                : (is_object($value) ? json_decode(json_encode($value), true) : $value);
+
+            if (! is_array($features) || ! array_is_list($features)) {
+                throw ValidationException::withMessages(['value' => 'Les fonctionnalités doivent être une liste JSON.']);
             }
+
+            $allowedFields = ['key', 'title', 'description', 'icon'];
             foreach ($features as $feature) {
-                if (! is_string($feature) || mb_strlen($feature) > 200 || preg_match('/<[^>]*>/i', $feature)) {
-                    throw ValidationException::withMessages(['value' => 'Chaque fonctionnalité doit être un texte simple de 200 caractères maximum.']);
+                if (! is_array($feature)
+                    || array_diff(array_keys($feature), $allowedFields) !== []
+                    || array_diff($allowedFields, array_keys($feature)) !== []) {
+                    throw ValidationException::withMessages([
+                        'value' => 'Chaque fonctionnalité doit respecter la structure key, title, description et icon.',
+                    ]);
+                }
+
+                $limits = ['key' => 64, 'title' => 120, 'description' => 300, 'icon' => 50];
+                foreach ($limits as $field => $maxLength) {
+                    $text = $feature[$field];
+                    if (! is_string($text)
+                        || trim($text) === ''
+                        || mb_strlen($text) > $maxLength
+                        || preg_match('/<[^>]*>|javascript:/i', $text)) {
+                        throw ValidationException::withMessages([
+                            'value' => "Le champ {$field} d’une fonctionnalité est invalide.",
+                        ]);
+                    }
+                }
+
+                if (! preg_match('/^[a-z0-9_-]+$/i', $feature['key'])) {
+                    throw ValidationException::withMessages([
+                        'value' => 'La clé d’une fonctionnalité doit être un identifiant simple.',
+                    ]);
                 }
             }
         }
