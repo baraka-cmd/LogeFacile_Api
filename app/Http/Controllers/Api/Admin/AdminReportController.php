@@ -132,6 +132,11 @@ class AdminReportController extends Controller
         foreach ($data['summary'] as $key => $value) {
             $rows[] = ['Synthèse', (string) $key, $value];
         }
+        foreach (($data['comparison']['metrics'] ?? []) as $metric => $values) {
+            $rows[] = ['Comparaison actuelle', (string) $metric, $values['current'] ?? 0];
+            $rows[] = ['Comparaison précédente', (string) $metric, $values['previous'] ?? 0];
+            $rows[] = ['Variation (%)', (string) $metric, $values['change_percent'] ?? 'Non calculable'];
+        }
         foreach ($data['series'] as $point) {
             $rows[] = ['Évolution', (string) ($point['period'] ?? ''), $point['value'] ?? 0];
         }
