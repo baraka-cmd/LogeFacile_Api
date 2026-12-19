@@ -218,6 +218,7 @@ class AdminReportService
             ->where('visits.created_at', '>=', $from)->where('visits.created_at', '<', $to)
             ->whereColumn('histories.changed_by', 'visits.owner_id')
             ->whereColumn('histories.created_at', '>=', 'visits.created_at')
+            ->where('histories.created_at', '<', $to)
             ->when(!empty($f['listing_id']), fn ($q) => $q->where('visits.listing_id', (int) $f['listing_id']))
             ->when(!empty($f['status']), fn ($q) => $q->where('visits.status', $f['status']))
             ->selectRaw('visits.id, visits.created_at as request_created_at, MIN(histories.created_at) as first_response_at')
@@ -232,7 +233,8 @@ class AdminReportService
         }
         $withoutOwnerResponse = (clone $created)->whereDoesntHave('histories', fn (Builder $q) => $q
             ->whereColumn('visit_status_histories.changed_by', 'visits.owner_id')
-            ->whereColumn('visit_status_histories.created_at', '>=', 'visits.created_at'));
+            ->whereColumn('visit_status_histories.created_at', '>=', 'visits.created_at')
+            ->where('visit_status_histories.created_at', '<', $to));
         $eligibleRequests = (clone $created)->whereNotIn('status', ['pending', 'awaiting_tenant_confirmation', 'reschedule_pending'])->count();
         $confirmedRequests = (clone $created)->whereHas('histories', fn (Builder $q) => $q->where('new_status', 'confirmed'))->count();
 
@@ -263,7 +265,10 @@ class AdminReportService
                 'requests_received' => 'Demandes créées pendant la période.',
                 'status_transitions' => 'Nombre de transitions enregistrées dans visit_status_histories, par nouveau statut.',
                 'current_status' => 'Instantané des statuts actuels, indépendant de la période sélectionnée.',
-                'first_owner_action' => 'Première transition historisée dont changed_by correspond au propriétaire de la visite ; les demandes sans transition attribuable sont comptées séparément.',
+                'first_owner_action' => 'Première transition historisée attribuée au propriétaire, postérieure à la demande et survenue avant la fin exclusive de la période.',
+                'owner_status_actions_in_period' => 'Nombre de demandes de la période ayant reçu au moins une première action historisée du propriétaire avant la fin de la période ; une demande compte une seule fois.',
+                'average_first_owner_action_minutes' => 'Moyenne du délai calendaire entre création de la demande et première transition attribuée au propriétaire, uniquement pour les demandes ayant reçu cette action dans la période.',
+                'requests_without_owner_action' => 'Demandes créées dans la période sans transition attribuée au propriétaire avant la fin de cette période.',
             ],
         ];
     }
@@ -458,12 +463,14 @@ class AdminReportService
                 ->where('visits.created_at', '>=', $from)->where('visits.created_at', '<', $to)
                 ->whereColumn('histories.changed_by', 'visits.owner_id')
                 ->whereColumn('histories.created_at', '>=', 'visits.created_at')
+                ->where('histories.created_at', '<', $to)
                 ->when(!empty($f['listing_id']), fn ($q) => $q->where('visits.listing_id', (int) $f['listing_id']))
                 ->when(!empty($f['status']), fn ($q) => $q->where('visits.status', $f['status']))
                 ->distinct()->count('visits.id');
             $withoutOwnerResponse = (clone $created)->whereDoesntHave('histories', fn (Builder $q) => $q
                 ->whereColumn('visit_status_histories.changed_by', 'visits.owner_id')
-                ->whereColumn('visit_status_histories.created_at', '>=', 'visits.created_at'));
+                ->whereColumn('visit_status_histories.created_at', '>=', 'visits.created_at')
+                ->where('visit_status_histories.created_at', '<', $to);
             $eligibleRequests = (clone $created)->whereNotIn('status', ['pending', 'awaiting_tenant_confirmation', 'reschedule_pending'])->count();
             $confirmedRequests = (clone $created)->whereHas('histories', fn (Builder $q) => $q->where('new_status', 'confirmed'))->count();
             return [
