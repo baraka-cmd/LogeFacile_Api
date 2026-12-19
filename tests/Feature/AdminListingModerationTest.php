@@ -450,6 +450,11 @@ class AdminListingModerationTest extends TestCase
             'id' => $listing->id,
             'moderation_status' => 'compliant',
         ]);
+        $this->assertDatabaseHas('listing_moderation_events', [
+            'listing_id' => $listing->id,
+            'actor_id' => $owner->id,
+            'action' => 'owner_created',
+        ]);
     }
 
     private function createAdminAndOwner(): array
