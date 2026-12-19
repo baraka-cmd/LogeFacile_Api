@@ -37,8 +37,10 @@ class LegalDocumentPublicationService
                 ->where('status', 'published')
                 ->update(['status' => 'archived', 'is_active' => false]);
 
+            $publishedAt = now()->utc();
             $scheduled->update([
                 'status' => 'published',
+                'published_at' => $publishedAt,
                 'is_active' => true,
             ]);
 
@@ -49,7 +51,7 @@ class LegalDocumentPublicationService
                 'type' => $scheduled->type,
                 'content' => $scheduled->content,
                 'version' => $scheduled->version,
-                'published_at' => $scheduled->published_at,
+                'published_at' => $publishedAt,
                 'effective_at' => $scheduled->effective_at,
                 'is_active' => true,
                 'status' => 'published',
@@ -68,6 +70,7 @@ class LegalDocumentPublicationService
                 'new_data' => [
                     'version' => $scheduled->version,
                     'status' => 'published',
+                    'published_at' => $publishedAt->toIso8601String(),
                     'effective_at' => $scheduled->effective_at?->toIso8601String(),
                 ],
                 'method' => 'SYSTEM',
