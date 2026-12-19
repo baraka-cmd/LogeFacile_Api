@@ -1,0 +1,320 @@
+<?php
+
+namespace App\Services\Admin;
+
+use App\Models\Listing;
+use App\Models\ListingReview;
+use App\Models\ListingReviewReport;
+use App\Models\Support\SupportTicket;
+use App\Models\User;
+use App\Models\Visit;
+use App\Models\VisitStatusHistory;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\DB;
+
+class AdminReportService
+{
+    private const VISIT_STATUSES = [
+        'pending', 'awaiting_tenant_confirmation', 'reschedule_pending',
+        'confirmed', 'rejected', 'cancelled', 'completed', 'no_show', 'expired',
+    ];
+
+    public function generate(string $domain, array $filters): array
+    {
+        [$start, $endExclusive] = $this->bounds($filters);
+        $timezone = $filters['timezone'];
+        $fromUtc = $start->setTimezone('UTC')->toDateTimeString();
+        $toUtc = $endExclusive->setTimezone('UTC')->toDateTimeString();
+        $groupBy = $filters['group_by'] ?? ($start->diffInDays($endExclusive) > 100 ? 'month' : 'day');
+
+        $result = match ($domain) {
+            'users' => $this->users($filters, $start, $endExclusive, $fromUtc, $toUtc, $timezone, $groupBy),
+            'listings' => $this->listings($filters, $start, $endExclusive, $fromUtc, $toUtc, $timezone, $groupBy),
+            'visits' => $this->visits($filters, $start, $endExclusive, $fromUtc, $toUtc, $timezone, $groupBy),
+            'reviews' => $this->reviews($filters, $start, $endExclusive, $fromUtc, $toUtc, $timezone, $groupBy),
+            'support' => $this->support($filters, $start, $endExclusive, $fromUtc, $toUtc, $timezone, $groupBy),
+            default => abort(404),
+        };
+
+        return [
+            'domain' => $domain,
+            'period' => [
+                'from' => $start->toIso8601String(),
+                'to_exclusive' => $endExclusive->toIso8601String(),
+                'timezone' => $timezone,
+                'group_by' => $groupBy,
+            ],
+            'generated_at' => now()->toIso8601String(),
+            'summary' => $result['summary'],
+            'series' => $result['series'] ?? [],
+            'breakdown' => $result['breakdown'] ?? [],
+            'unavailable_metrics' => $result['unavailable_metrics'] ?? [],
+            'definitions' => $result['definitions'] ?? [],
+        ];
+    }
+
+    private function users(array $f, CarbonImmutable $start, CarbonImmutable $end, string $from, string $to, string $tz, string $group): array
+    {
+        $owners = fn () => User::query()->whereHas('roles', fn (Builder $q) => $q->where('roles.name', 'owner'));
+        $tenants = fn () => User::query()->whereHas('roles', fn (Builder $q) => $q->where('roles.name', 'tenant'));
+        $registrations = User::query()->where('created_at', '>=', $from)->where('created_at', '<', $to);
+        if (($f['role'] ?? null) === 'owner') $registrations->whereHas('roles', fn (Builder $q) => $q->where('roles.name', 'owner'));
+        if (($f['role'] ?? null) === 'tenant') $registrations->whereHas('roles', fn (Builder $q) => $q->where('roles.name', 'tenant'));
+
+        return [
+            'summary' => [
+                'total_accounts' => User::query()->count(),
+                'registrations' => (clone $registrations)->count(),
+                'owner_accounts' => $owners()->count(),
+                'tenant_accounts' => $tenants()->count(),
+                'authorized_accounts' => User::query()->where('is_active', true)
+                    ->where(fn (Builder $q) => $q->where('account_status', 'active')->orWhereNull('account_status'))->count(),
+                'currently_suspended_accounts' => User::query()->where('account_status', 'suspended')->count(),
+            ],
+            'series' => $this->series($registrations, 'created_at', $start, $end, $tz, $group),
+            'breakdown' => [
+                'roles' => [
+                    ['label' => 'Propriétaires', 'value' => $owners()->count()],
+                    ['label' => 'Locataires', 'value' => $tenants()->count()],
+                ],
+            ],
+            'unavailable_metrics' => [
+                'suspensions_in_period' => 'L’historique des événements de suspension n’est pas disponible ; seul le nombre actuellement suspendu est mesuré.',
+                'reactivations_in_period' => 'Aucun historique fiable des réactivations n’est disponible.',
+                'active_users_by_activity' => 'Aucun journal d’activité utilisateur complet n’est disponible pour définir une activité réelle.',
+            ],
+            'definitions' => [
+                'registrations' => 'Comptes créés pendant la période ; un compte est compté une seule fois.',
+                'authorized_accounts' => 'Comptes actuellement actifs avec account_status actif ou nul.',
+                'roles' => 'Populations par rôle ; un compte portant les deux rôles peut apparaître dans les deux groupes.',
+            ],
+        ];
+    }
+
+    private function listings(array $f, CarbonImmutable $start, CarbonImmutable $end, string $from, string $to, string $tz, string $group): array
+    {
+        $created = Listing::query()->where('created_at', '>=', $from)->where('created_at', '<', $to);
+        $publishedEvents = Listing::query()->whereNotNull('published_at')->where('published_at', '>=', $from)->where('published_at', '<', $to);
+        $current = Listing::query()->published();
+        if (!empty($f['neighborhood'])) $current->where('neighborhood', $f['neighborhood']);
+        if (!empty($f['property_type'])) $current->where('property_type', $f['property_type']);
+        if (!empty($f['availability_status'])) $current->where('availability_status', $f['availability_status']);
+
+        $neighborhoods = (clone $current)->selectRaw("COALESCE(NULLIF(TRIM(neighborhood), ''), 'Non renseigné') as label, COUNT(*) as value")
+            ->groupByRaw("COALESCE(NULLIF(TRIM(neighborhood), ''), 'Non renseigné')")->orderByDesc('value')->limit(20)->get()
+            ->map(fn ($r) => ['label' => (string) $r->label, 'value' => (int) $r->value])->all();
+        $types = (clone $current)->selectRaw('property_type as label, COUNT(*) as value')
+            ->groupBy('property_type')->orderByDesc('value')->get()
+            ->map(fn ($r) => ['label' => (string) $r->label, 'value' => (int) $r->value])->all();
+
+        return [
+            'summary' => [
+                'created' => (clone $created)->count(),
+                'published_events' => (clone $publishedEvents)->count(),
+                'currently_published' => (clone $current)->count(),
+                'currently_available' => (clone $current)->where('availability_status', 'available')->count(),
+                'currently_rented' => (clone $current)->where('availability_status', 'rented')->count(),
+                'currently_draft' => Listing::query()->where('status', 'draft')->count(),
+                'currently_pending_moderation' => Listing::query()->where('moderation_status', 'pending')->count(),
+                'currently_suspended_or_flagged' => Listing::query()->whereIn('moderation_status', ['suspended', 'flagged'])->count(),
+                'currently_removed_by_moderation' => Listing::query()->where('moderation_status', 'removed')->count(),
+            ],
+            'series' => $this->series($created, 'created_at', $start, $end, $tz, $group),
+            'breakdown' => ['neighborhoods' => $neighborhoods, 'property_types' => $types],
+            'unavailable_metrics' => [
+                'withdrawals_in_period' => 'Les transitions historiques de retrait volontaire et d’archivage ne sont pas conservées de façon démontrée.',
+                'moderation_removals_in_period' => 'Le statut courant et moderated_at ne permettent pas de reconstituer toutes les transitions historiques.',
+                'historical_availability' => 'Aucun historique complet de disponibilité des annonces n’est disponible.',
+            ],
+            'definitions' => [
+                'published_events' => 'Annonces dont published_at se situe dans la période.',
+                'currently_published' => 'Instantané des annonces publiées et de modération normale à la génération du rapport.',
+                'currently_available' => 'Annonces publiées et déclarées disponibles au moment du rapport.',
+            ],
+        ];
+    }
+
+    private function visits(array $f, CarbonImmutable $start, CarbonImmutable $end, string $from, string $to, string $tz, string $group): array
+    {
+        $created = Visit::query()->where('created_at', '>=', $from)->where('created_at', '<', $to);
+        if (!empty($f['status'])) $created->where('status', $f['status']);
+        $transitions = VisitStatusHistory::query()->where('created_at', '>=', $from)->where('created_at', '<', $to);
+        $events = $transitions->selectRaw('new_status, COUNT(*) as total')->groupBy('new_status')->pluck('total', 'new_status');
+        $current = Visit::query()->selectRaw('status, COUNT(*) as total')->groupBy('status')->pluck('total', 'status');
+        $eventBreakdown = [];
+        foreach (self::VISIT_STATUSES as $status) $eventBreakdown[] = ['label' => $status, 'value' => (int) ($events[$status] ?? 0)];
+        $currentBreakdown = [];
+        foreach (self::VISIT_STATUSES as $status) $currentBreakdown[] = ['label' => $status, 'value' => (int) ($current[$status] ?? 0)];
+
+        return [
+            'summary' => [
+                'requests_received' => (clone $created)->count(),
+                'confirmations_in_period' => (int) ($events['confirmed'] ?? 0),
+                'completed_in_period' => (int) ($events['completed'] ?? 0),
+                'cancellations_in_period' => (int) ($events['cancelled'] ?? 0),
+                'expirations_in_period' => (int) ($events['expired'] ?? 0),
+                'rejections_in_period' => (int) ($events['rejected'] ?? 0),
+                'no_show_declarations_in_period' => (int) ($events['no_show'] ?? 0),
+            ],
+            'series' => $this->series($created, 'created_at', $start, $end, $tz, $group),
+            'breakdown' => ['status_transitions' => $eventBreakdown, 'current_status' => $currentBreakdown],
+            'unavailable_metrics' => [
+                'visit_disputes' => 'Aucun workflow de contestation de visite n’est présent dans les sources métier auditées.',
+                'confirmed_no_shows' => 'Le statut no_show représente une déclaration ; aucun état distinct de confirmation de non-présentation n’est disponible.',
+                'response_time' => 'Les événements historiques ne garantissent pas une première réponse humaine identifiable pour tous les anciens dossiers.',
+            ],
+            'definitions' => [
+                'requests_received' => 'Demandes créées pendant la période.',
+                'status_transitions' => 'Nombre de transitions enregistrées dans visit_status_histories, par nouveau statut.',
+                'current_status' => 'Instantané des statuts actuels, indépendant de la période sélectionnée.',
+            ],
+        ];
+    }
+
+    private function reviews(array $f, CarbonImmutable $start, CarbonImmutable $end, string $from, string $to, string $tz, string $group): array
+    {
+        $created = ListingReview::query()->where('created_at', '>=', $from)->where('created_at', '<', $to);
+        if (!empty($f['rating'])) $created->where('rating', (int) $f['rating']);
+        $published = ListingReview::query()->where('status', 'published');
+        $reports = ListingReviewReport::query()->where('created_at', '>=', $from)->where('created_at', '<', $to);
+        $reportStatuses = ListingReviewReport::query()->selectRaw('status, COUNT(*) as total')->groupBy('status')->pluck('total', 'status');
+        $ratingRows = (clone $published)->selectRaw('rating, COUNT(*) as total')->groupBy('rating')->orderBy('rating')->get()
+            ->map(fn ($r) => ['label' => (string) $r->rating, 'value' => (int) $r->total])->all();
+
+        $responseDelays = DB::table('listing_review_responses as responses')
+            ->join('listing_reviews as reviews', 'reviews.id', '=', 'responses.listing_review_id')
+            ->where('reviews.created_at', '>=', $from)->where('reviews.created_at', '<', $to)
+            ->select(['reviews.created_at as review_created_at', 'responses.created_at as response_created_at'])->get();
+        $delayMinutes = $responseDelays->map(fn ($r) => max(0, CarbonImmutable::parse($r->review_created_at)->diffInMinutes(CarbonImmutable::parse($r->response_created_at), false)))->filter(fn ($v) => $v >= 0);
+
+        return [
+            'summary' => [
+                'created' => (clone $created)->count(),
+                'currently_published' => (clone $published)->count(),
+                'currently_hidden' => ListingReview::query()->where('status', '!=', 'published')->count(),
+                'published_average_rating' => round((float) ((clone $published)->avg('rating') ?? 0), 2),
+                'period_average_rating' => round((float) (ListingReview::query()->where('status', 'published')->where('created_at', '>=', $from)->where('created_at', '<', $to)->avg('rating') ?? 0), 2),
+                'reviews_with_reports_in_period' => (clone $reports)->distinct('listing_review_id')->count('listing_review_id'),
+                'reports_received_in_period' => (clone $reports)->count(),
+                'reports_open_now' => ListingReviewReport::query()->where('status', 'open')->count(),
+                'owner_responses_in_period' => $responseDelays->count(),
+                'average_owner_response_minutes' => $delayMinutes->isEmpty() ? null : round((float) $delayMinutes->avg(), 2),
+            ],
+            'series' => $this->series($created, 'created_at', $start, $end, $tz, $group),
+            'breakdown' => [
+                'ratings' => $ratingRows,
+                'report_statuses' => collect($reportStatuses)->map(fn ($v, $k) => ['label' => (string) $k, 'value' => (int) $v])->values()->all(),
+            ],
+            'unavailable_metrics' => [
+                'review_publication_events' => 'La date de publication historique des avis n’est pas conservée séparément de created_at.',
+            ],
+            'definitions' => [
+                'published_average_rating' => 'Moyenne des avis actuellement publiés ; les avis masqués sont exclus.',
+                'reports_received_in_period' => 'Nombre de signalements distincts créés pendant la période ; un avis peut en recevoir plusieurs.',
+                'response_delay' => 'Délai entre création de l’avis et création de la réponse propriétaire existante.',
+            ],
+        ];
+    }
+
+    private function support(array $f, CarbonImmutable $start, CarbonImmutable $end, string $from, string $to, string $tz, string $group): array
+    {
+        $created = SupportTicket::query()->where('created_at', '>=', $from)->where('created_at', '<', $to);
+        if (!empty($f['category'])) $created->where('category', $f['category']);
+        if (!empty($f['priority'])) $created->where('priority', $f['priority']);
+        $active = SupportTicket::query()->whereIn('status', ['open', 'pending', 'reopened']);
+        $resolvedInPeriod = SupportTicket::query()->whereNotNull('resolved_at')
+            ->where('resolved_at', '>=', $from)->where('resolved_at', '<', $to);
+        $firstReplies = DB::table('ticket_messages')
+            ->selectRaw('ticket_id, MIN(created_at) as first_response_at')
+            ->where('sender_type', 'admin')->whereNull('deleted_at')->groupBy('ticket_id');
+        $replyRows = DB::table('support_tickets as tickets')
+            ->joinSub($firstReplies, 'first_replies', fn ($join) => $join->on('first_replies.ticket_id', '=', 'tickets.id'))
+            ->where('tickets.created_at', '>=', $from)->where('tickets.created_at', '<', $to)
+            ->select(['tickets.created_at', 'first_replies.first_response_at'])->get();
+        $replyMinutes = $replyRows->map(fn ($r) => max(0, CarbonImmutable::parse($r->created_at)->diffInMinutes(CarbonImmutable::parse($r->first_response_at), false)))->filter(fn ($v) => $v >= 0);
+        $categories = (clone $created)->selectRaw('category as label, COUNT(*) as value')->groupBy('category')->orderByDesc('value')->get()
+            ->map(fn ($r) => ['label' => (string) $r->label, 'value' => (int) $r->value])->all();
+
+        return [
+            'summary' => [
+                'created' => (clone $created)->count(),
+                'currently_open' => (clone $active)->count(),
+                'currently_urgent' => (clone $active)->where('priority', 'urgent')->count(),
+                'resolved_in_period' => (clone $resolvedInPeriod)->count(),
+                'currently_resolved' => SupportTicket::query()->where('status', 'resolved')->count(),
+                'tickets_without_human_reply_in_period' => (clone $created)->whereDoesntHave('messages', fn (Builder $q) => $q->where('sender_type', 'admin'))->count(),
+                'human_first_reply_count' => $replyRows->count(),
+                'average_first_reply_minutes' => $replyMinutes->isEmpty() ? null : round((float) $replyMinutes->avg(), 2),
+            ],
+            'series' => $this->series($created, 'created_at', $start, $end, $tz, $group),
+            'breakdown' => ['categories' => $categories],
+            'unavailable_metrics' => [
+                'final_resolution_duration' => 'L’historique des résolutions et réouvertures n’est pas conservé intégralement ; resolved_at décrit uniquement l’état actuellement enregistré.',
+                'business_hours_sla' => 'Aucun calendrier d’heures ouvrables n’est défini ; les délais sont exprimés en minutes calendaires.',
+            ],
+            'definitions' => [
+                'currently_open' => 'Instantané des tickets open, pending ou reopened.',
+                'resolved_in_period' => 'Tickets dont resolved_at est dans la période ; les tickets rouverts peuvent avoir cette date remise à null.',
+                'first_reply' => 'Premier message sender_type=admin ; les messages système sont exclus.',
+            ],
+        ];
+    }
+
+    private function bounds(array $f): array
+    {
+        $tz = $f['timezone'];
+        $now = CarbonImmutable::now($tz);
+        [$start, $lastDay] = match ($f['period']) {
+            '7d' => [$now->startOfDay()->subDays(6), $now->startOfDay()],
+            '90d' => [$now->startOfDay()->subDays(89), $now->startOfDay()],
+            '12m' => [$now->startOfMonth()->subMonths(11), $now->startOfMonth()],
+            'custom' => [CarbonImmutable::parse($f['from'], $tz)->startOfDay(), CarbonImmutable::parse($f['to'], $tz)->startOfDay()],
+            default => [$now->startOfDay()->subDays(29), $now->startOfDay()],
+        };
+        return [$start, $lastDay->addDay()];
+    }
+
+    private function series(Builder $query, string $column, CarbonImmutable $start, CarbonImmutable $end, string $timezone, string $group): array
+    {
+        $buckets = [];
+        $cursor = match ($group) {
+            'week' => $start->startOfWeek(),
+            'month' => $start->startOfMonth(),
+            default => $start->startOfDay(),
+        };
+        $last = $end->subSecond();
+        while ($cursor <= $last) {
+            $key = $this->bucketKey($cursor, $group);
+            $buckets[$key] ??= 0;
+            $cursor = match ($group) {
+                'week' => $cursor->addWeek(),
+                'month' => $cursor->addMonth(),
+                default => $cursor->addDay(),
+            };
+        }
+
+        $fromUtc = $start->setTimezone('UTC')->toDateTimeString();
+        $toUtc = $end->setTimezone('UTC')->toDateTimeString();
+        $sourceTimezone = (string) config('app.timezone', 'UTC');
+        foreach ((clone $query)->select($column)->where($column, '>=', $fromUtc)->where($column, '<', $toUtc)->orderBy($column)->cursor() as $row) {
+            $date = CarbonImmutable::parse($row->{$column}, $sourceTimezone)->setTimezone($timezone);
+            $key = $this->bucketKey($date, $group);
+            if (array_key_exists($key, $buckets)) $buckets[$key]++;
+        }
+
+        return collect($buckets)->map(fn ($value, $key) => [
+            'period' => $key,
+            'value' => (int) $value,
+        ])->values()->all();
+    }
+
+    private function bucketKey(CarbonImmutable $date, string $group): string
+    {
+        return match ($group) {
+            'week' => $date->startOfWeek()->format('o-\WW'),
+            'month' => $date->format('Y-m'),
+            default => $date->format('Y-m-d'),
+        };
+    }
+}
