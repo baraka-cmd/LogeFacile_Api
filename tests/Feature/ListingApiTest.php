@@ -756,4 +756,35 @@ class ListingApiTest extends TestCase
             ->assertJsonPath('data.0.confirmed_visits_count', 1)
             ->assertJsonPath('data.0.completed_visits_count', 1);
     }
+    private function approveOwnerVerification(User $owner): void
+    {
+        OwnerVerificationCase::create([
+            'owner_id' => $owner->id,
+            'reference' => 'OV-'.str()->uuid(),
+            'representation_type' => 'owner',
+            'status' => 'approved',
+            'identity_status' => 'verified',
+            'authority_status' => 'verified',
+        ]);
+    }
+
+    private function approveListingModeration(Listing $listing, User $owner): void
+    {
+        $adminRole = Role::firstOrCreate(
+            ['name' => 'admin'],
+            ['display_name' => 'Administrateur', 'is_active' => true],
+        );
+        $admin = User::factory()->create(['is_active' => true]);
+        $admin->roles()->attach($adminRole);
+
+        Sanctum::actingAs($admin);
+        $this->patchJson('/api/v1/admin/annonces/'.$listing->id.'/moderation', [
+            'action' => 'mark_compliant',
+            'reason_code' => 'review_completed',
+            'reason' => 'Les informations et les photos ont été vérifiées.',
+        ])->assertOk();
+
+        Sanctum::actingAs($owner);
+    }
+
 }
