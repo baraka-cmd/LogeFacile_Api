@@ -141,7 +141,11 @@ class ListingReviewService
 
                 return $review->load(['tenant.profile', 'images', 'response']);
             });
-            $this->notifications->notifyListingReviewPublished($review);
+            try {
+                $this->notifications->notifyListingReviewPublished($review);
+            } catch (\Throwable $notificationException) {
+                report($notificationException);
+            }
             return $review;
         } catch (QueryException $exception) {
             Storage::disk('public')->delete($storedPaths);
@@ -359,7 +363,7 @@ class ListingReviewService
         string $reason,
         ?string $details,
     ): ListingReviewReport {
-        return DB::transaction(function () use ($owner, $review, $reason, $details) {
+        $report = DB::transaction(function () use ($owner, $review, $reason, $details) {
             return ListingReviewReport::firstOrCreate(
                 [
                     'listing_review_id' => $review->id,
@@ -372,6 +376,12 @@ class ListingReviewService
                 ],
             );
         });
+        try {
+            $this->notifications->notifyListingReviewReported($report);
+        } catch (\Throwable $notificationException) {
+            report($notificationException);
+        }
+        return $report;
     }
 
     public function respondToReview(User $owner, ListingReview $review, string $content): ListingReviewResponse
@@ -407,7 +417,11 @@ class ListingReviewService
                 'content' => trim($content),
             ]);
         });
-        $this->notifications->notifyListingReviewResponded($review, (int) $response->id);
+        try {
+            $this->notifications->notifyListingReviewResponded($review, (int) $response->id);
+        } catch (\Throwable $notificationException) {
+            report($notificationException);
+        }
         return $response;
     }
 }
