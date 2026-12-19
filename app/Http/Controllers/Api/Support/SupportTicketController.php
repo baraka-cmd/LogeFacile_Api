@@ -132,7 +132,7 @@ class SupportTicketController extends Controller
 
             try {
                 app(NotificationService::class)->notifyUrgentSupportTicketCreated($ticket);
-            } catch (\\Throwable $notificationException) {
+            } catch (\Throwable $notificationException) {
                 report($notificationException);
             }
 
