@@ -23,5 +23,5 @@ jobs:
         run: |
           cp .env.example .env
           php artisan key:generate
-      - name: Run public listing search feature tests
-        run: php artisan test tests/Feature/ListingFavoriteAndPublicApiTest.php tests/Feature/ListingApiTest.php tests/Feature/AdminLogeFacileTest.php
+      - name: Run public listing and administrative governance feature tests
+        run: php artisan test tests/Feature/ListingFavoriteAndPublicApiTest.php tests/Feature/ListingApiTest.php tests/Feature/AdminLogeFacileTest.php tests/Feature/AdminGovernanceWorkflowTest.php
