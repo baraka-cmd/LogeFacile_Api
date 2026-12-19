@@ -426,4 +426,36 @@ class AdminUserManagementTest extends TestCase
             ->assertUnprocessable();
     }
 
+    public function test_last_operational_admin_cannot_be_removed_by_a_stale_concurrent_actor(): void
+    {
+        $firstAdmin = $this->createUser('concurrent-admin-a');
+        $secondAdmin = $this->createUser('concurrent-admin-b');
+        $this->attachRole($firstAdmin, 'admin');
+        $this->attachRole($secondAdmin, 'admin');
+
+        Sanctum::actingAs($firstAdmin);
+        $this->postJson('/api/v1/admin/users/'.$secondAdmin->id.'/deactivate')
+            ->assertOk();
+
+        // Simule la seconde requête déjà authentifiée avant la désactivation
+        // du deuxième administrateur : le contrôleur doit revérifier l’état réel.
+        $staleRequest = Request::create(
+            '/api/v1/admin/users/'.$firstAdmin->id.'/deactivate',
+            'POST'
+        );
+        $staleRequest->setUserResolver(fn () => $secondAdmin->fresh());
+        $this->app->instance('request', $staleRequest);
+
+        try {
+            app(\App\Http\Controllers\Api\Admin\AdminUserController::class)
+                ->deactivate($firstAdmin->id);
+            $this->fail('La dernière désactivation administrative aurait dû être refusée.');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $exception) {
+            $this->assertSame(409, $exception->getStatusCode());
+        }
+
+        $this->assertTrue($firstAdmin->fresh()->is_active);
+        $this->assertFalse($secondAdmin->fresh()->is_active);
+    }
+
 }
