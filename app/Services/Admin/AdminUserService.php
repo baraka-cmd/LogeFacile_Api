@@ -42,13 +42,23 @@ class AdminUserService
             if (ctype_digit($search) && User::query()->whereKey((int) $search)->exists()) {
                 $query->whereKey((int) $search);
             } else {
-                $query->where(function (Builder $builder) use ($search): void {
+                $normalizedPhone = preg_replace('/\\D+/', '', $search) ?? '';
+
+                $query->where(function (Builder $builder) use ($search, $normalizedPhone): void {
                     $builder->where('users.name', 'like', "%{$search}%")
                         ->orWhere('users.email', 'like', "%{$search}%")
-                        ->orWhereHas('profile', fn (Builder $profile) => $profile
-                            ->where('phone', 'like', "%{$search}%")
-                            ->orWhere('first_name', 'like', "%{$search}%")
-                            ->orWhere('last_name', 'like', "%{$search}%"));
+                        ->orWhereHas('profile', function (Builder $profile) use ($search, $normalizedPhone): void {
+                            $profile->where('phone', 'like', "%{$search}%")
+                                ->orWhere('first_name', 'like', "%{$search}%")
+                                ->orWhere('last_name', 'like', "%{$search}%");
+
+                            if ($normalizedPhone !== '') {
+                                $profile->orWhereRaw(
+                                    "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(phone, ' ', ''), '-', ''), '+', ''), '(', ''), ')', '') LIKE ?",
+                                    ['%'.$normalizedPhone.'%'],
+                                );
+                            }
+                        });
                 });
             }
         }
