@@ -7,6 +7,8 @@ use App\\Models\\User\\Role;
 use App\\Models\\User\\Permission;
 use App\\Models\\User\\UserProfile;
 use Illuminate\\Foundation\\Testing\\RefreshDatabase;
+use Illuminate\\Support\\Facades\\Notification;
+use Illuminate\\Support\\Facades\\Hash;
 use Laravel\\Sanctum\\Sanctum;
 use Tests\\TestCase;
 
@@ -183,6 +185,67 @@ class AdminUserManagementTest extends TestCase
             'target_id' => (string) $tenant->id,
             'is_successful' => true,
         ]);
+    }
+
+    public function test_account_creation_sends_a_password_setup_link_and_never_accepts_admin_roles(): void
+    {
+        Notification::fake();
+
+        $admin = $this->createUser('creator');
+        $this->attachRole($admin, 'admin');
+        Sanctum::actingAs($admin);
+
+        $response = $this->postJson('/api/v1/admin/users', [
+            'name' => 'Nouveau Propriétaire',
+            'email' => 'nouveau-proprietaire@logefacile.test',
+            'role' => 'owner',
+            'phone' => '+243990003333',
+            'city' => 'Goma',
+        ])->assertCreated()
+            ->assertJsonPath('data.profile_type', 'owner')
+            ->assertJsonPath('credential_setup', 'reset_link_sent');
+
+        $created = User::where('email', 'nouveau-proprietaire@logefacile.test')->firstOrFail();
+        $this->assertTrue(Hash::check($created->password, Hash::make($created->password)) === false);
+        $this->assertDatabaseHas('role_user', [
+            'user_id' => $created->id,
+            'role_id' => Role::where('name', 'owner')->value('id'),
+        ]);
+        Notification::assertSentTo($created, \\Illuminate\\Auth\\Notifications\\ResetPassword::class);
+
+        $this->postJson('/api/v1/admin/users', [
+            'name' => 'Administrateur interdit',
+            'email' => 'admin-interdit@logefacile.test',
+            'role' => 'admin',
+        ])->assertUnprocessable();
+    }
+
+    public function test_generic_profile_update_cannot_change_status_role_or_password(): void
+    {
+        $admin = $this->createUser('profile-editor');
+        $this->attachRole($admin, 'admin');
+        Sanctum::actingAs($admin);
+
+        $tenant = $this->createUser('protected-profile');
+        $this->attachRole($tenant, 'tenant');
+        $originalPassword = $tenant->password;
+
+        $this->putJson('/api/v1/admin/users/'.$tenant->id, [
+            'name' => 'Nom modifié',
+            'account_status' => 'banned',
+            'is_active' => false,
+            'role' => 'admin',
+            'password' => 'Injected-password-123!',
+        ])->assertOk()
+            ->assertJsonPath('data.name', 'Nom modifié')
+            ->assertJsonPath('data.account_status', 'active')
+            ->assertJsonPath('data.profile_type', 'tenant');
+
+        $tenant->refresh();
+        $this->assertSame($originalPassword, $tenant->password);
+        $this->assertTrue($tenant->is_active);
+        $this->assertTrue($tenant->hasRole('tenant'));
+        $this->assertFalse($tenant->hasRole('admin'));
     }
 
 }
