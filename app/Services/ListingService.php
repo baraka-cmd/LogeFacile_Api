@@ -87,21 +87,6 @@ class ListingService
 
     public function publish(Listing $listing): Listing
     {
-        $verified = OwnerVerificationCase::query()
-            ->where('owner_id', $listing->owner_id)
-            ->where('status', 'approved')
-            ->where('identity_status', 'verified')
-            ->where('authority_status', 'verified')
-            ->exists();
-
-        if (!$verified) {
-            throw ValidationException::withMessages([
-                'owner_verification' => [
-                    'La vérification de votre identité et de votre droit de proposer un logement doit être approuvée avant toute publication.',
-                ],
-            ]);
-        }
-
         if ($listing->moderation_status !== 'normal') {
             throw ValidationException::withMessages([
                 'moderation_status' => [
@@ -142,6 +127,21 @@ class ListingService
         if (! $listing->images()->exists()) {
             throw ValidationException::withMessages([
                 'photos' => ['Ajoutez au moins une photo avant la publication.'],
+            ]);
+        }
+
+        $verified = OwnerVerificationCase::query()
+            ->where('owner_id', $listing->owner_id)
+            ->where('status', 'approved')
+            ->where('identity_status', 'verified')
+            ->where('authority_status', 'verified')
+            ->exists();
+
+        if (!$verified) {
+            throw ValidationException::withMessages([
+                'owner_verification' => [
+                    'La vérification de votre identité et de votre droit de proposer un logement doit être approuvée avant toute publication.',
+                ],
             ]);
         }
 
