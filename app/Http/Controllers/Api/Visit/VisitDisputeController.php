@@ -82,7 +82,13 @@ class VisitDisputeController extends Controller
     {
         $data = $request->validate(['body' => ['required', 'string', 'min:5', 'max:3000']]);
         $response = $this->disputes->respond($message, $request->user(), $data['body']);
-        return response()->json(['success' => true, 'data' => $response], 201);
+        return response()->json(['success' => true, 'data' => [
+            'id' => $response->id, 'dispute_id' => $response->dispute_id,
+            'sender_id' => $response->sender_id, 'recipient_id' => $response->recipient_id,
+            'response_to_message_id' => $response->response_to_message_id,
+            'message_type' => $response->message_type, 'body' => $response->body,
+            'created_at' => $response->created_at?->toISOString(),
+        ]], 201);
     }
 
     public function evidence(Request $request, VisitDispute $dispute): JsonResponse
