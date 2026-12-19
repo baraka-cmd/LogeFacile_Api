@@ -130,10 +130,14 @@ class AdminPermissionCatalogTest extends TestCase
         $canonical = $this->createStaffWithPermission('admin.dashboard.view');
         $legacy = $this->createStaffWithPermission('admin.reports.view');
         $unrelated = $this->createStaffWithPermission('admin.users.view');
+        $visitsOnly = $this->createStaffWithPermission('admin.visits.view');
+        $supportOnly = $this->createStaffWithPermission('admin.support.view');
 
         $this->assertSame(200, $this->runPanelCheck($canonical, '/api/v1/admin/dashboard')->getStatusCode());
         $this->assertSame(200, $this->runPanelCheck($legacy, '/api/v1/admin/dashboard')->getStatusCode());
         $this->assertSame(403, $this->runPanelCheck($unrelated, '/api/v1/admin/dashboard')->getStatusCode());
+        $this->assertSame(403, $this->runPanelCheck($visitsOnly, '/api/v1/admin/dashboard')->getStatusCode());
+        $this->assertSame(403, $this->runPanelCheck($supportOnly, '/api/v1/admin/dashboard')->getStatusCode());
     }
 
     public function test_content_and_notification_permissions_separate_read_from_mutation(): void
