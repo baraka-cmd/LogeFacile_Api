@@ -13,6 +13,8 @@ class ListingReviewResource extends JsonResource
         $listing = $this->listing;
         $tenant = $this->tenant;
         $owner = $this->owner ?: $listing?->owner;
+        $mediaAccessAllowed = $request->user() !== null
+            && Gate::forUser($request->user())->allows('viewSensitiveData', $this->resource);
 
         return [
             'id' => $this->id,
@@ -53,7 +55,8 @@ class ListingReviewResource extends JsonResource
                 'availability_status' => $listing->availability_status,
                 'owner_id' => $listing->owner_id,
             ] : null,
-            'images' => $this->whenLoaded('images', fn () => $this->images->map(function ($image): array {
+            'media_access_allowed' => $mediaAccessAllowed,
+            'images' => $this->whenLoaded('images', fn () => $mediaAccessAllowed ? $this->images->map(function ($image): array {
                 $available = Storage::disk('public')->exists($image->image_path);
 
                 return [
@@ -62,7 +65,7 @@ class ListingReviewResource extends JsonResource
                     'available' => $available,
                     'url' => $available ? Storage::disk('public')->url($image->image_path) : null,
                 ];
-            })->values()),
+            })->values() : []),
             'owner_response' => $this->whenLoaded('response', fn () => $this->response ? [
                 'id' => $this->response->id,
                 'content' => $this->response->content,
