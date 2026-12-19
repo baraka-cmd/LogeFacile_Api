@@ -1,10 +1,10 @@
 <?php
 
-namespace App\\Http\\Requests\\Api\\Listing;
+namespace App\Http\Requests\Api\Listing;
 
-use App\\Models\\ListingReport;
-use Illuminate\\Foundation\\Http\\FormRequest;
-use Illuminate\\Validation\\Rule;
+use App\Models\ListingReport;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class StoreListingReportRequest extends FormRequest
 {
