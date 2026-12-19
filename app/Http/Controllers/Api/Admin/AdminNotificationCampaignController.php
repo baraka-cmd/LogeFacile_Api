@@ -400,9 +400,7 @@ class AdminNotificationCampaignController extends Controller
     {
         $user = $request->user();
         abort_unless($user && ($user->isAdmin()
-            || $user->hasPermission('admin.notifications.broadcast')
-            || $user->hasPermission('admin.notifications.campaigns.manage')
-            || $user->hasPermission('admin.notifications.manage')),
+            || $user->hasPermission('admin.notifications.broadcast')),
             Response::HTTP_FORBIDDEN, 'Vous ne disposez pas de la permission nécessaire.');
     }
 
