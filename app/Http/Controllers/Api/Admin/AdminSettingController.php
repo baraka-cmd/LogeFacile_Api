@@ -563,13 +563,16 @@ class AdminSettingController extends Controller
     public function refreshCache()
     {
         try {
-            Cache::forget('settings_all');
+            $this->clearSettingsCache();
 
             $settings = Setting::query()
                 ->whereIn('key', array_keys(PlatformSettingRegistry::definitions()))
                 ->where('is_active', true)
                 ->get();
             Cache::put('settings_all', $settings, now()->addHours(1));
+            foreach (array_keys(PlatformSettingRegistry::definitions()) as $key) {
+                Setting::get($key);
+            }
 
             return response()->json([
                 'success' => true,
@@ -580,7 +583,7 @@ class AdminSettingController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors du rafraîchissement du cache',
-                'error' => $e->getMessage(),
+                'code' => 'SETTINGS_CACHE_OPERATION_FAILED',
             ], 500);
         }
     }
@@ -593,7 +596,7 @@ class AdminSettingController extends Controller
     public function clearCache()
     {
         try {
-            Cache::forget('settings_all');
+            $this->clearSettingsCache();
 
             return response()->json([
                 'success' => true,
@@ -606,6 +609,14 @@ class AdminSettingController extends Controller
                 'message' => 'Erreur lors de l\'effacement du cache',
                 'error' => $e->getMessage(),
             ], 500);
+        }
+    }
+
+    private function clearSettingsCache(): void
+    {
+        Cache::forget('settings_all');
+        foreach (array_keys(PlatformSettingRegistry::definitions()) as $key) {
+            Cache::forget('setting_'.$key);
         }
     }
 
