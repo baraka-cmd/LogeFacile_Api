@@ -263,6 +263,10 @@ class AdminGovernanceWorkflowTest extends TestCase
         $this->postJson("/api/v1/admin/legal-documents/{$document['id']}/publish")
             ->assertOk();
 
+        $this->getJson('/api/v1/admin/legal-documents')
+            ->assertOk()
+            ->assertJsonPath('data.data.0.audience', 'owner');
+
         auth()->forgetGuards();
         $this->getJson('/api/v1/legal/document/type/owner_verification_policy')
             ->assertNotFound();
