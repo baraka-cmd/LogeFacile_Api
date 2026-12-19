@@ -108,6 +108,26 @@ class AdminVisitDisputeController extends Controller
         return response()->json(['success' => true, 'data' => $dispute->messages()->with(['sender', 'recipient'])->get()]);
     }
 
+    public function requestEvidence(Request $request, VisitDispute $dispute): JsonResponse
+    {
+        $data = $request->validate([
+            'recipient_id' => ['required', 'integer', 'exists:users,id'],
+            'body' => ['required', 'string', 'min:10', 'max:3000'],
+            'response_hours' => ['nullable', 'integer', 'min:1', 'max:720'],
+        ]);
+        $message = $this->disputes->requestEvidence(
+            $dispute, $request->user(), User::findOrFail($data['recipient_id']),
+            $data['body'], $data['response_hours'] ?? 72,
+        );
+        return response()->json(['success' => true, 'data' => $message], 201);
+    }
+
+    public function dismiss(Request $request, VisitDispute $dispute): JsonResponse
+    {
+        $data = $request->validate(['reason' => ['required', 'string', 'min:20', 'max:3000']]);
+        return response()->json(['success' => true, 'data' => $this->disputes->dismiss($dispute, $request->user(), $data['reason'])]);
+    }
+
     public function resolve(ResolveVisitDisputeRequest $request, VisitDispute $dispute): JsonResponse
     {
         $data = $request->validated();
