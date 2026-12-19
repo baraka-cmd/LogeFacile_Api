@@ -13,7 +13,8 @@ class ListingReviewResource extends JsonResource
         $listing = $this->listing;
         $tenant = $this->tenant;
         $owner = $this->owner ?: $listing?->owner;
-        $mediaAccessAllowed = $request->user() !== null
+        $mediaAccessAllowed = $this->resource->relationLoaded('images')
+            && $request->user() !== null
             && Gate::forUser($request->user())->allows('viewSensitiveData', $this->resource);
 
         return [
