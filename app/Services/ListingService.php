@@ -270,21 +270,27 @@ class ListingService
 
     public function unpublish(Listing $listing): Listing
     {
-        $previousPublicationStatus = $listing->status;
-        if ($listing->status !== 'draft') {
-            $listing->update(['status' => 'draft']);
-            $listing = $listing->refresh();
-            $this->recordOwnerEvent(
-                $listing,
-                'owner_unpublished',
-                ['publication_status' => $previousPublicationStatus],
-                ['publication_status' => 'draft'],
-                'owner_unpublished',
-                'Le propriétaire a volontairement dépublié son annonce.',
-            );
-        }
+        return DB::transaction(function () use ($listing): Listing {
+            $locked = Listing::query()
+                ->whereKey($listing->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+            $previousPublicationStatus = $locked->status;
 
-        return $listing->refresh();
+            if ($previousPublicationStatus !== 'draft') {
+                $locked->update(['status' => 'draft']);
+                $this->recordOwnerEvent(
+                    $locked,
+                    'owner_unpublished',
+                    ['publication_status' => $previousPublicationStatus],
+                    ['publication_status' => 'draft'],
+                    'owner_unpublished',
+                    'Le propriétaire a volontairement dépublié son annonce.',
+                );
+            }
+
+            return $locked->refresh();
+        });
     }
 
     public function replacePhoto(Listing $listing, UploadedFile $photo): AnnonceImage
