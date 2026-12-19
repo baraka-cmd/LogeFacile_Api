@@ -11,6 +11,8 @@ use App\Services\Admin\AdminUserService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 
@@ -184,107 +186,85 @@ class AdminUserController extends Controller
      */
     public function store(Request $request)
     {
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'email', 'max:255', 'unique:users,email'],
+            'role' => ['required', 'string', 'in:owner,tenant'],
+            'phone' => ['nullable', 'string', 'max:30'],
+            'country' => ['nullable', 'string', 'max:100'],
+            'city' => ['nullable', 'string', 'max:100'],
+            'address' => ['nullable', 'string', 'max:255'],
+            'avatar' => ['nullable', 'image', 'mimes:jpeg,jpg,png,webp', 'max:5120'],
+        ]);
+
+        $role = Role::query()
+            ->where('name', $validated['role'])
+            ->where('is_active', true)
+            ->firstOrFail();
+
+        // L'administrateur ne choisit jamais le mot de passe permanent du nouvel utilisateur.
+        $temporaryPassword = Str::random(64);
+        $avatarPath = $request->hasFile('avatar')
+            ? $request->file('avatar')->store('avatars', 'public')
+            : null;
+
         try {
-            $validated = $request->validate([
-                'name' => 'required|string|max:255',
-                'email' => 'required|email|unique:users,email',
-                'password' => 'required|string|min:6|confirmed',
-                'role' => 'nullable|string|in:admin,admin_staff,seller,owner,client,tenant,delivery_driver',
-                'phone' => 'nullable|string|max:20',
-                'country' => 'nullable|string|max:100',
-                'city' => 'nullable|string|max:100',
-                'address' => 'nullable|string|max:255',
-                'is_active' => 'nullable|boolean',
-                'avatar' => 'nullable|image|mimes:jpeg,jpg,png,webp|max:5120',
-            ]);
+            $user = DB::transaction(function () use ($validated, $role, $temporaryPassword, $avatarPath, $request) {
+                $user = User::create([
+                    'name' => trim($validated['name']),
+                    'email' => mb_strtolower(trim($validated['email'])),
+                    'password' => Hash::make($temporaryPassword),
+                    'is_active' => true,
+                    'account_status' => 'active',
+                ]);
 
-            $roleName = $validated['role'] ?? 'client';
-            if (in_array($roleName, ['admin', 'admin_staff'], true)) {
-                $this->assertCanManageRoles($request->user());
+                $nameParts = preg_split('/\\s+/', trim($validated['name']), 2);
+                UserProfile::create([
+                    'user_id' => $user->id,
+                    'first_name' => $nameParts[0] ?? null,
+                    'last_name' => $nameParts[1] ?? null,
+                    'phone' => $validated['phone'] ?? null,
+                    'country' => $validated['country'] ?? null,
+                    'city' => $validated['city'] ?? null,
+                    'address' => $validated['address'] ?? null,
+                    'avatar' => $avatarPath,
+                    'language' => 'fr',
+                    'currency' => 'FCFA',
+                ]);
+
+                // Le profil métier est exclusif : propriétaire OU locataire.
+                $user->roles()->sync([$role->id]);
+
+                $this->logUserAction($request->user(), 'create_user', $user, null, [
+                    'name' => $user->name,
+                    'profile_type' => $role->name,
+                    'account_status' => $user->account_status,
+                ]);
+
+                return $user->load(['roles', 'profile']);
+            });
+        } catch (\\Throwable $exception) {
+            if ($avatarPath) {
+                Storage::disk('public')->delete($avatarPath);
             }
-
-            DB::beginTransaction();
-
-            // 1. Créer l'utilisateur
-            $user = User::create([
-                'name' => $validated['name'],
-                'email' => $validated['email'],
-                'password' => Hash::make($validated['password']),
-                'is_active' => $validated['is_active'] ?? true,
-                'account_status' => ($validated['is_active'] ?? true) ? 'active' : 'deactivated',
-            ]);
-
-            // 2. Upload de l'avatar
-            // 2. Upload de l'avatar (le stockage se fait APRÈS le profil)
-            $avatarPath = null;
-            if ($request->hasFile('avatar')) {
-                $avatarPath = $request->file('avatar')->store('avatars', 'public');
-                // ❌ NE PAS faire $user->avatar = ...
-                // L'avatar est stocké UNIQUEMENT dans user_profiles
-            }
-
-            // 3. Créer le profil
-            // 3. Créer le profil
-            $nameParts = explode(' ', $validated['name'], 2);
-            UserProfile::create([
-                'user_id' => $user->id,
-                'first_name' => $nameParts[0] ?? null,
-                'last_name' => $nameParts[1] ?? null,
-                'phone' => $validated['phone'] ?? null,
-                'country' => $validated['country'] ?? null,
-                'city' => $validated['city'] ?? null,
-                'address' => $validated['address'] ?? null,
-                'avatar' => $avatarPath,   // ✅ Stocké ICI
-                'language' => 'fr',
-                'currency' => 'FCFA',
-            ]);
-
-            // 4. Assigner le rôle
-            $role = Role::where('name', $roleName)->first();
-
-            if (!$role) {
-                $role = Role::where('name', 'client')->first();
-            }
-
-            if ($role) {
-                $user->roles()->syncWithoutDetaching([$role->id]);
-            }
-
-            $this->logUserAction($request->user(), 'create_user', $user, null, [
-                'name' => $user->name,
-                'email' => $user->email,
-                'role' => $roleName,
-                'account_status' => $user->account_status,
-            ]);
-
-            DB::commit();
-
-            // 5. Recharger
-            $user->load(['roles', 'profile']);
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Utilisateur créé avec succès',
-                'data' => $this->formatUserDetailed($user),
-            ], 201);
-
-        } catch (\Illuminate\Validation\ValidationException $e) {
-            DB::rollBack();
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur de validation',
-                'errors' => $e->errors(),
-            ], 422);
-        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
-            DB::rollBack();
-            throw $e;
-        } catch (\Exception $e) {
-            DB::rollBack();
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors de la création de l\'utilisateur',
-            ], 500);
+            throw $exception;
         }
+
+        $resetLinkStatus = 'not_sent';
+        try {
+            $resetLinkStatus = Password::sendResetLink(['email' => $user->email]);
+        } catch (\\Throwable $exception) {
+            report($exception);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => $resetLinkStatus === Password::RESET_LINK_SENT
+                ? 'Compte créé. Un lien sécurisé de définition du mot de passe a été envoyé.'
+                : 'Compte créé, mais le lien de définition du mot de passe n’a pas pu être envoyé.',
+            'credential_setup' => $resetLinkStatus === Password::RESET_LINK_SENT ? 'reset_link_sent' : 'reset_link_not_sent',
+            'data' => $this->formatUserDetailed($user),
+        ], 201);
     }
 
     // ============================================
@@ -312,157 +292,101 @@ class AdminUserController extends Controller
      */
     public function update(Request $request, $id)
     {
-        try {
-            $user = User::with(['roles', 'profile'])->find($id);
-
-            if (!$user) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Utilisateur introuvable',
-                ], 404);
-            }
-
-            $this->assertCanManageAdminTarget($request->user(), $user);
-
-            $validated = $request->validate([
-                'name' => 'sometimes|string|max:255',
-                'email' => 'sometimes|email|unique:users,email,' . $id,
-                'password' => 'nullable|string|min:6|confirmed',
-                'phone' => 'nullable|string|max:20',
-                'country' => 'nullable|string|max:100',
-                'city' => 'nullable|string|max:100',
-                'address' => 'nullable|string|max:255',
-                'is_active' => 'sometimes|boolean',
-                'role' => 'nullable|string|in:admin,admin_staff,seller,owner,client,tenant,delivery_driver',
-                'avatar' => 'nullable|image|mimes:jpeg,jpg,png,webp|max:5120',
-            ]);
-
-            if (in_array($validated['role'] ?? null, ['admin', 'admin_staff'], true)) {
-                $this->assertCanManageRoles($request->user());
-            }
-
-            if (
-                isset($validated['is_active'])
-                && $user->account_status !== 'active'
-                && $validated['is_active']
-            ) {
-                abort(409, 'Utilisez l’action dédiée pour réactiver ou lever la suspension de ce compte.');
-            }
-            if ($user->isAdmin() && (
-                (isset($validated['is_active']) && !$validated['is_active'])
-                || (isset($validated['role']) && $validated['role'] !== 'admin')
-            )) {
-                $this->assertAdminRemainsOperational($user);
-                abort(409, 'Les opérations sensibles sur un administrateur doivent utiliser une action dédiée.');
-            }
-
-            $oldData = [
-                'name' => $user->name,
-                'email' => $user->email,
-                'is_active' => $user->is_active,
-                'roles' => $user->roles->pluck('name')->all(),
-            ];
-
-            DB::beginTransaction();
-
-            // 1. Mettre à jour l'utilisateur
-            if (isset($validated['name'])) {
-                $user->name = $validated['name'];
-            }
-            if (isset($validated['email'])) {
-                $user->email = $validated['email'];
-            }
-            if (isset($validated['is_active'])) {
-                $user->is_active = $validated['is_active'];
-                $user->account_status = $validated['is_active'] ? 'active' : 'deactivated';
-            }
-            if (!empty($validated['password'])) {
-                $user->password = Hash::make($validated['password']);
-            }
-
-            // 2. Upload du nouvel avatar
-            // 2. Upload du nouvel avatar (stocké dans user_profiles)
-            $avatarPath = null;
-            if ($request->hasFile('avatar')) {
-                if ($user->profile?->avatar && Storage::disk('public')->exists($user->profile->avatar)) {
-                    Storage::disk('public')->delete($user->profile->avatar);
-                }
-                $avatarPath = $request->file('avatar')->store('avatars', 'public');
-            }
-            $user->save();
-            if ($user->wasChanged('is_active') && !$user->is_active) {
-                $user->tokens()->delete();
-                \App\Models\RefreshToken::where('user_id', $user->id)
-                    ->active()
-                    ->get()
-                    ->each
-                    ->revoke();
-            }
-
-            // 3. Mettre à jour le profil
-            $profile = $user->profile;
-            if (!$profile) {
-                $profile = new UserProfile();
-                $profile->user_id = $user->id;
-            }
-
-            if (isset($validated['name'])) {
-                $nameParts = explode(' ', $validated['name'], 2);
-                $profile->first_name = $nameParts[0] ?? null;
-                $profile->last_name = $nameParts[1] ?? null;
-            }
-            if (isset($validated['phone'])) $profile->phone = $validated['phone'];
-            if (isset($validated['country'])) $profile->country = $validated['country'];
-            if (isset($validated['city'])) $profile->city = $validated['city'];
-            if (isset($validated['address'])) $profile->address = $validated['address'];
-            if ($avatarPath != null) $profile->avatar = $avatarPath;
-
-            $profile->save();
-
-            // 4. Changer le rôle
-            if (!empty($validated['role'])) {
-                $role = Role::where('name', $validated['role'])->first();
-                if ($role) {
-                    $user->roles()->syncWithoutDetaching([$role->id]);
-                }
-            }
-
-            $this->logUserAction($request->user(), 'update_user', $user, $oldData, [
-                'name' => $user->name,
-                'email' => $user->email,
-                'is_active' => $user->is_active,
-                'account_status' => $user->account_status,
-                'roles' => $user->roles()->pluck('name')->all(),
-            ]);
-
-            DB::commit();
-
-            // 5. Recharger
-            $user->load(['roles', 'profile']);
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Utilisateur mis à jour avec succès',
-                'data' => $this->formatUserDetailed($user),
-            ], 200);
-
-        } catch (\Illuminate\Validation\ValidationException $e) {
-            DB::rollBack();
+        $user = User::with(['roles', 'profile'])->find($id);
+        if (!$user) {
             return response()->json([
                 'success' => false,
-                'message' => 'Erreur de validation',
-                'errors' => $e->errors(),
-            ], 422);
-        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
-            DB::rollBack();
-            throw $e;
-        } catch (\Exception $e) {
-            DB::rollBack();
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors de la mise à jour de l\'utilisateur',
-            ], 500);
+                'message' => 'Utilisateur introuvable',
+            ], 404);
         }
+
+        $this->assertCanManageAdminTarget($request->user(), $user);
+
+        // Liste blanche : les rôles, statuts, mots de passe et identifiants
+        // disposent chacun de leurs opérations administratives dédiées.
+        $validated = $request->validate([
+            'name' => ['sometimes', 'required', 'string', 'max:255'],
+            'email' => ['sometimes', 'required', 'email', 'max:255', 'unique:users,email,'.$user->id],
+            'phone' => ['sometimes', 'nullable', 'string', 'max:30'],
+            'country' => ['sometimes', 'nullable', 'string', 'max:100'],
+            'city' => ['sometimes', 'nullable', 'string', 'max:100'],
+            'address' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'avatar' => ['sometimes', 'nullable', 'image', 'mimes:jpeg,jpg,png,webp', 'max:5120'],
+        ]);
+
+        if ($validated === [] && !$request->hasFile('avatar')) {
+            abort(422, 'Aucune information modifiable n’a été fournie.');
+        }
+
+        $oldData = [
+            'name' => $user->name,
+            'email' => $user->email,
+            'phone' => $user->profile?->phone,
+            'city' => $user->profile?->city,
+            'country' => $user->profile?->country,
+        ];
+
+        $oldAvatar = $user->profile?->avatar;
+        $newAvatar = $request->hasFile('avatar')
+            ? $request->file('avatar')->store('avatars', 'public')
+            : null;
+
+        try {
+            DB::transaction(function () use ($user, $validated, $newAvatar, $request, $oldData) {
+                if (array_key_exists('name', $validated)) {
+                    $user->name = trim($validated['name']);
+                }
+                if (array_key_exists('email', $validated)) {
+                    $newEmail = mb_strtolower(trim($validated['email']));
+                    if ($newEmail !== $user->email) {
+                        $user->email = $newEmail;
+                        $user->email_verified_at = null;
+                    }
+                }
+                $user->save();
+
+                $profile = $user->profile ?: new UserProfile(['user_id' => $user->id]);
+                foreach (['phone', 'country', 'city', 'address'] as $field) {
+                    if (array_key_exists($field, $validated)) {
+                        $profile->{$field} = $validated[$field];
+                    }
+                }
+                if (array_key_exists('name', $validated)) {
+                    $nameParts = preg_split('/\\s+/', trim($validated['name']), 2);
+                    $profile->first_name = $nameParts[0] ?? null;
+                    $profile->last_name = $nameParts[1] ?? null;
+                }
+                if ($newAvatar !== null) {
+                    $profile->avatar = $newAvatar;
+                }
+                $profile->save();
+
+                $this->logUserAction($request->user(), 'update_user', $user, $oldData, [
+                    'name' => $user->name,
+                    'email' => $user->email,
+                    'phone' => $profile->phone,
+                    'city' => $profile->city,
+                    'country' => $profile->country,
+                ]);
+            });
+        } catch (\\Throwable $exception) {
+            if ($newAvatar) {
+                Storage::disk('public')->delete($newAvatar);
+            }
+            throw $exception;
+        }
+
+        if ($newAvatar && $oldAvatar && $oldAvatar !== $newAvatar) {
+            Storage::disk('public')->delete($oldAvatar);
+        }
+
+        $user->refresh()->load(['roles', 'profile', 'addresses']);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Utilisateur mis à jour avec succès',
+            'data' => $this->formatUserDetailed($user),
+        ]);
     }
 
     // ============================================
