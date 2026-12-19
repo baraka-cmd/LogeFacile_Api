@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\Api\Admin\AdminVisitController;
 use App\Models\Admin\Setting;
 use App\Models\Admin\SettingHistory;
 use App\Models\AnnonceImage;
@@ -338,6 +339,55 @@ class AdminSettingsCenterTest extends TestCase
             ->where('owner_id', $owner->id)
             ->where('currency', 'CDF')
             ->exists());
+    }
+
+    public function test_visit_response_target_changes_supervision_metric_without_expiring_the_visit(): void
+    {
+        $ownerRole = Role::firstOrCreate(['name' => 'owner'], ['display_name' => 'Propriétaire', 'is_active' => true]);
+        $tenantRole = Role::firstOrCreate(['name' => 'tenant'], ['display_name' => 'Locataire', 'is_active' => true]);
+        $owner = User::factory()->create(['is_active' => true]);
+        $owner->roles()->attach($ownerRole);
+        $tenant = User::factory()->create(['is_active' => true]);
+        $tenant->roles()->attach($tenantRole);
+
+        $listing = Listing::create([
+            'owner_id' => $owner->id,
+            'title' => 'Logement de suivi',
+            'property_type' => 'house',
+            'neighborhood' => 'Himbi',
+            'monthly_rent' => 220,
+            'currency' => 'USD',
+            'bedrooms' => 2,
+            'description' => 'Logement utilisé pour vérifier les indicateurs.',
+            'status' => 'published',
+            'availability_status' => 'available',
+            'moderation_status' => 'normal',
+        ]);
+
+        $this->setting('real_estate.visit_request_validity_hours', '48', 'real_estate', 'integer');
+        $this->setting('real_estate.visit_response_target_hours', '24', 'real_estate', 'integer');
+        $visit = app(VisitService::class)->request($tenant, [
+            'listing_id' => $listing->id,
+            'requested_for' => now()->addDays(2)->setTime(11, 0),
+        ]);
+        $visit->forceFill([
+            'created_at' => now()->subHours(25),
+            'updated_at' => now()->subHours(25),
+            'expires_at' => now()->addHours(23),
+        ])->save();
+
+        $stats = app(AdminVisitController::class)->stats()->getData(true)['data'];
+        $this->assertSame(24, $stats['response_target_hours']);
+        $this->assertSame(1, $stats['pending_response_overdue']);
+
+        $target = Setting::query()->where('key', 'real_estate.visit_response_target_hours')->firstOrFail();
+        $target->update(['value' => '30']);
+        Cache::forget('setting_real_estate.visit_response_target_hours');
+
+        $updatedStats = app(AdminVisitController::class)->stats()->getData(true)['data'];
+        $this->assertSame(0, $updatedStats['pending_response_overdue']);
+        $this->assertSame('pending', $visit->fresh()->status);
+        $this->assertTrue($visit->fresh()->expires_at->isFuture());
     }
 
 }
