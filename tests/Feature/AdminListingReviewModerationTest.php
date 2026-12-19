@@ -261,7 +261,7 @@ class AdminListingReviewModerationTest extends TestCase
     private function staffWith(array $permissions): User
     {
         $role = Role::firstOrCreate(
-            ['name' => 'admin_staff'],
+            ['name' => 'admin_staff_'.substr(sha1(implode('|', $permissions)), 0, 8)],
             ['display_name' => 'Personnel administratif', 'level' => 80, 'is_system' => true],
         );
 
