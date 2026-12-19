@@ -2,7 +2,7 @@
 
 namespace App\Services\Admin;
 
-use App\Models\Admin\AdminLog;
+use App\Services\Admin\AdminAuditService;
 use App\Models\Seller\SellerKycDocument;
 use App\Models\Seller\SellerKycReview;
 use App\Models\Seller\SellerKycSubmission;
@@ -322,21 +322,19 @@ class SellerKycService
         array $oldData,
         array $newData
     ): void {
-        AdminLog::create([
-            'user_id' => $actor->id,
-            'action' => $action,
-            'module' => 'kyc',
-            'description' => "Action KYC sur le dossier {$submission->reference}.",
-            'target_type' => SellerKycSubmission::class,
-            'target_id' => (string) $submission->id,
-            'old_data' => $oldData,
-            'new_data' => $newData,
-            'ip_address' => request()->ip(),
-            'user_agent' => request()->userAgent(),
-            'url' => request()->fullUrl(),
-            'method' => request()->method(),
-            'is_successful' => true,
-        ]);
+        $reason = is_string($newData['reason'] ?? null) ? $newData['reason'] : null;
+
+        app(AdminAuditService::class)->record(
+            request: request(),
+            actor: $actor,
+            action: $action,
+            module: 'kyc',
+            target: $submission,
+            before: $oldData,
+            after: $newData,
+            reason: $reason,
+            description: "Action KYC sur le dossier {$submission->reference}.",
+        );
     }
 
     private function notifySeller(SellerKycSubmission $submission, string $title, string $body): void
