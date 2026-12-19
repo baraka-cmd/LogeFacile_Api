@@ -24,15 +24,32 @@ class ListingService
 
     public function create(array $data, int $ownerId): Listing
     {
-        return Listing::create([
-            ...$data,
-            'owner_id' => $ownerId,
-            'property_type' => $data['property_type'] ?? null,
-            'currency' => $data['currency'] ?? 'USD',
-            'bedrooms' => $data['bedrooms'] ?? null,
-            'status' => 'draft',
-            'moderation_status' => 'pending',
-        ]);
+        return DB::transaction(function () use ($data, $ownerId): Listing {
+            $listing = Listing::create([
+                ...$data,
+                'owner_id' => $ownerId,
+                'property_type' => $data['property_type'] ?? null,
+                'currency' => $data['currency'] ?? 'USD',
+                'bedrooms' => $data['bedrooms'] ?? null,
+                'status' => 'draft',
+                'moderation_status' => 'pending',
+            ]);
+
+            $this->recordOwnerEvent(
+                $listing,
+                'owner_created',
+                [],
+                [
+                    'publication_status' => $listing->status,
+                    'availability_status' => $listing->availability_status,
+                    'moderation_status' => $listing->moderation_status,
+                ],
+                'owner_created',
+                'Le propriétaire a créé une nouvelle annonce en attente de modération.',
+            );
+
+            return $listing;
+        });
     }
 
     public function update(Listing $listing, array $data): Listing
