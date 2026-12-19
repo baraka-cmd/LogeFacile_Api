@@ -15,6 +15,7 @@ use App\Http\Requests\Api\Admin\AssignOwnerVerificationCaseRequest;
 use App\Http\Requests\Api\Admin\ReviewOwnerVerificationDocumentRequest;
 use App\Http\Requests\Api\Admin\RequestOwnerVerificationCorrectionRequest;
 use App\Http\Requests\Api\Admin\RejectOwnerVerificationCaseRequest;
+use App\Http\Requests\Api\Admin\RequestOwnerReverificationRequest;
 use Illuminate\Validation\Rule;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
@@ -241,6 +242,22 @@ class AdminOwnerVerificationController extends Controller
         );
 
         return response()->json(['success' => true, 'data' => $this->formatCase($case, true)]);
+    }
+
+    public function requestReverification(RequestOwnerReverificationRequest $request, OwnerVerificationCase $case)
+    {
+        Gate::authorize('reverify', $case);
+        $newCase = $this->service->requestReverification(
+            $case,
+            $request->user(),
+            $request->validated()['reason'],
+        );
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Une nouvelle vérification a été créée pour ce propriétaire.',
+            'data' => $this->formatCase($newCase, true),
+        ], 201);
     }
 
     public function approve(Request $request, OwnerVerificationCase $case)
