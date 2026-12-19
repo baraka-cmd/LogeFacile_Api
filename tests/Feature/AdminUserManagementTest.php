@@ -518,6 +518,14 @@ class AdminUserManagementTest extends TestCase
             ->assertOk();
 
         $this->assertSoftDeleted('users', ['id' => $tenant->id]);
+        $this->getJson('/api/v1/admin/users?status=deleted')
+            ->assertOk()
+            ->assertJsonPath('data.0.id', $tenant->id)
+            ->assertJsonPath('data.0.account_status', 'deleted');
+        $this->getJson('/api/v1/admin/users/'.$tenant->id)
+            ->assertOk()
+            ->assertJsonPath('data.account_status', 'deleted');
+
         $this->postJson('/api/v1/admin/users/'.$tenant->id.'/restore')
             ->assertOk()
             ->assertJsonPath('data.account_status', 'deactivated');
