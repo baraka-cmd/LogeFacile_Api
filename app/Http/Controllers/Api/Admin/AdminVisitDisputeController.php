@@ -295,9 +295,9 @@ class AdminVisitDisputeController extends Controller
         Gate::authorize('escalate', $dispute);
         $data = $request->validate([
             'reason' => ['required', 'string', 'min:10', 'max:2000'],
-            'recipient_id' => ['nullable', 'integer', 'exists:users,id'],
+            'recipient_id' => ['required', 'integer', 'exists:users,id'],
         ]);
-        $recipient = isset($data['recipient_id']) ? User::findOrFail($data['recipient_id']) : null;
+        $recipient = User::findOrFail($data['recipient_id']);
         $result = $this->disputes->escalate($dispute, $request->user(), $recipient, $data['reason']);
         return response()->json(['success' => true, 'data' => [
             'id' => $result->id, 'status' => $result->status, 'escalated_to' => $result->escalated_to,
