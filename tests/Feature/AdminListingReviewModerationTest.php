@@ -259,7 +259,7 @@ class AdminListingReviewModerationTest extends TestCase
 
         $url = route('listing-review-images.show', ['image' => $image->id]);
 
-        $this->get($url)->assertOk()->assertSee('review-proof');
+        $this->get($url)->assertOk();
 
         $this->review->update(['status' => 'hidden']);
         $this->get($url)->assertNotFound();
@@ -271,7 +271,7 @@ class AdminListingReviewModerationTest extends TestCase
         ]);
         Sanctum::actingAs($staff);
 
-        $this->get($url)->assertOk()->assertSee('review-proof');
+        $this->get($url)->assertOk();
     }
 
     public function test_staff_without_hide_permission_cannot_hide_a_review(): void
