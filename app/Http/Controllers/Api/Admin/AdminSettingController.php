@@ -415,6 +415,7 @@ class AdminSettingController extends Controller
                     'status' => $history->status,
                     'changed_by' => $history->changedBy?->only(['id', 'name']),
                     'created_at' => $history->created_at?->toIso8601String(),
+                    'reason' => $history->reason,
                 ]),
         ]);
     }
@@ -650,7 +651,7 @@ class AdminSettingController extends Controller
         $user = request()->user();
         $permission = $definition['permission'] ?? 'admin.settings.update';
         abort_unless(
-            $user && ($user->isAdmin() || $user->hasPermission($permission)),
+            $user && ($user->isAdmin() || $user->hasAnyPermission([$permission, 'admin.settings.update'])),
             403,
             'Vous ne disposez pas de la permission nécessaire pour ce domaine.',
         );
