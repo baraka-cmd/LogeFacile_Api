@@ -412,24 +412,27 @@ class ListingService
 
     public function addPhoto(Listing $listing, UploadedFile $photo): AnnonceImage
     {
-        $images = $listing->images();
-        $maxPhotos = max(1, (int) Setting::get('real_estate.max_listing_images', Listing::MAX_PHOTOS));
-        if ($images->count() >= $maxPhotos) {
-            throw ValidationException::withMessages([
-                'photo' => ["Une annonce ne peut pas dépasser {$maxPhotos} photos."],
-            ]);
-        }
+        return DB::transaction(function () use ($listing, $photo): AnnonceImage {
+            $lockedListing = Listing::query()
+                ->whereKey($listing->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+            $images = $lockedListing->images();
+            $maxPhotos = max(1, (int) Setting::get('real_estate.max_listing_images', Listing::MAX_PHOTOS));
+            if ($images->count() >= $maxPhotos) {
+                throw ValidationException::withMessages([
+                    'photo' => ["Une annonce ne peut pas dépasser {$maxPhotos} photos."],
+                ]);
+            }
 
-        $maxPosition = $images->max('position');
-
-        return DB::transaction(function () use ($listing, $photo, $maxPosition): AnnonceImage {
+            $maxPosition = $images->max('position');
             $image = $this->storePhoto(
-                $listing,
+                $lockedListing,
                 $photo,
                 $maxPosition === null ? 0 : (int) $maxPosition + 1,
             );
             $this->markForModerationReview(
-                $listing,
+                $lockedListing,
                 'owner_photo_added',
                 [],
                 ['photo_id' => $image->id],
