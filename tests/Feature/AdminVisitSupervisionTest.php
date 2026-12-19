@@ -8,6 +8,7 @@ use App\Models\User\Permission;
 use App\Models\User\Role;
 use App\Models\Visit;
 use App\Models\VisitDispute;
+use App\Models\VisitDisputeMessage;
 use App\Models\VisitStatusHistory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -248,6 +249,50 @@ class AdminVisitSupervisionTest extends TestCase
 
         $this->expectException(\\LogicException::class);
         $event->update(['reason' => 'Tentative de réécriture']);
+    }
+
+    public function test_uploading_requested_evidence_completes_the_pending_request(): void
+    {
+        Storage::fake('local');
+        $dispute = VisitDispute::create([
+            'visit_id' => $this->visit->id,
+            'opened_by' => $this->tenant->id,
+            'subject_type' => 'participant',
+            'subject_user_id' => $this->owner->id,
+            'category' => 'no_show_contested',
+            'description' => 'Une absence déclarée est contestée par le locataire.',
+            'status' => 'awaiting_evidence',
+        ]);
+        $requestMessage = VisitDisputeMessage::create([
+            'dispute_id' => $dispute->id,
+            'sender_id' => $this->owner->id,
+            'recipient_id' => $this->tenant->id,
+            'message_type' => 'evidence_request',
+            'visibility' => 'recipient',
+            'body' => 'Veuillez transmettre un justificatif de présence.',
+            'response_due_at' => now()->addDay(),
+            'created_at' => now(),
+        ]);
+
+        Sanctum::actingAs($this->tenant);
+        $response = $this->postJson('/api/v1/visit-disputes/'.$dispute->id.'/evidence', [
+            'file' => UploadedFile::fake()->image('presence.png'),
+        ])->assertCreated();
+
+        $evidenceId = $response->json('data.id');
+        $this->assertDatabaseHas('visit_dispute_evidences', [
+            'id' => $evidenceId,
+            'request_message_id' => $requestMessage->id,
+            'submitted_by' => $this->tenant->id,
+        ]);
+        $this->assertDatabaseHas('visit_dispute_messages', [
+            'id' => $requestMessage->id,
+            'responded_at' => now()->toDateTimeString(),
+        ]);
+        $this->assertDatabaseHas('visit_disputes', [
+            'id' => $dispute->id,
+            'status' => 'under_review',
+        ]);
     }
 
     private function participant(string $email, Role $role): User
