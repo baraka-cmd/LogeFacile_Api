@@ -126,4 +126,5 @@ class SettingManagementService
         Cache::forget('setting_'.$setting->key);
 
         return $updated;
-    }}
+    }
+}
