@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Support\StoreTicketRequest;
 use App\Http\Resources\Api\Support\SupportTicketResource;
 use App\Models\Support\SupportTicket;
+use App\Services\NotificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -121,6 +122,12 @@ class SupportTicketController extends Controller
 
             // Charger les relations disponibles
             $ticket->load(['latestMessage', 'listing.image']);
+
+            try {
+                app(NotificationService::class)->notifyUrgentSupportTicketCreated($ticket);
+            } catch (\\Throwable $notificationException) {
+                report($notificationException);
+            }
 
             return response()->json([
                 'success' => true,
