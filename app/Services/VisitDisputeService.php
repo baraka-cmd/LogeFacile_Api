@@ -125,7 +125,7 @@ class VisitDisputeService
     {
         return DB::transaction(function () use ($requestMessage, $actor, $body) {
             $locked = VisitDisputeMessage::query()->lockForUpdate()->findOrFail($requestMessage->id);
-            $dispute = VisitDispute::query()->findOrFail($locked->dispute_id);
+            $dispute = VisitDispute::query()->lockForUpdate()->findOrFail($locked->dispute_id);
             $this->ensureOpen($dispute);
             abort_unless(in_array($locked->message_type, ['request', 'evidence_request'], true) && $locked->recipient_id === $actor->id && $locked->responded_at === null, 403);
             $response = VisitDisputeMessage::create([
