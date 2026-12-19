@@ -50,6 +50,7 @@ return new class extends Migration
             $table->id();
             $table->foreignId('dispute_id')->constrained('visit_disputes')->restrictOnDelete();
             $table->foreignId('submitted_by')->nullable()->constrained('users')->nullOnDelete();
+            $table->foreignId('request_message_id')->nullable()->constrained('visit_dispute_messages')->restrictOnDelete();
             $table->string('storage_disk', 40)->default('local');
             $table->string('storage_path', 500);
             $table->string('original_name', 255);
