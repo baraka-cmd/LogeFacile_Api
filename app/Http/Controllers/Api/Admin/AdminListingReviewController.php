@@ -67,7 +67,7 @@ class AdminListingReviewController extends Controller
     {
         Gate::authorize('viewReports', $review);
         $reports = $review->reports()
-            ->with('reporter.profile')
+            ->with(['reporter.profile', 'review.tenant.profile', 'review.owner.profile', 'review.listing'])
             ->orderByDesc('created_at')
             ->orderByDesc('id')
             ->get();
