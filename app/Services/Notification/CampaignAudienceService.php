@@ -69,7 +69,7 @@ class CampaignAudienceService
 
         $count = 0;
         $this->query($campaign->audience)
-            ->select('users.id')
+            ->select('users.id as id')
             ->orderBy('users.id')
             ->chunkById(500, function ($users) use ($campaign, &$count) {
                 $rows = [];
@@ -87,7 +87,7 @@ class CampaignAudienceService
                     DB::table('notification_campaign_deliveries')->insertOrIgnore($rows);
                     $count += count($rows);
                 }
-            }, 'users.id');
+            }, 'users.id', 'id');
 
         $actual = $campaign->deliveries()->count();
         $campaign->forceFill([
