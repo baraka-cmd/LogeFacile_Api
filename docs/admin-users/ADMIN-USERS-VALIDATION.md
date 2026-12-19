@@ -15,7 +15,7 @@
 | Statuts | transitions explicites, motif de suspension/bannissement |
 | Sessions | révocation des tokens lors des restrictions |
 | Rôles | pas d’escalade vers admin/admin_staff |
-| Dernier administrateur | verrouillage transactionnel |
+| Dernier administrateur | verrouillage transactionnel et scénario d’acteur concurrent obsolète |
 | Confidentialité | view_contact, view_sensitive, view_activity, audit.view |
 | Audit | acteur, cible, action et avant/après filtrés |
 
