@@ -111,6 +111,12 @@ class SettingManagementService
         ?string $expectedUpdatedAt = null,
         ?int $expectedVersion = null,
     ): Setting {
+        if ($expectedVersion === null && ($expectedUpdatedAt === null || trim($expectedUpdatedAt) === '')) {
+            throw ValidationException::withMessages([
+                'expected_version' => 'Rechargez le paramètre et transmettez sa version ou sa date de dernière modification.',
+            ]);
+        }
+
         $setting = Setting::query()->whereKey($setting->getKey())->lockForUpdate()->firstOrFail();
         if ($expectedVersion !== null && (int) $setting->version !== $expectedVersion) {
             abort(409, 'Ce paramètre a été modifié par un autre administrateur. Rechargez sa valeur avant de réessayer.');
