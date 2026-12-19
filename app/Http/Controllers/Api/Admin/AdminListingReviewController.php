@@ -3,132 +3,107 @@
 namespace App\Http\Controllers\Api\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Http\Requests\Api\ListingReview\ResolveListingReviewReportRequest;
+use App\Http\Requests\Api\Admin\ListingReview\AdminListingReviewIndexRequest;
+use App\Http\Requests\Api\Admin\ListingReview\AdminListingReviewReportIndexRequest;
+use App\Http\Requests\Api\Admin\ListingReview\ModerateListingReviewRequest;
+use App\Http\Requests\Api\Admin\ListingReview\ResolveListingReviewReportRequest;
+use App\Http\Resources\Api\Admin\ListingReviewHistoryResource;
+use App\Http\Resources\Api\Admin\ListingReviewReportResource;
+use App\Http\Resources\Api\Admin\ListingReviewResource;
 use App\Models\ListingReview;
 use App\Models\ListingReviewReport;
-use App\Models\Admin\AdminLog;
-use Illuminate\Http\Request;
+use App\Services\Admin\AdminListingReviewService;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 
 class AdminListingReviewController extends Controller
 {
-    public function index(Request $request): JsonResponse
+    public function __construct(private readonly AdminListingReviewService $reviews) {}
+
+    public function index(AdminListingReviewIndexRequest $request): JsonResponse
     {
-        abort_unless(
-            $request->user()->isAdmin()
-            || $request->user()->hasAnyPermission(['admin.reviews.view', 'admin.reviews.moderate']),
-            403,
-        );
-
-        $filters = $request->validate([
-            'search' => ['nullable', 'string', 'max:120'],
-            'status' => ['nullable', 'string', 'in:published,hidden,pending,rejected,removed'],
-            'rating' => ['nullable', 'integer', 'min:1', 'max:5'],
-            'reported' => ['nullable', 'boolean'],
-            'per_page' => ['nullable', 'integer', 'min:1', 'max:50'],
-            'page' => ['nullable', 'integer', 'min:1'],
-        ]);
-
-        $query = ListingReview::query()
-            ->with([
-                'listing' => fn ($listings) => $listings->withTrashed()->with('image'),
-                'tenant.profile',
-                'visit',
-                'images',
-                'response',
-            ])
-            ->withCount([
-                'reports',
-                'reports as open_reports_count' => fn ($reports) => $reports->where('status', 'open'),
-            ]);
-
-        if (! empty($filters['status'])) {
-            $query->where('status', $filters['status']);
-        }
-        if (isset($filters['rating'])) {
-            $query->where('rating', $filters['rating']);
-        }
-        if (($filters['reported'] ?? false) === true) {
-            $query->whereHas('reports', fn ($reports) => $reports->where('status', 'open'));
-        }
-        if (! empty($filters['search'])) {
-            $search = trim($filters['search']);
-            $query->where(function ($builder) use ($search) {
-                $builder->where('title', 'like', "%{$search}%")
-                    ->orWhere('content', 'like', "%{$search}%")
-                    ->orWhereHas('listing', fn ($listings) => $listings
-                        ->withTrashed()
-                        ->where('title', 'like', "%{$search}%"))
-                    ->orWhereHas('tenant', fn ($tenants) => $tenants
-                        ->where('name', 'like', "%{$search}%")
-                        ->orWhere('email', 'like', "%{$search}%"));
-            });
-        }
-
-        $reviews = $query->latest()->paginate(
-            $filters['per_page'] ?? 20,
-            ['*'],
-            'page',
-            $filters['page'] ?? 1,
-        );
+        $filters = $request->validated();
+        $paginator = $this->reviews->reviews($filters);
 
         return response()->json([
             'success' => true,
-            'data' => \App\Http\Resources\Api\Listing\ListingReviewResource::collection($reviews->items()),
+            'data' => ListingReviewResource::collection($paginator->items())->resolve($request),
+            'statistics' => $this->reviews->statistics(),
             'pagination' => [
-                'total' => $reviews->total(),
-                'current_page' => $reviews->currentPage(),
-                'last_page' => $reviews->lastPage(),
-                'has_more' => $reviews->hasMorePages(),
+                'total' => $paginator->total(),
+                'current_page' => $paginator->currentPage(),
+                'last_page' => $paginator->lastPage(),
+                'per_page' => $paginator->perPage(),
+                'has_more' => $paginator->hasMorePages(),
             ],
         ]);
     }
 
-    public function reports(Request $request): JsonResponse
+    public function show(ListingReview $review): JsonResponse
     {
-        abort_unless(
-            $request->user()->isAdmin()
-            || $request->user()->hasAnyPermission(['admin.reviews.view', 'admin.reviews.moderate', 'moderate-review']),
-            403,
-        );
-
-        $filters = $request->validate([
-            'status' => ['nullable', 'string', 'in:open,resolved'],
-            'per_page' => ['nullable', 'integer', 'min:1', 'max:50'],
-            'page' => ['nullable', 'integer', 'min:1'],
-        ]);
-
-        $query = ListingReviewReport::query()
-            ->with([
-                'owner:id,name',
-                'review:id,listing_id,tenant_id,rating,title,content,status,created_at',
-                'review.listing' => fn ($listings) => $listings->withTrashed()
-                    ->select(['id', 'title', 'neighborhood', 'owner_id']),
-                'review.tenant:id,name',
-            ])
-            ->latest();
-
-        if (! empty($filters['status'])) {
-            $query->where('status', $filters['status']);
-        }
-
-        $reports = $query->paginate(
-            $filters['per_page'] ?? 20,
-            ['*'],
-            'page',
-            $filters['page'] ?? 1,
-        );
+        Gate::authorize('viewAdmin', $review);
+        $review = $this->reviews->detail($review->id);
 
         return response()->json([
             'success' => true,
-            'data' => $reports->items(),
+            'data' => (new ListingReviewResource($review))->resolve(request()),
+        ]);
+    }
+
+    public function history(ListingReview $review): JsonResponse
+    {
+        Gate::authorize('viewHistory', $review);
+        $review = $this->reviews->detail($review->id);
+
+        return response()->json([
+            'success' => true,
+            'data' => ListingReviewHistoryResource::collection(
+                $review->moderationEvents()->with('actor')->get(),
+            )->resolve(request()),
+        ]);
+    }
+
+    public function reportsForReview(ListingReview $review): JsonResponse
+    {
+        Gate::authorize('viewReports', $review);
+        $reports = $review->reports()
+            ->with(['reporter.profile', 'moderationEvents.actor.profile', 'review.tenant.profile', 'review.owner.profile', 'review.listing'])
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->get();
+
+        return response()->json([
+            'success' => true,
+            'data' => ListingReviewReportResource::collection($reports)->resolve(request()),
+        ]);
+    }
+
+    public function reports(AdminListingReviewReportIndexRequest $request): JsonResponse
+    {
+        $paginator = $this->reviews->reports($request->validated());
+
+        return response()->json([
+            'success' => true,
+            'data' => ListingReviewReportResource::collection($paginator->items())->resolve($request),
             'pagination' => [
-                'total' => $reports->total(),
-                'current_page' => $reports->currentPage(),
-                'last_page' => $reports->lastPage(),
-                'has_more' => $reports->hasMorePages(),
+                'total' => $paginator->total(),
+                'current_page' => $paginator->currentPage(),
+                'last_page' => $paginator->lastPage(),
+                'per_page' => $paginator->perPage(),
+                'has_more' => $paginator->hasMorePages(),
             ],
+        ]);
+    }
+
+    public function reportDetail(ListingReviewReport $report): JsonResponse
+    {
+        $report->loadMissing('review');
+        Gate::authorize('viewReports', $report->review);
+        $report = $this->reviews->reportDetail($report->id);
+
+        return response()->json([
+            'success' => true,
+            'data' => (new ListingReviewReportResource($report))->resolve(request()),
         ]);
     }
 
@@ -136,65 +111,64 @@ class AdminListingReviewController extends Controller
         ResolveListingReviewReportRequest $request,
         ListingReviewReport $report,
     ): JsonResponse {
-        abort_unless(
-            $request->user()->isAdmin()
-            || $request->user()->hasAnyPermission(['admin.reviews.moderate', 'moderate-review']),
-            403,
+        $report->loadMissing('review');
+        if ($request->validated('decision') === 'hide') {
+            Gate::authorize('hide', $report->review);
+        } elseif ($request->validated('decision') === 'keep' && $report->review->status === 'hidden') {
+            Gate::authorize('restore', $report->review);
+        } else {
+            Gate::authorize('moderate', $report->review);
+        }
+
+        $result = $this->reviews->resolveReport(
+            $report->id,
+            $request->user(),
+            $request->validated('decision'),
+            $request->validated('reason_code'),
+            $request->validated('admin_note'),
         );
-
-        $result = DB::transaction(function () use ($request, $report) {
-            $lockedReport = ListingReviewReport::query()
-                ->whereKey($report->id)
-                ->lockForUpdate()
-                ->firstOrFail();
-            abort_unless(
-                $lockedReport->status === 'open',
-                409,
-                'Ce signalement a déjà été traité.',
-            );
-            $review = $lockedReport->review()->lockForUpdate()->firstOrFail();
-            $oldReviewStatus = $review->status;
-
-            if ($request->validated('decision') === 'hide') {
-                $review->update(['status' => 'hidden']);
-            } else {
-                $review->update(['status' => 'published']);
-            }
-
-            $oldReport = $lockedReport->only(['status', 'admin_note', 'resolved_at']);
-            $lockedReport->update([
-                'status' => 'resolved',
-                'admin_note' => $request->validated('admin_note'),
-                'resolved_at' => now(),
-            ]);
-
-            AdminLog::log(
-                $request->user(),
-                'resolve_listing_review_report',
-                'reviews',
-                'Traitement du signalement d’avis #'.$lockedReport->id,
-                ['report' => $oldReport, 'review_status' => $oldReviewStatus],
-                [
-                    'report_status' => 'resolved',
-                    'decision' => $request->validated('decision'),
-                    'review_status' => $review->status,
-                    'admin_note' => $request->validated('admin_note'),
-                ],
-            );
-
-            return [$lockedReport->fresh(), $review->fresh()];
-        });
 
         return response()->json([
             'success' => true,
-            'message' => $result[0]->status === 'resolved'
-                ? 'Le signalement a été traité.'
-                : 'Le signalement n’a pas pu être traité.',
+            'message' => 'Le signalement a été traité.',
             'data' => [
-                'report_id' => $result[0]->id,
-                'report_status' => $result[0]->status,
-                'review_status' => $result[1]->status,
-                'resolved_at' => $result[0]->resolved_at?->toISOString(),
+                'report_id' => $result['report']->id,
+                'report_status' => $result['report']->status,
+                'review_id' => $result['review']->id,
+                'review_status' => $result['review']->status,
+                'resolved_at' => $result['report']->resolved_at?->toISOString(),
+            ],
+        ]);
+    }
+
+    public function moderate(
+        ModerateListingReviewRequest $request,
+        ListingReview $review,
+    ): JsonResponse {
+        $action = $request->validated('action');
+        if ($action === 'hide') {
+            Gate::authorize('hide', $review);
+        } elseif ($action === 'restore') {
+            Gate::authorize('restore', $review);
+        } else {
+            Gate::authorize('moderate', $review);
+        }
+
+        $review = $this->reviews->moderate(
+            $review->id,
+            $request->user(),
+            $action,
+            $request->validated('reason_code'),
+            $request->validated('admin_note'),
+        );
+
+        return response()->json([
+            'success' => true,
+            'message' => 'La décision de modération a été enregistrée.',
+            'data' => [
+                'review_id' => $review->id,
+                'publication_status' => $review->status,
+                'updated_at' => $review->updated_at?->toISOString(),
             ],
         ]);
     }

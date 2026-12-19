@@ -25,7 +25,7 @@ class ListingReviewController extends Controller
         PublicListingReviewIndexRequest $request,
         Listing $listing,
     ): JsonResponse {
-        if (! $listing->isPublished()) {
+        if (! $listing->isVisibleInCatalog()) {
             abort(404, 'Annonce introuvable.');
         }
 

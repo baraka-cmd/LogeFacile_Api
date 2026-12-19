@@ -45,12 +45,12 @@ class ListingReviewResource extends JsonResource
                 'name' => $displayName,
                 'avatar_url' => $this->tenant?->profile?->avatar_url,
             ],
-            'images' => $this->whenLoaded('images', fn () => $this->images
-                ->map(fn (ListingReviewImage $image) => [
-                    'id' => $image->id,
-                    'url' => asset('storage/'.$image->image_path),
-                ])
-                ->values()),
+            'images' => $this->whenLoaded('images', fn () => (
+                $this->status === 'published' && ($this->listing?->isVisibleInCatalog() ?? false)
+            ) ? $this->images->map(fn (ListingReviewImage $image) => [
+                'id' => $image->id,
+                'url' => route('listing-review-images.show', ['image' => $image->id]),
+            ])->values() : []),
             'response' => $this->whenLoaded('response', fn () => $this->response ? [
                 'content' => $this->response->content,
                 'created_at' => $this->response->created_at?->toISOString(),

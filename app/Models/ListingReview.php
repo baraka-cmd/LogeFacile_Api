@@ -12,6 +12,7 @@ class ListingReview extends Model
     protected $fillable = [
         'listing_id',
         'tenant_id',
+        'owner_id',
         'visit_id',
         'rating',
         'condition_rating',
@@ -43,6 +44,11 @@ class ListingReview extends Model
         return $this->belongsTo(User::class, 'tenant_id');
     }
 
+    public function owner(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'owner_id');
+    }
+
     public function visit(): BelongsTo
     {
         return $this->belongsTo(Visit::class);
@@ -61,5 +67,12 @@ class ListingReview extends Model
     public function reports(): HasMany
     {
         return $this->hasMany(ListingReviewReport::class, 'listing_review_id');
+    }
+
+    public function moderationEvents(): HasMany
+    {
+        return $this->hasMany(ListingReviewModerationEvent::class, 'listing_review_id')
+            ->orderBy('created_at')
+            ->orderBy('id');
     }
 }

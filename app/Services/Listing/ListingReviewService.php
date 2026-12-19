@@ -13,6 +13,7 @@ use App\Services\NotificationService;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -115,6 +116,7 @@ class ListingReviewService
                 $review = ListingReview::create([
                     'listing_id' => $listing->id,
                     'tenant_id' => $tenant->id,
+                    'owner_id' => $listing->owner_id,
                     'visit_id' => $visit->id,
                     'rating' => $validated['rating'],
                     'condition_rating' => $validated['condition_rating'] ?? null,
@@ -127,8 +129,18 @@ class ListingReviewService
                     'status' => 'published',
                 ]);
 
+                \App\Models\ListingReviewModerationEvent::create([
+                    'listing_review_id' => $review->id,
+                    'actor_id' => $tenant->id,
+                    'action' => 'published',
+                    'old_status' => null,
+                    'new_status' => 'published',
+                    'reason_code' => 'review_submitted',
+                    'created_at' => now(),
+                ]);
+
                 foreach ($images as $position => $image) {
-                    $path = $image->store('listing-reviews', 'public');
+                    $path = $image->store('listing-reviews', 'local');
                     if (! $path) {
                         throw new \RuntimeException('Impossible de stocker une image de cet avis.');
                     }
@@ -141,10 +153,18 @@ class ListingReviewService
 
                 return $review->load(['tenant.profile', 'images', 'response']);
             });
-            $this->notifications->notifyListingReviewPublished($review);
+            try {
+                $this->notifications->notifyListingReviewPublished($review);
+            } catch (\Throwable $notificationException) {
+                Log::warning('listing_review.published_notification_failed', [
+                    'review_id' => $review->id,
+                    'exception_class' => $notificationException::class,
+                ]);
+            }
+
             return $review;
         } catch (QueryException $exception) {
-            Storage::disk('public')->delete($storedPaths);
+            Storage::disk('local')->delete($storedPaths);
             if (str_contains($exception->getMessage(), 'listing_reviews_tenant_listing_unique')) {
                 throw ValidationException::withMessages([
                     'review' => 'Vous avez déjà donné un avis sur ce logement.',
@@ -152,7 +172,7 @@ class ListingReviewService
             }
             throw $exception;
         } catch (\Throwable $exception) {
-            Storage::disk('public')->delete($storedPaths);
+            Storage::disk('local')->delete($storedPaths);
             throw $exception;
         }
     }
@@ -170,7 +190,7 @@ class ListingReviewService
             ->where('listing_id', $listing->id)
             ->where('status', 'published');
 
-        $query = (clone $baseQuery)->with(['tenant.profile', 'images', 'response']);
+        $query = (clone $baseQuery)->with(['tenant.profile', 'images', 'response', 'listing']);
         if (isset($filters['rating'])) {
             $query->where('rating', $filters['rating']);
         }
@@ -360,7 +380,7 @@ class ListingReviewService
         ?string $details,
     ): ListingReviewReport {
         return DB::transaction(function () use ($owner, $review, $reason, $details) {
-            return ListingReviewReport::firstOrCreate(
+            $report = ListingReviewReport::firstOrCreate(
                 [
                     'listing_review_id' => $review->id,
                     'owner_id' => $owner->id,
@@ -371,6 +391,22 @@ class ListingReviewService
                     'status' => 'open',
                 ],
             );
+
+            if ($report->wasRecentlyCreated) {
+                \App\Models\ListingReviewModerationEvent::create([
+                    'listing_review_id' => $review->id,
+                    'listing_review_report_id' => $report->id,
+                    'actor_id' => $owner->id,
+                    'action' => 'report_submitted',
+                    'old_status' => $review->status,
+                    'new_status' => $review->status,
+                    'reason_code' => $reason,
+                    'admin_note' => $details ? trim($details) : null,
+                    'created_at' => now(),
+                ]);
+            }
+
+            return $report;
         });
     }
 
@@ -407,7 +443,16 @@ class ListingReviewService
                 'content' => trim($content),
             ]);
         });
-        $this->notifications->notifyListingReviewResponded($review, (int) $response->id);
+        try {
+            $this->notifications->notifyListingReviewResponded($review, (int) $response->id);
+        } catch (\Throwable $notificationException) {
+            Log::warning('listing_review.response_notification_failed', [
+                'review_id' => $review->id,
+                'response_id' => $response->id,
+                'exception_class' => $notificationException::class,
+            ]);
+        }
+
         return $response;
     }
 }
