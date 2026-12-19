@@ -234,6 +234,50 @@ class AdminListingModerationTest extends TestCase
         $this->assertSame('normal', $listing->fresh()->moderation_status);
     }
 
+    public function test_owner_unpublishing_cancels_pending_visits_but_preserves_confirmed_visits(): void
+    {
+        [, $owner] = $this->createAdminAndOwner();
+        $tenantRole = Role::create([
+            'name' => 'tenant',
+            'display_name' => 'Locataire',
+            'is_active' => true,
+        ]);
+        $tenant = User::factory()->create(['is_active' => true]);
+        $tenant->roles()->attach($tenantRole);
+        $listing = $this->createListing($owner, 'published', 'available', 'compliant');
+
+        $pending = Visit::create([
+            'reference' => 'VST-OWNER-UNPUB-PENDING',
+            'listing_id' => $listing->id,
+            'tenant_id' => $tenant->id,
+            'owner_id' => $owner->id,
+            'requested_for' => now()->addDays(2),
+            'status' => 'pending',
+        ]);
+        $confirmed = Visit::create([
+            'reference' => 'VST-OWNER-UNPUB-CONFIRMED',
+            'listing_id' => $listing->id,
+            'tenant_id' => $tenant->id,
+            'owner_id' => $owner->id,
+            'requested_for' => now()->addDays(3),
+            'scheduled_at' => now()->addDays(3),
+            'status' => 'confirmed',
+        ]);
+
+        Sanctum::actingAs($owner);
+        $this->postJson("/api/v1/owner/listings/{$listing->id}/unpublish")
+            ->assertOk();
+
+        $this->assertSame('cancelled', $pending->fresh()->status);
+        $this->assertSame('listing_unpublished', $pending->fresh()->cancellation_reason);
+        $this->assertSame('confirmed', $confirmed->fresh()->status);
+        $this->assertDatabaseHas('visit_status_histories', [
+            'visit_id' => $pending->id,
+            'new_status' => 'cancelled',
+            'changed_by' => $owner->id,
+        ]);
+    }
+
     public function test_temporary_removal_preserves_confirmed_visits_and_permanent_removal_cancels_future_visits(): void
     {
         [$admin, $owner] = $this->createAdminAndOwner();
