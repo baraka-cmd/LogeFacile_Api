@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Legal\LegalDocument;
 use App\Models\User;
+use App\Services\NotificationService;
 use Database\Seeders\LegalDocumentsSeeder;
 use App\Models\User\Permission;
 use App\Models\User\Role;
@@ -341,6 +342,55 @@ class AdminGovernanceWorkflowTest extends TestCase
             'is_successful' => true,
         ]);
         $this->travelBack();
+    }
+
+    public function test_published_legal_document_notifies_only_matching_audience_once(): void
+    {
+        $tenant = $this->createClient();
+        $ownerRole = Role::firstOrCreate(
+            ['name' => 'owner'],
+            ['display_name' => 'Propriétaire', 'level' => 20, 'is_active' => true, 'is_system' => true]
+        );
+        $owner = $this->createUser('legal-owner');
+        $owner->roles()->attach($ownerRole->id);
+
+        $document = LegalDocument::query()->create([
+            'title' => 'Conditions de publication',
+            'slug' => 'conditions-publication-notification',
+            'type' => 'listing_rules',
+            'content' => '<p>Règles de publication.</p>',
+            'version' => '1.0',
+            'audience' => 'tenant',
+            'requires_acceptance' => true,
+            'is_active' => true,
+            'status' => 'published',
+            'published_at' => now(),
+            'effective_at' => now(),
+        ]);
+
+        $service = app(NotificationService::class);
+        $service->notifyLegalDocumentPublished($document);
+        $service->notifyLegalDocumentPublished($document);
+
+        $this->assertDatabaseHas('notifications', [
+            'user_id' => $tenant->id,
+            'type' => 'legal_document_published',
+            'target_type' => 'legal_document',
+            'target_id' => (string) $document->id,
+            'deduplication_key' => 'legal-document:'.$document->id.':version:1.0',
+        ]);
+        $this->assertDatabaseMissing('notifications', [
+            'user_id' => $owner->id,
+            'type' => 'legal_document_published',
+            'target_id' => (string) $document->id,
+        ]);
+        $this->assertSame(
+            1,
+            DB::table('notifications')
+                ->where('user_id', $tenant->id)
+                ->where('deduplication_key', 'legal-document:'.$document->id.':version:1.0')
+                ->count()
+        );
     }
 
     public function test_public_legal_documents_are_filtered_by_authenticated_audience(): void
