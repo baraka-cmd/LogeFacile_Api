@@ -92,6 +92,7 @@ class AdminOwnerVerificationController extends Controller
         Gate::authorize('viewAny', OwnerVerificationCase::class);
         $agents = User::query()
             ->where('is_active', true)
+            ->where(fn ($query) => $query->where('account_status', 'active')->orWhereNull('account_status'))
             ->whereHas('roles', fn ($q) => $q
                 ->whereIn('roles.name', ['admin_staff', 'admin'])
                 ->where('roles.is_active', true))
