@@ -616,10 +616,14 @@ class AdminSettingController extends Controller
     public function statsCount()
     {
         try {
-            $total = Setting::count();
-            $public = Setting::where('is_public', true)->count();
-            $private = Setting::where('is_public', false)->count();
-            $active = Setting::where('is_active', true)->count();
+            $visible = Setting::query()
+                ->whereIn('key', array_keys(PlatformSettingRegistry::definitions()))
+                ->get()
+                ->filter(fn (Setting $setting) => $this->canViewSetting($setting));
+            $total = $visible->count();
+            $public = $visible->where('is_public', true)->count();
+            $private = $visible->where('is_public', false)->count();
+            $active = $visible->where('is_active', true)->count();
 
             return response()->json([
                 'success' => true,
@@ -649,9 +653,12 @@ class AdminSettingController extends Controller
     public function statsByGroup()
     {
         try {
-            $groups = Setting::select('group', DB::raw('COUNT(*) as count'))
-                ->groupBy('group')
-                ->pluck('count', 'group')
+            $groups = Setting::query()
+                ->whereIn('key', array_keys(PlatformSettingRegistry::definitions()))
+                ->get()
+                ->filter(fn (Setting $setting) => $this->canViewSetting($setting))
+                ->groupBy(fn (Setting $setting) => PlatformSettingRegistry::definition($setting->key)['domain'])
+                ->map(fn ($items) => $items->count())
                 ->toArray();
 
             return response()->json([
