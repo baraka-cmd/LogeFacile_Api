@@ -21,7 +21,10 @@ class AdminVisitService
             'cancelled' => (clone $base)->where('status', 'cancelled')->count(),
         ];
         if ($actor->isAdmin() || $actor->hasAnyPermission(['admin.visit_disputes.view'])) {
-            $summary['open_disputes'] = (clone $base)->whereHas('disputes', fn (Builder $q) => $q->whereNotIn('status', ['resolved', 'dismissed']))->count();
+            $summary['open_disputes'] = VisitDispute::query()
+                ->whereNotIn('status', ['resolved', 'dismissed'])
+                ->whereIn('visit_id', (clone $base)->select('id'))
+                ->count();
             $summary['awaiting_response'] = VisitDispute::query()
                 ->whereIn('status', ['awaiting_response', 'awaiting_evidence'])
                 ->whereIn('visit_id', (clone $base)->select('id'))->count();
@@ -55,10 +58,11 @@ class AdminVisitService
             $query->whereHas('listing', fn (Builder $q) => $q->where('neighborhood', 'like', '%'.$filters['neighborhood'].'%'));
         }
         if (array_key_exists('has_dispute', $filters)) {
-            $query->whereHas('disputes', function (Builder $q) use ($filters) {
-                if ($filters['has_dispute']) $q->whereNotIn('status', ['resolved', 'dismissed']);
-            });
-            if (!$filters['has_dispute']) $query->whereDoesntHave('disputes');
+            if ($filters['has_dispute']) {
+                $query->whereHas('disputes');
+            } else {
+                $query->whereDoesntHave('disputes');
+            }
         }
         if (!empty($filters['assigned_to'])) {
             $query->whereHas('disputes', fn (Builder $q) => $q->where('assigned_to', $filters['assigned_to']));
