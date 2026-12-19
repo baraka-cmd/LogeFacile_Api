@@ -57,7 +57,7 @@ class AdminAccessController extends Controller
         $data = $request->validate([
             'permission_names' => ['present', 'array', 'max:50'],
             'permission_names.*' => ['required', 'string', 'distinct', 'in:' . implode(',', AdminPermissionCatalog::assignableNames())],
-            'expected_version' => ['required', 'integer', 'min:1'],
+            'expected_version' => ['required', 'integer', 'min:0'],
         ]);
 
         $role = Role::query()->where('name', 'admin_staff')->firstOrFail();
