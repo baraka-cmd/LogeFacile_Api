@@ -437,6 +437,7 @@ Route::prefix('v1/admin')->middleware(['auth:sanctum', 'user.active', 'admin.pan
         Route::post('/cases/{case}/assign', [AdminOwnerVerificationController::class, 'assign'])->whereNumber('case');
         Route::post('/cases/{case}/start-review', [AdminOwnerVerificationController::class, 'startReview'])->whereNumber('case');
         Route::post('/cases/{case}/request-correction', [AdminOwnerVerificationController::class, 'requestCorrection'])->whereNumber('case');
+        Route::post('/cases/{case}/request-reverification', [AdminOwnerVerificationController::class, 'requestReverification'])->whereNumber('case');
         Route::patch('/cases/{case}/documents/{document}/review', [AdminOwnerVerificationController::class, 'reviewDocument'])
             ->whereNumber(['case', 'document']);
         Route::post('/cases/{case}/approve', [AdminOwnerVerificationController::class, 'approve'])->whereNumber('case');
