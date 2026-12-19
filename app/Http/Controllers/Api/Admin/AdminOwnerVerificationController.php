@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\OwnerVerification\OwnerVerificationCase;
+use App\Models\Admin\SecurityEvent;
 use App\Models\OwnerVerification\OwnerVerificationDocument;
 use App\Services\OwnerVerification\OwnerVerificationService;
 use App\Models\User;
@@ -171,6 +172,14 @@ class AdminOwnerVerificationController extends Controller
     {
         $this->assertCaseVisible($request->user(), $case);
         Gate::authorize('review', $case);
+        if (!$request->user()->isAdmin() && !$request->user()->hasPermission('admin.owners.verification.documents.view')) {
+            $this->recordDeniedAccess($request->user(), [
+                'case_id' => $case->id,
+                'document_id' => $document->id,
+                'reason' => 'missing_document_view_permission',
+            ]);
+            abort(403);
+        }
         Gate::authorize('viewDocument', [$case, $document]);
         Gate::authorize('view', $document);
         $data = $request->validate([
@@ -188,6 +197,14 @@ class AdminOwnerVerificationController extends Controller
         $data = $request->validated();
         if (!empty($data['document_id'])) {
             $document = $case->documents()->findOrFail((int) $data['document_id']);
+            if (!$request->user()->isAdmin() && !$request->user()->hasPermission('admin.owners.verification.documents.view')) {
+                $this->recordDeniedAccess($request->user(), [
+                    'case_id' => $case->id,
+                    'document_id' => $document->id,
+                    'reason' => 'missing_document_view_permission',
+                ]);
+                abort(403);
+            }
             Gate::authorize('viewDocument', [$case, $document]);
         }
         $case = $this->service->requestCorrection(
@@ -224,6 +241,28 @@ class AdminOwnerVerificationController extends Controller
     {
         $actor = $request->user();
         $this->assertCaseVisible($actor, $case);
+        if ((int) $document->verification_case_id !== (int) $case->id) {
+            $this->recordDeniedAccess($actor, [
+                'case_id' => $case->id,
+                'document_id' => $document->id,
+                'reason' => 'document_case_mismatch',
+            ]);
+            throw new NotFoundHttpException('Document introuvable.');
+        }
+        if ($document->scan_status !== 'clean') {
+            $case->events()->create([
+                'actor_id' => $actor->id,
+                'event_type' => 'document_access_denied',
+                'from_status' => $case->status,
+                'to_status' => $case->status,
+                'reason' => 'security_scan_not_clean',
+                'metadata' => ['document_id' => $document->id, 'scan_status' => $document->scan_status],
+                'ip_address' => $request->ip(),
+                'user_agent' => $request->userAgent(),
+                'created_at' => now(),
+            ]);
+            throw new \Symfony\Component\HttpKernel\Exception\ConflictHttpException('Le document n’est pas disponible avant une analyse de sécurité réussie.');
+        }
         Gate::authorize('viewDocument', [$case, $document]);
         Gate::authorize('view', $document);
         if (!$actor->isAdmin() && (int) $case->assigned_to !== (int) $actor->id) {
@@ -233,6 +272,22 @@ class AdminOwnerVerificationController extends Controller
         return $this->service->streamDocument($case, $document, $actor);
     }
 
+    private function recordDeniedAccess(User $actor, array $metadata): void
+    {
+        SecurityEvent::create([
+            'user_id' => $actor->id,
+            'event_type' => 'owner_verification_access_denied',
+            'severity' => 'warning',
+            'description' => 'Tentative d’accès refusée à un dossier de vérification immobilière.',
+            'ip_address' => request()->ip(),
+            'user_agent' => request()->userAgent(),
+            'url' => request()->fullUrl(),
+            'method' => request()->method(),
+            'metadata' => $metadata,
+            'created_at' => now(),
+        ]);
+    }
+
     private function assertCaseVisible(User $actor, OwnerVerificationCase $case): void
     {
         if (
@@ -240,6 +295,10 @@ class AdminOwnerVerificationController extends Controller
             && (int) $case->assigned_to !== (int) $actor->id
             && !($case->assigned_to === null && $actor->hasPermission('admin.owners.verification.assign'))
         ) {
+            $this->recordDeniedAccess($actor, [
+                'case_id' => $case->id,
+                'reason' => 'case_not_assigned',
+            ]);
             throw new NotFoundHttpException('Dossier introuvable.');
         }
     }
