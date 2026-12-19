@@ -18,6 +18,8 @@ class FaqsSeeder extends Seeder
                 'espace-proprietaire',
                 'favoris-disponibilite',
                 'compte-securite',
+                'avis-signalements',
+                'aide-assistance',
             ])
             ->pluck('id', 'slug');
 
@@ -156,6 +158,42 @@ class FaqsSeeder extends Seeder
                 'slug' => 'eviter-arnaques-location-logement',
                 'is_popular' => true,
                 'sort_order' => 3,
+            ],
+            [
+                'category' => 'avis-signalements',
+                'audience' => 'tenant',
+                'question' => 'Comment publier un avis sur un logement ?',
+                'answer' => 'Ouvrez la fiche du logement concerné et utilisez l’action de dépôt d’avis lorsqu’elle est disponible pour votre compte. Décrivez votre expérience de manière honnête, précise et respectueuse. Les conditions d’éligibilité affichées par la plateforme s’appliquent.',
+                'slug' => 'publier-avis-logement',
+                'is_popular' => true,
+                'sort_order' => 1,
+            ],
+            [
+                'category' => 'avis-signalements',
+                'audience' => 'all',
+                'question' => 'Comment consulter les avis d’un logement ?',
+                'answer' => 'Ouvrez l’annonce du logement et consultez la section des avis lorsqu’elle est disponible. Les avis affichés concernent le logement sélectionné ; ils ne doivent pas être confondus avec les avis d’autres annonces du même propriétaire.',
+                'slug' => 'consulter-avis-logement',
+                'is_popular' => true,
+                'sort_order' => 2,
+            ],
+            [
+                'category' => 'avis-signalements',
+                'audience' => 'all',
+                'question' => 'Comment signaler un avis ou une annonce inappropriée ?',
+                'answer' => 'Utilisez l’action de signalement disponible sur le contenu concerné ou contactez l’assistance. Indiquez les faits observés sans publier de données personnelles inutiles. L’équipe examinera le signalement selon les règles de modération.',
+                'slug' => 'signaler-avis-annonce-inappropriee',
+                'is_popular' => true,
+                'sort_order' => 3,
+            ],
+            [
+                'category' => 'aide-assistance',
+                'audience' => 'all',
+                'question' => 'Comment contacter l’assistance LogeFacile ?',
+                'answer' => 'Ouvrez la rubrique Aide & Support de votre application et créez une demande en décrivant clairement votre difficulté. Ajoutez uniquement les informations nécessaires au traitement de votre demande et ne communiquez jamais votre mot de passe ni vos codes de vérification.',
+                'slug' => 'contacter-assistance-logefacile',
+                'is_popular' => true,
+                'sort_order' => 1,
             ],
         ];
 
