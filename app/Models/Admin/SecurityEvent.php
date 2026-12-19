@@ -34,11 +34,11 @@ class SecurityEvent extends Model
     protected static function booted(): void
     {
         static::updating(function (): never {
-            throw new \\LogicException('Les événements de sécurité sont en ajout uniquement.');
+            throw new \LogicException('Les événements de sécurité sont en ajout uniquement.');
         });
 
         static::deleting(function (): never {
-            throw new \\LogicException('Les événements de sécurité ne peuvent pas être supprimés.');
+            throw new \LogicException('Les événements de sécurité ne peuvent pas être supprimés.');
         });
 
         static::creating(function (self $event): void {
