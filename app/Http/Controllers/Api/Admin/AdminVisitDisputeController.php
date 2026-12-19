@@ -27,14 +27,18 @@ class AdminVisitDisputeController extends Controller
             'category' => ['nullable', Rule::in(VisitDispute::CATEGORIES)],
             'assigned_to' => ['nullable', 'integer', 'exists:users,id'],
             'visit_id' => ['nullable', 'integer', 'exists:visits,id'],
+            'date_from' => ['nullable', 'date_format:Y-m-d'],
+            'date_to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:date_from'],
             'search' => ['nullable', 'string', 'max:120'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
         ]);
-        $query = VisitDispute::query()->with(['visit.listing', 'opener', 'assignee', 'subject'])
+        $query = VisitDispute::query()->with(['visit.listing', 'opener', 'assignee', 'subject', 'messages' => fn ($q) => $q->whereIn('message_type', ['request', 'evidence_request'])->whereNull('responded_at')->whereNotNull('response_due_at')->orderBy('response_due_at')])
             ->when($filters['status'] ?? null, fn ($q, $v) => $q->where('status', $v))
             ->when($filters['category'] ?? null, fn ($q, $v) => $q->where('category', $v))
             ->when($filters['assigned_to'] ?? null, fn ($q, $v) => $q->where('assigned_to', $v))
             ->when($filters['visit_id'] ?? null, fn ($q, $v) => $q->where('visit_id', $v))
+            ->when($filters['date_from'] ?? null, fn ($q, $v) => $q->whereDate('created_at', '>=', $v))
+            ->when($filters['date_to'] ?? null, fn ($q, $v) => $q->whereDate('created_at', '<=', $v))
             ->when($filters['search'] ?? null, function ($q, $term) {
                 $q->where(function ($w) use ($term) {
                     $w->where('description', 'like', '%'.$term.'%')
@@ -51,6 +55,8 @@ class AdminVisitDisputeController extends Controller
             'opener_name' => $d->opener?->name,
             'assignee' => $d->assignee ? ['id' => $d->assignee->id, 'name' => $d->assignee->name] : null,
             'created_at' => $d->created_at?->toISOString(),
+            'response_due_at' => $d->messages->first()?->response_due_at?->toISOString(),
+            'is_overdue' => $d->messages->first()?->response_due_at?->isPast() ?? false,
         ])->values();
         return response()->json([
             'success' => true, 'data' => $items,
