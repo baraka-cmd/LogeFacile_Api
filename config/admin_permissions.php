@@ -72,6 +72,7 @@ return [
         'admin.listing_reviews.view_history' => ['label' => 'Consulter l’historique de modération des avis', 'group' => 'listing_reviews', 'action' => 'view_history', 'sensitivity' => 'high', 'assignable' => true, 'legacy' => false],
         'admin.listing_reviews.hide' => ['label' => 'Masquer les avis immobiliers', 'group' => 'listing_reviews', 'action' => 'hide', 'sensitivity' => 'high', 'assignable' => true, 'legacy' => false],
         'admin.listing_reviews.restore' => ['label' => 'Rétablir les avis immobiliers', 'group' => 'listing_reviews', 'action' => 'restore', 'sensitivity' => 'high', 'assignable' => true, 'legacy' => false],
+        'admin.listing_reviews.view_sensitive_data' => ['label' => 'Consulter les médias et données sensibles des avis', 'group' => 'listing_reviews', 'action' => 'view_sensitive_data', 'sensitivity' => 'high', 'assignable' => true, 'legacy' => false],
         'admin.notifications.view' => ['label' => 'Consulter les notifications', 'group' => 'notifications', 'action' => 'view', 'sensitivity' => 'normal', 'assignable' => true, 'legacy' => false],
         'admin.content.view' => ['label' => 'Consulter le contenu de la plateforme', 'group' => 'content', 'action' => 'view', 'sensitivity' => 'normal', 'assignable' => true, 'legacy' => false],
         'admin.content.manage' => ['label' => 'Gérer le contenu de la plateforme', 'group' => 'content', 'action' => 'manage', 'sensitivity' => 'high', 'assignable' => true, 'legacy' => false],
