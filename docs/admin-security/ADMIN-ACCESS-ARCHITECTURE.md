@@ -28,7 +28,7 @@ Aucune deuxième bibliothèque RBAC n'est introduite.
 
 ## Résolution des droits
 
-Les permissions effectives viennent des permissions actives des rôles actifs affectés à l'utilisateur. Le rôle `admin_staff` identifie le périmètre personnel mais n'accorde aucun accès universel. Un rôle personnalisé regroupe uniquement les permissions qui lui sont attribuées.
+Les permissions effectives viennent des permissions actives des rôles actifs affectés à l'utilisateur. L'audit des modèles/migrations n'a pas identifié de pivot de permissions directes par utilisateur : les droits sont donc dérivés des rôles. Le rôle `admin_staff` identifie le périmètre personnel mais n'accorde aucun accès universel. Un rôle personnalisé regroupe uniquement les permissions qui lui sont attribuées.
 
 Le rôle `admin` conserve son privilège principal, après vérification de l'état actif du compte. Les opérations de gestion des rôles et permissions restent réservées à l'administrateur principal.
 
