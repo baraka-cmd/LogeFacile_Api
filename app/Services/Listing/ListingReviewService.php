@@ -31,7 +31,7 @@ class ListingReviewService
     {
         $this->assertTenantCanReview($tenant);
 
-        if (! $listing->isVisibleInCatalog()) {
+        if (! $listing->isPublished()) {
             abort(404, 'Annonce introuvable.');
         }
 
@@ -72,7 +72,7 @@ class ListingReviewService
     ): ListingReview {
         $this->assertTenantCanReview($tenant);
 
-        if (! $listing->isVisibleInCatalog()) {
+        if (! $listing->isPublished()) {
             abort(404, 'Annonce introuvable.');
         }
 
