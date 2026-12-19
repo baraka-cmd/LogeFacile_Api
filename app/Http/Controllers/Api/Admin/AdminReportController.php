@@ -4,12 +4,77 @@ namespace App\Http\Controllers\Api\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Admin\Setting;
+use App\Http\Requests\Api\Admin\AdminReportRequest;
+use App\Services\Admin\AdminReportService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 class AdminReportController extends Controller
 {
+    public function __construct(private readonly AdminReportService $reportService)
+    {
+    }
+
+    public function overview(AdminReportRequest $request)
+    {
+        $actor = $request->user();
+        $domains = [
+            'users' => 'admin.users.view',
+            'listings' => 'admin.listings.view',
+            'visits' => 'admin.visits.view',
+            'reviews' => 'admin.listing_reviews.view',
+            'support' => 'admin.support.view',
+        ];
+        $reports = [];
+        foreach ($domains as $domain => $permission) {
+            if ($actor->isAdmin() || $actor->hasPermission($permission)) {
+                $reports[$domain] = $this->reportService->generate($domain, $request->validated())['summary'];
+            }
+        }
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'reports' => $reports,
+                'generated_at' => now()->toIso8601String(),
+            ],
+        ]);
+    }
+
+    public function users(AdminReportRequest $request)
+    {
+        return $this->reportResponseForDomain('users', $request);
+    }
+
+    public function listings(AdminReportRequest $request)
+    {
+        return $this->reportResponseForDomain('listings', $request);
+    }
+
+    public function visits(AdminReportRequest $request)
+    {
+        return $this->reportResponseForDomain('visits', $request);
+    }
+
+    public function reviews(AdminReportRequest $request)
+    {
+        return $this->reportResponseForDomain('reviews', $request);
+    }
+
+    public function support(AdminReportRequest $request)
+    {
+        return $this->reportResponseForDomain('support', $request);
+    }
+
+    private function reportResponseForDomain(string $domain, AdminReportRequest $request)
+    {
+        return response()->json([
+            'success' => true,
+            'data' => $this->reportService->generate($domain, $request->validated()),
+        ]);
+    }
+
     public function sellers(Request $request)
     {
         $filters = $this->filters($request);
