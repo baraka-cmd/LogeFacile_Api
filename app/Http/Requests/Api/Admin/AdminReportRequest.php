@@ -57,13 +57,13 @@ class AdminReportRequest extends FormRequest
             }
 
             try {
-                $from = CarbonImmutable::parse($this->input('from'));
-                $to = CarbonImmutable::parse($this->input('to'));
+                $timezone = (string) $this->input('timezone', config('app.timezone', 'UTC'));
+                $from = CarbonImmutable::parse($this->input('from'), $timezone);
+                $to = CarbonImmutable::parse($this->input('to'), $timezone);
                 if ($from->diffInDays($to) > 365) {
                     $validator->errors()->add('to', 'La période ne peut pas dépasser 366 jours.');
                 }
 
-                $timezone = (string) $this->input('timezone', config('app.timezone', 'UTC'));
                 if ($to->startOfDay()->greaterThan(CarbonImmutable::now($timezone)->startOfDay())) {
                     $validator->errors()->add('to', 'La date de fin ne peut pas être dans le futur.');
                 }
