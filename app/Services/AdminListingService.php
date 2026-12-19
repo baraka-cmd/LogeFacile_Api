@@ -13,7 +13,10 @@ use Illuminate\Validation\ValidationException;
 
 class AdminListingService
 {
-    public function __construct(private readonly VisitService $visits)
+    public function __construct(
+        private readonly VisitService $visits,
+        private readonly NotificationService $notifications,
+    )
     {
     }
 
@@ -221,7 +224,7 @@ class AdminListingService
                 'moderation_reason' => $locked->moderation_reason,
             ];
 
-            ListingModerationEvent::create([
+            $event = ListingModerationEvent::create([
                 'listing_id' => $locked->id,
                 'actor_id' => $admin->id,
                 'action' => $action,
@@ -243,6 +246,8 @@ class AdminListingService
                     ($data['removal_scope'] ?? 'temporary') === 'permanent',
                 );
             }
+
+            $this->notifications->notifyOwnerModerationDecision($locked, $action, $event->id);
 
             AdminLog::create([
                 'user_id' => $admin->id,
