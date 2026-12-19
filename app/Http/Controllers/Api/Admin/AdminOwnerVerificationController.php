@@ -260,6 +260,23 @@ class AdminOwnerVerificationController extends Controller
         return response()->json(['success' => true, 'message' => 'Dossier immobilier rejeté.', 'data' => $this->formatCase($case, true)]);
     }
 
+    public function downloadDocument(Request $request, OwnerVerificationCase $case, OwnerVerificationDocument $document)
+    {
+        $actor = $request->user();
+        $this->assertCaseVisible($actor, $case);
+        if ((int) $document->verification_case_id !== (int) $case->id) {
+            $this->recordDeniedAccess($actor, [
+                'case_id' => $case->id,
+                'document_id' => $document->id,
+                'reason' => 'document_case_mismatch',
+            ]);
+            throw new NotFoundHttpException('Document introuvable.');
+        }
+        Gate::authorize('download', $document);
+
+        return $this->service->streamDocument($case, $document, $actor, true);
+    }
+
     public function document(Request $request, OwnerVerificationCase $case, OwnerVerificationDocument $document)
     {
         $actor = $request->user();
