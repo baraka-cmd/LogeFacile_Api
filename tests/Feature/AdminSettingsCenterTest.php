@@ -52,15 +52,20 @@ class AdminSettingsCenterTest extends TestCase
 
     private function setting(string $key, string $value, string $group, string $type = 'string', bool $public = false): Setting
     {
-        return Setting::query()->create([
-            'key' => $key,
-            'value' => $value,
-            'group' => $group,
-            'type' => $type,
-            'description' => 'Paramètre de test.',
-            'is_public' => $public,
-            'is_active' => true,
-        ]);
+        $setting = Setting::query()->updateOrCreate(
+            ['key' => $key],
+            [
+                'value' => $value,
+                'group' => $group,
+                'type' => $type,
+                'description' => 'Paramètre de test.',
+                'is_public' => $public,
+                'is_active' => true,
+            ],
+        );
+        Cache::forget('setting_'.$key);
+
+        return $setting;
     }
 
     public function test_registry_exposes_only_logefacile_settings_and_includes_domain_metadata(): void
