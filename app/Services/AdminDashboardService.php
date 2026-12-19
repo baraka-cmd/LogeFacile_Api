@@ -62,7 +62,7 @@ class AdminDashboardService
                 'annonces_publiees' => (clone $published)->count(),
                 'logements_disponibles' => (clone $published)
                     ->where('availability_status', 'available')->count(),
-                'logements_loues' => Listing::query()
+                'logements_loues' => (clone $published)
                     ->where('availability_status', 'rented')->count(),
                 'annonces_retirees' => Listing::query()
                     ->where('moderation_status', 'removed')->count(),
@@ -171,7 +171,18 @@ class AdminDashboardService
             );
             $distributions['visites_par_statut'] = collect(self::VISIT_STATUSES)
                 ->map(fn (string $status) => [
-                    'label' => $status,
+                    'label' => match ($status) {
+                        'pending' => 'En attente du propriétaire',
+                        'awaiting_tenant_confirmation' => 'Confirmation du locataire',
+                        'reschedule_pending' => 'Report en attente',
+                        'confirmed' => 'Confirmées',
+                        'rejected' => 'Refusées',
+                        'cancelled' => 'Annulées',
+                        'completed' => 'Terminées',
+                        'no_show' => 'Absence déclarée',
+                        'expired' => 'Expirées',
+                        default => $status,
+                    },
                     'count' => (int) ($visitCounts[$status] ?? 0),
                 ])
                 ->values()
@@ -396,6 +407,23 @@ class AdminDashboardService
             $total += (clone $query)->count();
             foreach ((clone $query)->select(['id', 'created_at'])->latest()->limit($limit)->get() as $row) {
                 $events[] = $this->event('listing', 'Nouvelle annonce créée', $row->id, $row->id, $row->created_at, 'listing');
+            }
+        }
+
+        if ($canListings) {
+            $query = Listing::query()
+                ->whereNotNull('published_at')
+                ->whereBetween('published_at', [$startUtc, $endUtc]);
+            $total += (clone $query)->count();
+            foreach ((clone $query)->select(['id', 'published_at'])->latest('published_at')->limit($limit)->get() as $row) {
+                $events[] = $this->event(
+                    'listing_published',
+                    'Nouvelle annonce publiée',
+                    $row->id,
+                    $row->id,
+                    $row->published_at,
+                    'listing',
+                );
             }
         }
 
