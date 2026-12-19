@@ -19,7 +19,7 @@ class AdminNotificationCampaignController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        $this->requirePermission($request, 'admin.notifications.manage');
+        $this->requireCampaignView($request);
         $filters = $request->validate([
             'status' => ['nullable', 'in:draft,review_pending,scheduled,processing,sending,sent,partially_sent,partial,failed,cancelled'],
             'audience' => ['nullable', 'in:all,tenant,owner,client,seller'],
@@ -39,7 +39,7 @@ class AdminNotificationCampaignController extends Controller
 
     public function store(StoreNotificationCampaignRequest $request): JsonResponse
     {
-        $this->requirePermission($request, 'admin.notifications.manage');
+        $this->requireCampaignManage($request);
         $data = $request->validated();
         abort_unless(($data['channels'] ?? []) === ['in_app'], Response::HTTP_UNPROCESSABLE_ENTITY,
             'Seul le canal intégré à l’application est actuellement configuré.');
@@ -69,7 +69,7 @@ class AdminNotificationCampaignController extends Controller
 
     public function show(Request $request, int $id): JsonResponse
     {
-        $this->requirePermission($request, 'admin.notifications.manage');
+        $this->requireCampaignView($request);
         $campaign = NotificationCampaign::query()
             ->with(['creator:id,name', 'approver:id,name'])
             ->withCount([
@@ -85,7 +85,7 @@ class AdminNotificationCampaignController extends Controller
 
     public function update(StoreNotificationCampaignRequest $request, int $id): JsonResponse
     {
-        $this->requirePermission($request, 'admin.notifications.manage');
+        $this->requireCampaignManage($request);
         $data = $request->validated();
         abort_unless(($data['channels'] ?? []) === ['in_app'], Response::HTTP_UNPROCESSABLE_ENTITY,
             'Seul le canal intégré à l’application est actuellement configuré.');
@@ -113,7 +113,7 @@ class AdminNotificationCampaignController extends Controller
 
     public function preview(Request $request, int $id): JsonResponse
     {
-        $this->requirePermission($request, 'admin.notifications.manage');
+        $this->requireCampaignView($request);
         $campaign = NotificationCampaign::query()->findOrFail($id);
         abort_unless($campaign->status === 'draft', Response::HTTP_CONFLICT,
             'La prévisualisation est réservée aux brouillons.');
@@ -128,7 +128,7 @@ class AdminNotificationCampaignController extends Controller
 
     public function submitReview(Request $request, int $id): JsonResponse
     {
-        $this->requirePermission($request, 'admin.notifications.manage');
+        $this->requireCampaignManage($request);
         $campaign = DB::transaction(function () use ($request, $id) {
             $campaign = NotificationCampaign::query()->whereKey($id)->lockForUpdate()->firstOrFail();
             abort_unless($campaign->status === 'draft', Response::HTTP_CONFLICT,
@@ -146,7 +146,7 @@ class AdminNotificationCampaignController extends Controller
 
     public function approve(Request $request, int $id): JsonResponse
     {
-        $this->requirePermission($request, 'admin.notifications.broadcast');
+        $this->requireCampaignBroadcast($request);
         $campaign = DB::transaction(function () use ($request, $id) {
             $campaign = NotificationCampaign::query()->whereKey($id)->lockForUpdate()->firstOrFail();
             abort_unless($campaign->status === 'review_pending', Response::HTTP_CONFLICT,
@@ -169,7 +169,7 @@ class AdminNotificationCampaignController extends Controller
 
     public function rejectReview(Request $request, int $id): JsonResponse
     {
-        $this->requirePermission($request, 'admin.notifications.broadcast');
+        $this->requireCampaignBroadcast($request);
         $data = $request->validate(['reason' => ['required', 'string', 'min:5', 'max:1000']]);
         $campaign = DB::transaction(function () use ($request, $id, $data) {
             $campaign = NotificationCampaign::query()->whereKey($id)->lockForUpdate()->firstOrFail();
@@ -192,7 +192,7 @@ class AdminNotificationCampaignController extends Controller
 
     public function schedule(Request $request, int $id): JsonResponse
     {
-        $this->requirePermission($request, 'admin.notifications.broadcast');
+        $this->requireCampaignBroadcast($request);
         $data = $request->validate(['scheduled_at' => ['required', 'date', 'after:now']]);
         abort_if(config('queue.default') === 'sync', Response::HTTP_SERVICE_UNAVAILABLE,
             'Une file asynchrone doit être configurée pour planifier une campagne.');
@@ -215,7 +215,7 @@ class AdminNotificationCampaignController extends Controller
 
     public function send(Request $request, int $id): JsonResponse
     {
-        $this->requirePermission($request, 'admin.notifications.broadcast');
+        $this->requireCampaignBroadcast($request);
         abort_if(config('queue.default') === 'sync', Response::HTTP_SERVICE_UNAVAILABLE,
             'Une file asynchrone doit être configurée pour diffuser une campagne.');
 
@@ -239,7 +239,7 @@ class AdminNotificationCampaignController extends Controller
 
     public function retry(Request $request, int $id): JsonResponse
     {
-        $this->requirePermission($request, 'admin.notifications.broadcast');
+        $this->requireCampaignBroadcast($request);
         abort_if(config('queue.default') === 'sync', Response::HTTP_SERVICE_UNAVAILABLE,
             'Une file asynchrone doit être configurée pour reprendre une campagne.');
 
@@ -274,7 +274,7 @@ class AdminNotificationCampaignController extends Controller
 
     public function cancel(Request $request, int $id): JsonResponse
     {
-        $this->requirePermission($request, 'admin.notifications.broadcast');
+        $this->requireCampaignBroadcast($request);
         $campaign = DB::transaction(function () use ($request, $id) {
             $campaign = NotificationCampaign::query()->whereKey($id)->lockForUpdate()->firstOrFail();
             abort_unless(in_array($campaign->status, ['draft', 'review_pending', 'scheduled'], true),
@@ -289,7 +289,7 @@ class AdminNotificationCampaignController extends Controller
 
     public function recipients(Request $request, int $id): JsonResponse
     {
-        $this->requirePermission($request, 'admin.notifications.manage');
+        $this->requireCampaignView($request);
         $filters = $request->validate([
             'status' => ['nullable', 'in:pending,processing,sent,failed,skipped'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
@@ -320,7 +320,7 @@ class AdminNotificationCampaignController extends Controller
 
     public function statistics(Request $request, int $id): JsonResponse
     {
-        $this->requirePermission($request, 'admin.notifications.manage');
+        $this->requireCampaignView($request);
         $campaign = NotificationCampaign::query()->findOrFail($id);
         $counts = $campaign->deliveries()->selectRaw('status, COUNT(*) as aggregate')
             ->groupBy('status')->pluck('aggregate', 'status');
@@ -335,6 +335,35 @@ class AdminNotificationCampaignController extends Controller
             'delivery_confirmed' => (int) ($counts['delivered'] ?? 0),
             'delivery_confirmation_available' => false,
         ]]);
+    }
+
+    private function requireCampaignView(Request $request): void
+    {
+        $user = $request->user();
+        abort_unless($user && ($user->isAdmin()
+            || $user->hasPermission('admin.notifications.campaigns.view')
+            || $user->hasPermission('admin.notifications.campaigns.manage')
+            || $user->hasPermission('admin.notifications.manage')),
+            Response::HTTP_FORBIDDEN, 'Vous ne disposez pas de la permission nécessaire.');
+    }
+
+    private function requireCampaignManage(Request $request): void
+    {
+        $user = $request->user();
+        abort_unless($user && ($user->isAdmin()
+            || $user->hasPermission('admin.notifications.campaigns.manage')
+            || $user->hasPermission('admin.notifications.manage')),
+            Response::HTTP_FORBIDDEN, 'Vous ne disposez pas de la permission nécessaire.');
+    }
+
+    private function requireCampaignBroadcast(Request $request): void
+    {
+        $user = $request->user();
+        abort_unless($user && ($user->isAdmin()
+            || $user->hasPermission('admin.notifications.broadcast')
+            || $user->hasPermission('admin.notifications.campaigns.manage')
+            || $user->hasPermission('admin.notifications.manage')),
+            Response::HTTP_FORBIDDEN, 'Vous ne disposez pas de la permission nécessaire.');
     }
 
     private function requirePermission(Request $request, string $permission): void
