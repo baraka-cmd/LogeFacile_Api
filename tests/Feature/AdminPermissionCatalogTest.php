@@ -88,7 +88,7 @@ class AdminPermissionCatalogTest extends TestCase
                 'is_active' => true,
                 'is_system' => true,
             ]);
-            $role->permissions()->attach($permission->id);
+            $role->permissions()->syncWithoutDetaching([$permission->id]);
 
             $user = User::factory()->create();
             $user->roles()->attach($role->id);
