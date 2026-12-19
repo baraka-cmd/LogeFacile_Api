@@ -277,8 +277,8 @@ class AdminSettingsCenterTest extends TestCase
         $this->setting('site_name', 'LogeFacile', 'general');
         Sanctum::actingAs($this->staff);
 
-        $this->postJson('/api/v1/admin/settings/site_name/deactivate')->assertOk();
-        $this->postJson('/api/v1/admin/settings/site_name/activate')->assertOk();
+        $this->postJson('/api/v1/admin/settings/site_name/deactivate', ['expected_version' => 1])->assertOk();
+        $this->postJson('/api/v1/admin/settings/site_name/activate', ['expected_version' => 2])->assertOk();
 
         Cache::forget('setting_site_name');
         $this->assertSame('LogeFacile', Setting::get('site_name'));
@@ -506,6 +506,28 @@ class AdminSettingsCenterTest extends TestCase
         $this->assertDatabaseHas('settings', [
             'key' => 'whatsapp_number',
             'value' => '+243991234567',
+        ]);
+    }
+
+    public function test_activation_requires_a_concurrency_token(): void
+    {
+        $generalRole = Role::firstOrCreate(
+            ['name' => 'admin_settings_general_phase13'],
+            ['display_name' => 'Gestionnaire général', 'is_active' => true, 'level' => 80, 'is_system' => false],
+        );
+        $generalPermission = Permission::where('name', 'admin.settings.general.update')->firstOrFail();
+        $generalRole->permissions()->sync([$generalPermission->id]);
+        $this->staff->roles()->attach($generalRole);
+        $this->setting('site_name', 'LogeFacile', 'general');
+        Sanctum::actingAs($this->staff);
+
+        $this->postJson('/api/v1/admin/settings/site_name/deactivate')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['expected_version']);
+
+        $this->assertDatabaseHas('settings', [
+            'key' => 'site_name',
+            'is_active' => true,
         ]);
     }
 
