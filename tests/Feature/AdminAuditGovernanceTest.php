@@ -143,6 +143,37 @@ class AdminAuditGovernanceTest extends TestCase
         ]);
     }
 
+    public function test_deactivation_revokes_existing_tokens_and_rejects_repeated_submission(): void
+    {
+        $admin = $this->createAdmin();
+        $target = User::factory()->create([
+            'is_active' => true,
+            'account_status' => 'active',
+        ]);
+        $plainTextToken = $target->createToken('phase-15-device')->plainTextToken;
+
+        Sanctum::actingAs($admin);
+
+        $this->postJson('/api/v1/admin/users/' . $target->id . '/deactivate', [
+            'reason' => 'Fin de mission administrative.',
+        ])->assertOk();
+
+        $this->assertDatabaseMissing('personal_access_tokens', [
+            'tokenable_id' => $target->id,
+            'name' => 'phase-15-device',
+        ]);
+
+        $this->postJson('/api/v1/admin/users/' . $target->id . '/deactivate', [
+            'reason' => 'Nouvelle tentative de désactivation.',
+        ])->assertStatus(409);
+
+        \\Illuminate\\Support\\Facades\\Auth::forgetGuards();
+
+        $this->withToken($plainTextToken)
+            ->getJson('/api/v1/me/preferences')
+            ->assertUnauthorized();
+    }
+
     public function test_disabled_account_attempt_is_recorded_as_a_security_event(): void
     {
         $user = User::factory()->create([
