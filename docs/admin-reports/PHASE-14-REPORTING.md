@@ -39,9 +39,9 @@ Filtres de domaine acceptés : rôle utilisateur, quartier/type/disponibilité/m
 |---|---|---|
 | Utilisateurs | `users`, `roles` | Inscriptions selon `created_at`; populations propriétaires/locataires selon les rôles canoniques `owner` et `tenant`. Les deux populations peuvent se chevaucher. |
 | Annonces | `annonces` | Créations selon `created_at`; publications selon `published_at`; disponibilité et modération courantes présentées comme instantanés. |
-| Visites | `visits`, `visit_status_histories` | Demandes selon `visits.created_at`; confirmations, fins, annulations, refus, expirations et déclarations de non-présentation selon les transitions historiques. |
+| Visites | `visits`, `visit_status_histories` | Demandes selon `visits.created_at`; confirmations, fins, annulations, refus, expirations et déclarations de non-présentation selon les transitions historiques. La première action du propriétaire et son délai sont calculés sur les transitions attribuées au propriétaire, postérieures à la demande et antérieures à la fin exclusive de la période. |
 | Avis | `listing_reviews`, `listing_review_reports`, `listing_review_responses` | Moyenne publique sur les avis actuellement publiés; signalements comptés séparément des avis; délai basé sur la réponse propriétaire enregistrée. |
-| Support | `support_tickets`, `ticket_messages` | Première réponse humaine à partir du premier message `sender_type=admin`; les messages système sont exclus. Délais en minutes calendaires. |
+| Support | `support_tickets`, `ticket_messages` | Première réponse humaine à partir du premier message `sender_type=admin`, non supprimé et postérieur à la création du ticket; les messages système et les messages supprimés sont exclus. Délais en minutes calendaires. |
 
 ## Limites de données explicites
 
