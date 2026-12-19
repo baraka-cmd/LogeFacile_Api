@@ -25,6 +25,7 @@ class ListingReportResource extends JsonResource
             'description' => $this->description,
             'status' => $this->status,
             'assigned_to' => $this->assigned_to,
+            'assigned_at' => $this->assigned_at?->toISOString(),
             'assignee' => $this->whenLoaded('assignee', fn () => $this->assignee ? [
                 'id' => $this->assignee->id,
                 'name' => $this->assignee->name,
