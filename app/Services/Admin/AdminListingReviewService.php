@@ -328,6 +328,7 @@ class AdminListingReviewService
                 $builder->where('title', 'like', "%{$search}%")
                     ->orWhere('content', 'like', "%{$search}%")
                     ->orWhereHas('tenant', fn ($tenant) => $tenant->where('name', 'like', "%{$search}%"))
+                    ->orWhereHas('owner', fn ($owner) => $owner->where('name', 'like', "%{$search}%"))
                     ->orWhereHas('listing', fn ($listing) => $listing->withTrashed()
                         ->where('title', 'like', "%{$search}%")
                         ->orWhere('neighborhood', 'like', "%{$search}%"));
