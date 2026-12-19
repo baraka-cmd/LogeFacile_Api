@@ -232,6 +232,7 @@ class LogeFacileBannerTest extends TestCase
         foreach (['http://unsafe.example', 'https:', 'https:///missing-host'] as $url) {
             $this->post('/api/v1/admin/banners', [
                 'title' => 'Conseils',
+            'alt_text' => 'Information de prévention destinée aux utilisateurs de LogeFacile',
                 'position' => 'home_top',
                 'target_type' => 'external_url',
                 'external_url' => $url,
@@ -244,6 +245,7 @@ class LogeFacileBannerTest extends TestCase
 
         $this->post('/api/v1/admin/banners', [
             'title' => 'Conseils',
+            'alt_text' => 'Information de prévention destinée aux utilisateurs de LogeFacile',
             'position' => 'home_top',
             'target_type' => 'external_url',
             'external_url' => 'https://example.org/conseils',
