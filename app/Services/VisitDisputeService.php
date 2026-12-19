@@ -324,18 +324,18 @@ class VisitDisputeService
         });
     }
 
-    public function escalate(VisitDispute $dispute, User $actor, ?User $recipient, string $reason): VisitDispute
+    public function escalate(VisitDispute $dispute, User $actor, User $recipient, string $reason)
     {
         return DB::transaction(function () use ($dispute, $actor, $recipient, $reason) {
             $locked = VisitDispute::query()->lockForUpdate()->findOrFail($dispute->id);
             $this->ensureOpen($locked);
-            if ($recipient && (!($recipient->isAdmin() || $recipient->hasRole('admin_staff')) || !$recipient->canAccessApplication())) {
+            if (!($recipient->isAdmin() || $recipient->hasRole('admin_staff')) || !$recipient->canAccessApplication()) {
                 throw ValidationException::withMessages(['recipient_id' => 'Le destinataire doit être un membre du personnel administratif.']);
             }
             $old = ['status' => $locked->status, 'escalated_to' => $locked->escalated_to];
-            $locked->forceFill(['status' => 'escalated', 'escalated_to' => $recipient?->id])->save();
+            $locked->forceFill(['status' => 'escalated', 'escalated_to' => $recipient->id])->save();
             $escalationEvent = $this->event($locked, $actor, 'escalated', $old, ['status' => 'escalated', 'escalated_to' => $locked->escalated_to], $reason);
-            if ($recipient && $recipient->id !== $actor->id) {
+            if ($recipient->id !== $actor->id) {
                 $this->notifications->notifyVisitDisputeUpdate(
                     $locked, (int) $recipient->id, 'escalated_assignment',
                     'Dossier de contestation transmis',
