@@ -45,6 +45,7 @@ class AdminPermissionCatalogTest extends TestCase
             ->all();
 
         $this->assertEqualsCanonicalizing($expected, $stored);
+        $this->assertTrue(\Illuminate\Support\Facades\Schema::hasColumn('roles', 'lock_version'));
     }
 
     public function test_roles_and_permissions_seeder_persists_every_catalog_entry(): void
