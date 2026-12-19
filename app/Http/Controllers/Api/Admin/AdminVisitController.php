@@ -6,7 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Admin\AdminVisitIndexRequest;
 use App\Http\Resources\Api\Admin\AdminVisitResource;
 use App\Models\Visit;
-use App\Models\Admin\SecurityEvent;
+use App\Models\Admin\AdminLog;
 use App\Services\Admin\AdminVisitService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Gate;
@@ -36,13 +36,7 @@ class AdminVisitController extends Controller
     public function show(Visit $visit): JsonResponse
     {
         Gate::authorize('adminView', $visit);
-        SecurityEvent::create([
-            'user_id' => request()->user()->id, 'event_type' => 'admin_visit_details_viewed',
-            'severity' => 'info', 'description' => 'Consultation du détail d’une visite.',
-            'ip_address' => request()->ip(), 'user_agent' => request()->userAgent(),
-            'url' => request()->fullUrl(), 'method' => request()->method(),
-            'metadata' => ['visit_id' => $visit->id], 'created_at' => now(),
-        ]);
+        AdminLog::log(request()->user(), 'view_visit_details', 'visits', 'Consultation du détail d’une visite.', null, ['visit_id' => $visit->id]);
         return response()->json([
             'success' => true,
             'data' => (new AdminVisitResource($this->visits->find($visit, request()->user())))->resolve(request()),
@@ -52,13 +46,7 @@ class AdminVisitController extends Controller
     public function history(Visit $visit): JsonResponse
     {
         Gate::authorize('adminViewHistory', $visit);
-        SecurityEvent::create([
-            'user_id' => request()->user()->id, 'event_type' => 'admin_visit_history_viewed',
-            'severity' => 'info', 'description' => 'Consultation de l’historique d’une visite.',
-            'ip_address' => request()->ip(), 'user_agent' => request()->userAgent(),
-            'url' => request()->fullUrl(), 'method' => request()->method(),
-            'metadata' => ['visit_id' => $visit->id], 'created_at' => now(),
-        ]);
+        AdminLog::log(request()->user(), 'view_visit_history', 'visits', 'Consultation de l’historique d’une visite.', null, ['visit_id' => $visit->id]);
         $visit = $this->visits->find($visit);
         return response()->json([
             'success' => true,
