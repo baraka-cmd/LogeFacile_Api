@@ -1,16 +1,16 @@
 <?php
 
-namespace App\\Http\\Controllers\\Api\\Admin;
+namespace App\Http\Controllers\Api\Admin;
 
-use App\\Http\\Controllers\\Controller;
-use App\\Http\\Requests\\Api\\Admin\\AdminListingIndexRequest;
-use App\\Http\\Requests\\Api\\Admin\\ModerateListingRequest;
-use App\\Http\\Resources\\Api\\Admin\\AdminListingResource;
-use App\\Http\\Resources\\Api\\Admin\\ListingModerationEventResource;
-use App\\Http\\Resources\\Api\\Admin\\ListingReportResource;
-use App\\Models\\Listing;
-use App\\Services\\AdminListingService;
-use Illuminate\\Http\\JsonResponse;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\Admin\AdminListingIndexRequest;
+use App\Http\Requests\Api\Admin\ModerateListingRequest;
+use App\Http\Resources\Api\Admin\AdminListingResource;
+use App\Http\Resources\Api\Admin\ListingModerationEventResource;
+use App\Http\Resources\Api\Admin\ListingReportResource;
+use App\Models\Listing;
+use App\Services\AdminListingService;
+use Illuminate\Http\JsonResponse;
 
 class AdminListingController extends Controller
 {
