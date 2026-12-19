@@ -301,7 +301,7 @@ class AdminVisitDisputeController extends Controller
         );
 
         $recipients = User::query()
-            ->whereKeyNot($request->user()->id)
+            ->where('id', '!=', $request->user()->id)
             ->where('is_active', true)
             ->where('account_status', 'active')
             ->whereHas('roles', fn ($query) => $query->where('name', 'admin'))
