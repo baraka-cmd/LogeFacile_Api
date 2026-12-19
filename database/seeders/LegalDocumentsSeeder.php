@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Models\Legal\LegalDocument;
+use App\Models\Legal\LegalDocumentVersion;
 use Illuminate\Database\Seeder;
 
 class LegalDocumentsSeeder extends Seeder
