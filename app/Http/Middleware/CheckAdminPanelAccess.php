@@ -50,10 +50,11 @@ class CheckAdminPanelAccess
                 'admin.legal.approve',
                 'admin.legal.publish',
             ];
-            foreach ($legalReadPermissions as $legalPermission) {
-                if ($user->hasPermission($legalPermission)) {
-                    return $next($request);
-                }
+            if (
+                AdminPermissionCatalog::containsAll($legalReadPermissions)
+                && $user->hasAnyPermission($legalReadPermissions)
+            ) {
+                return $next($request);
             }
             $this->recordDeniedAccess($request, $user->id, $path, implode('|', $legalReadPermissions));
             return response()->json([
