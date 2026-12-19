@@ -576,6 +576,66 @@ class AdminVisitSupervisionTest extends TestCase
         ]);
     }
 
+    public function test_participant_visit_dispute_list_hides_administrative_cases_not_addressed_to_them(): void
+    {
+        $staff = $this->staff([
+            'admin.visits.view_details',
+            'admin.visit_disputes.view',
+            'admin.visit_disputes.open',
+        ]);
+
+        Sanctum::actingAs($staff);
+        $opened = $this->postJson('/api/v1/admin/visits/'.$this->visit->id.'/disputes', [
+            'category' => 'other',
+            'description' => 'Incident administratif ciblant uniquement le propriétaire.',
+            'subject_user_id' => $this->owner->id,
+        ])->assertCreated();
+
+        Sanctum::actingAs($this->tenant);
+        $this->getJson('/api/v1/visits/'.$this->visit->id.'/disputes')
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+
+        Sanctum::actingAs($this->owner);
+        $this->getJson('/api/v1/visits/'.$this->visit->id.'/disputes')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $opened->json('data.id'));
+    }
+
+    public function test_escalation_recipients_are_limited_to_other_active_administrators(): void
+    {
+        $staff = $this->staff(['admin.visit_disputes.view', 'admin.visit_disputes.escalate']);
+        $adminRole = Role::firstOrCreate(
+            ['name' => 'admin'],
+            ['display_name' => 'Administrateur', 'level' => 100, 'is_active' => true, 'is_system' => true],
+        );
+        $eligible = User::factory()->create([
+            'name' => 'Responsable actif',
+            'is_active' => true,
+            'account_status' => 'active',
+        ]);
+        $eligible->roles()->attach($adminRole->id);
+
+        $inactive = User::factory()->create([
+            'name' => 'Responsable inactif',
+            'is_active' => false,
+            'account_status' => 'inactive',
+        ]);
+        $inactive->roles()->attach($adminRole->id);
+
+        Sanctum::actingAs($staff);
+        $this->getJson('/api/v1/admin/visit-disputes/escalation-recipients')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $eligible->id)
+            ->assertJsonMissing(['id' => $inactive->id]);
+
+        Sanctum::actingAs($this->staff(['admin.visit_disputes.view']));
+        $this->getJson('/api/v1/admin/visit-disputes/escalation-recipients')
+            ->assertForbidden();
+    }
+
     private function participant(string $email, Role $role): User
     {
         $user = User::factory()->create([
