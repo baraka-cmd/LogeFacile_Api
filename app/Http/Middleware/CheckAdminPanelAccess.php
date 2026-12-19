@@ -147,6 +147,9 @@ class CheckAdminPanelAccess
             return ['admin.reports.view'];
         }
 
+        if (preg_match('#^notifications/campaigns/[^/]+/(?:approve|reject-review|cancel|retry)$#', $path)) {
+            return ['admin.notifications.campaigns.manage', 'admin.notifications.broadcast', 'admin.notifications.manage'];
+        }
         if (preg_match('#^notifications/campaigns/[^/]+/(?:send|schedule)$#', $path)) {
             return ['admin.notifications.campaigns.manage', 'admin.notifications.broadcast'];
         }
