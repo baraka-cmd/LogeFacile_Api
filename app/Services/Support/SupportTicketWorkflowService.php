@@ -13,13 +13,13 @@ use Symfony\Component\HttpFoundation\Response;
 class SupportTicketWorkflowService
 {
     private const TRANSITIONS = [
-        'open' => ['in_progress', 'waiting_user', 'pending', 'resolved', 'closed'],
+        'open' => ['in_progress', 'waiting_user', 'pending', 'resolved'],
         'pending' => ['in_progress', 'waiting_user', 'open', 'resolved', 'closed'],
-        'in_progress' => ['waiting_user', 'pending', 'resolved', 'closed'],
-        'waiting_user' => ['in_progress', 'resolved', 'closed'],
+        'in_progress' => ['waiting_user', 'pending', 'resolved'],
+        'waiting_user' => ['in_progress', 'resolved'],
         'resolved' => ['reopened', 'closed'],
         'closed' => ['reopened'],
-        'reopened' => ['in_progress', 'waiting_user', 'resolved', 'closed'],
+        'reopened' => ['in_progress', 'waiting_user', 'resolved'],
     ];
 
     public function assign(User $actor, int $ticketId, ?int $agentId): SupportTicket
