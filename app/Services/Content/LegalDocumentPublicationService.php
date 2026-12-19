@@ -2,6 +2,7 @@
 
 namespace App\Services\Content;
 
+use App\Models\Admin\AdminLog;
 use App\Models\Legal\LegalDocument;
 use Illuminate\Support\Facades\DB;
 
@@ -41,6 +42,7 @@ class LegalDocumentPublicationService
                 'is_active' => true,
             ]);
 
+            $previousVersion = $lockedDocument->version;
             $lockedDocument->update([
                 'title' => $scheduled->title,
                 'slug' => $scheduled->slug,
@@ -51,6 +53,25 @@ class LegalDocumentPublicationService
                 'effective_at' => $scheduled->effective_at,
                 'is_active' => true,
                 'status' => 'published',
+            ]);
+
+            // Le journal administratif exige un acteur utilisateur : on rattache
+            // l'événement système au réviseur qui a approuvé la version planifiée.
+            AdminLog::create([
+                'user_id' => $scheduled->reviewed_by ?? $scheduled->changed_by,
+                'action' => 'activate_scheduled_legal_document',
+                'module' => 'legal',
+                'description' => 'Activation automatique d’une version légale planifiée et préalablement approuvée.',
+                'target_type' => LegalDocument::class,
+                'target_id' => (string) $lockedDocument->id,
+                'old_data' => ['version' => $previousVersion, 'status' => 'published'],
+                'new_data' => [
+                    'version' => $scheduled->version,
+                    'status' => 'published',
+                    'effective_at' => $scheduled->effective_at?->toIso8601String(),
+                ],
+                'method' => 'SYSTEM',
+                'is_successful' => true,
             ]);
 
             return $lockedDocument->fresh()->load('versions');
