@@ -233,10 +233,15 @@ class AdminReportService
         $withoutOwnerResponse = (clone $created)->whereDoesntHave('statusHistories', fn (Builder $q) => $q
             ->whereColumn('visit_status_histories.changed_by', 'visits.owner_id')
             ->whereColumn('visit_status_histories.created_at', '>=', 'visits.created_at'));
+        $eligibleRequests = (clone $created)->whereNotIn('status', ['pending', 'awaiting_tenant_confirmation', 'reschedule_pending'])->count();
+        $confirmedRequests = (clone $created)->whereHas('statusHistories', fn (Builder $q) => $q->where('new_status', 'confirmed'))->count();
 
         return [
             'summary' => [
                 'requests_received' => (clone $created)->count(),
+                'eligible_for_decision' => $eligibleRequests,
+                'confirmed_requests' => $confirmedRequests,
+                'confirmation_rate' => $eligibleRequests === 0 ? null : round(($confirmedRequests / $eligibleRequests) * 100, 2),
                 'confirmations_in_period' => (int) ($events['confirmed'] ?? 0),
                 'completed_in_period' => (int) ($events['completed'] ?? 0),
                 'cancellations_in_period' => (int) ($events['cancelled'] ?? 0),
@@ -459,8 +464,12 @@ class AdminReportService
             $withoutOwnerResponse = (clone $created)->whereDoesntHave('statusHistories', fn (Builder $q) => $q
                 ->whereColumn('visit_status_histories.changed_by', 'visits.owner_id')
                 ->whereColumn('visit_status_histories.created_at', '>=', 'visits.created_at'));
+            $eligibleRequests = (clone $created)->whereNotIn('status', ['pending', 'awaiting_tenant_confirmation', 'reschedule_pending'])->count();
+            $confirmedRequests = (clone $created)->whereHas('statusHistories', fn (Builder $q) => $q->where('new_status', 'confirmed'))->count();
             return [
                 'requests_received' => $created->count(),
+                'eligible_for_decision' => $eligibleRequests,
+                'confirmed_requests' => $confirmedRequests,
                 'confirmations_in_period' => (int) ($events['confirmed'] ?? 0),
                 'completed_in_period' => (int) ($events['completed'] ?? 0),
                 'cancellations_in_period' => (int) ($events['cancelled'] ?? 0),
