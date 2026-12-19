@@ -56,6 +56,9 @@ class AdminPermissionCatalogTest extends TestCase
         $this->assertNotContains('admin.users.manage_roles', $assignable);
         $this->assertNotContains('admin.users.manage_permissions', $assignable);
         $this->assertNotContains('admin.users.delete', $assignable);
+        $this->assertSame('high', $all['admin.listings.manage']['sensitivity']);
+        $this->assertSame('high', $all['admin.settings.update']['sensitivity']);
+        $this->assertSame('critical', $all['admin.kyc.view_sensitive']['sensitivity']);
     }
 
     public function test_unknown_permission_is_denied_even_to_an_administrator(): void
