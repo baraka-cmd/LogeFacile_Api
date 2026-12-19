@@ -118,6 +118,16 @@ class AdminSupportInboxTest extends TestCase
             'id' => $response->json('data.id'),
             'sender_type' => 'admin',
         ]);
+        $this->assertDatabaseHas('notifications', [
+            'user_id' => $this->tenant->id,
+            'target_type' => 'support_ticket',
+            'target_id' => $this->ticket->id,
+        ]);
+        $this->assertDatabaseHas('notifications', [
+            'user_id' => $this->staff->id,
+            'target_type' => 'support_ticket',
+            'target_id' => $this->ticket->id,
+        ]);
     }
 
     public function test_support_agent_can_resolve_and_reopen_ticket_with_audit_log(): void
@@ -138,6 +148,8 @@ class AdminSupportInboxTest extends TestCase
             'user_id' => $this->staff->id,
             'action' => 'change_support_ticket_status',
             'module' => 'support',
+            'target_type' => SupportTicket::class,
+            'target_id' => $this->ticket->id,
         ]);
     }
 
@@ -318,5 +330,33 @@ class AdminSupportInboxTest extends TestCase
             ->assertOk()
             ->assertJsonFragment(['action' => 'change_support_ticket_status'])
             ->assertJsonFragment(['actor' => $this->staff->name]);
+    }
+
+    public function test_sensitive_contact_requires_the_dedicated_permission_and_is_audited(): void
+    {
+        $permission = Permission::firstOrCreate(
+            ['name' => 'admin.support.view_sensitive_data'],
+            [
+                'display_name' => 'Consulter les coordonnées sensibles des demandeurs',
+                'group' => 'support',
+                'action' => 'view_sensitive',
+                'is_active' => true,
+                'is_system' => true,
+            ],
+        );
+        $agentRole = Role::query()->where('name', 'admin_custom_support_agent')->firstOrFail();
+        $agentRole->permissions()->syncWithoutDetaching([$permission->id]);
+
+        Sanctum::actingAs($this->staff);
+        $this->getJson('/api/v1/admin/support/tickets/'.$this->ticket->id)
+            ->assertOk()
+            ->assertJsonPath('data.user.email', $this->tenant->email);
+
+        $this->assertDatabaseHas('admin_logs', [
+            'user_id' => $this->staff->id,
+            'action' => 'view_sensitive_support_ticket_data',
+            'target_type' => SupportTicket::class,
+            'target_id' => $this->ticket->id,
+        ]);
     }
 }
