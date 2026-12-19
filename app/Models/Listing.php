@@ -104,7 +104,7 @@ class Listing extends Model
                 ->whereHas('roles', fn (Builder $roleQuery) => $roleQuery
                     ->whereIn('roles.name', ['owner', 'seller'])
                     ->where('roles.is_active', true))
-                ->whereHas('ownerVerificationCases', fn (Builder $cases) => $cases
+                ->whereHas('latestOwnerVerificationCase', fn (Builder $cases) => $cases
                     ->where('status', 'approved')
                     ->where('identity_status', 'verified')
                     ->where('authority_status', 'verified')));
