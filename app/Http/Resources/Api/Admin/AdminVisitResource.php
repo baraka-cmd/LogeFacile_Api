@@ -9,18 +9,23 @@ class AdminVisitResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
-        $sensitive = $request->user()?->isAdmin()
-            || $request->user()?->hasAnyPermission(['admin.visits.view_sensitive_details']);
+        $user = $request->user();
+        $sensitive = $user?->isAdmin()
+            || $user?->hasAnyPermission(['admin.visits.view_sensitive_details']);
+        $canHistory = $user?->isAdmin()
+            || $user?->hasAnyPermission(['admin.visits.view_history']);
+        $canDisputes = $user?->isAdmin()
+            || $user?->hasAnyPermission(['admin.visit_disputes.view']);
         $listing = $this->listing;
-        $participant = fn ($user, bool $showPhone) => $user ? [
-            'id' => $user->id,
-            'name' => $user->profile?->full_name ?: $user->name,
-            'phone' => $showPhone ? $user->profile?->phone : null,
-            'account_status' => $user->account_status ?? null,
-            'is_active' => (bool) $user->is_active,
+        $participant = fn ($participant, bool $showPhone) => $participant ? [
+            'id' => $participant->id,
+            'name' => $participant->profile?->full_name ?: $participant->name,
+            'phone' => $showPhone ? $participant->profile?->phone : null,
+            'account_status' => $participant->account_status ?? null,
+            'is_active' => (bool) $participant->is_active,
         ] : null;
 
-        return [
+        $data = [
             'id' => $this->id,
             'reference' => $this->reference,
             'status' => $this->status,
@@ -49,9 +54,16 @@ class AdminVisitResource extends JsonResource
                 'availability_status' => $listing->availability_status,
                 'moderation_status' => $listing->moderation_status ?? null,
             ] : null,
-            'tenant' => $participant($this->tenant, $sensitive),
-            'owner' => $participant($this->owner, $sensitive),
-            'history' => $this->histories->map(fn ($event) => [
+            'tenant' => $participant($this->tenant, (bool) $sensitive),
+            'owner' => $participant($this->owner, (bool) $sensitive),
+            'history_available' => (bool) $canHistory,
+            'disputes_available' => (bool) $canDisputes,
+            'created_at' => $this->created_at?->toISOString(),
+            'updated_at' => $this->updated_at?->toISOString(),
+        ];
+
+        if ($canHistory) {
+            $data['history'] = $this->histories->map(fn ($event) => [
                 'id' => $event->id, 'action' => $event->action,
                 'old_status' => $event->old_status, 'new_status' => $event->new_status,
                 'actor_id' => $event->changed_by,
@@ -61,13 +73,16 @@ class AdminVisitResource extends JsonResource
                 'reason' => $event->reason, 'metadata' => $event->metadata,
                 'correlation_id' => $event->metadata['correlation_id'] ?? null,
                 'created_at' => $event->created_at?->toISOString(),
-            ])->values(),
-            'disputes' => $this->disputes->map(fn ($dispute) => [
+            ])->values();
+        }
+
+        if ($canDisputes) {
+            $data['disputes'] = $this->disputes->map(fn ($dispute) => [
                 'id' => $dispute->id, 'category' => $dispute->category,
                 'status' => $dispute->status, 'created_at' => $dispute->created_at?->toISOString(),
-            ])->values(),
-            'created_at' => $this->created_at?->toISOString(),
-            'updated_at' => $this->updated_at?->toISOString(),
-        ];
+            ])->values();
+        }
+
+        return $data;
     }
 }
