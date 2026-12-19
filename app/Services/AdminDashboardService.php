@@ -222,7 +222,7 @@ class AdminDashboardService
         if ($canSupport) {
             // Une file « ouverte » représente le travail encore actif, indépendamment
             // de la date de création du ticket sélectionnée dans les graphiques.
-            $activeStatuses = ['open', 'pending', 'in_progress', 'waiting_user', 'reopened'];
+            $activeStatuses = ['open', 'pending', 'reopened'];
             $activeTickets = SupportTicket::query()->whereIn('status', $activeStatuses);
             $support = [
                 'ouverts' => (clone $activeTickets)->count(),
