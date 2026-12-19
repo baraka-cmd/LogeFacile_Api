@@ -15,6 +15,24 @@ class LogeFacileBannerTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_banner_seeder_deactivates_known_commercial_demo_campaigns(): void
+    {
+        $banner = Banner::create([
+            'title' => "Soldes d'été",
+            'position' => 'home_top',
+            'target_type' => 'none',
+            'is_active' => true,
+            'image' => 'banners/legacy-sale.webp',
+        ]);
+
+        (new BannersSeeder)->run();
+
+        $this->assertDatabaseHas('banners', [
+            'id' => $banner->id,
+            'is_active' => false,
+        ]);
+    }
+
     public function test_public_banner_index_excludes_future_expired_and_inactive_banners(): void
     {
         Banner::create([
