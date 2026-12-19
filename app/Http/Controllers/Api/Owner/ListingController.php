@@ -106,7 +106,7 @@ class ListingController extends Controller
             case 'available':
                 $query->where('status', 'published')
                     ->where('availability_status', 'available')
-                    ->where('moderation_status', 'normal');
+                    ->whereIn('moderation_status', ['normal', 'compliant', 'reinstated']);
                 break;
             case 'draft':
                 $query->where('status', 'draft');
