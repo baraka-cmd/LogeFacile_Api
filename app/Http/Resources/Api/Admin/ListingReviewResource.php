@@ -77,6 +77,7 @@ class ListingReviewResource extends JsonResource
                 ])->values(),
             ] : null),
             'reports_count' => (int) ($this->reports_count ?? $this->reports?->count() ?? 0),
+            'open_reports_count' => (int) ($this->open_reports_count ?? 0),
             'reports' => $this->whenLoaded('reports', fn () => $this->reports->map(fn ($report) => [
                 'id' => $report->id,
                 'reason' => $report->reason,
