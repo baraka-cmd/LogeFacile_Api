@@ -2,6 +2,7 @@
 
 namespace App\Services\Admin;
 
+use App\Models\Admin\AdminLog;
 use App\Models\ListingReview;
 use App\Models\ListingReviewModerationEvent;
 use App\Models\ListingReviewReport;
@@ -296,6 +297,10 @@ class AdminListingReviewService
                 'report' => $report->fresh(['reporter.profile', 'moderationEvents.actor.profile']),
                 'review' => $review->fresh(['listing', 'tenant']),
                 'event' => $event,
+                'old_review_status' => $oldReviewStatus,
+                'new_review_status' => $review->status,
+                'old_report_status' => $oldReportStatus,
+                'new_report_status' => $report->status,
             ];
         });
 
