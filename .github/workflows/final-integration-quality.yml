@@ -3,10 +3,10 @@ name: LogeFacile API complete integration
 on:
   push:
     branches:
-      - integration/logefacile-api-final-2026-12-17
+      - integration/logefacile-admin-complete-api
   pull_request:
     branches:
-      - logefacile-phase-1
+      - integration/logefacile-admin-complete-api
 
 permissions:
   contents: read
@@ -18,20 +18,20 @@ concurrency:
 jobs:
   laravel-quality:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 45
     services:
-      mysql:
-        image: mysql:8.4
+      mariadb:
+        image: mariadb:10.4
         env:
           MYSQL_ROOT_PASSWORD: root
           MYSQL_DATABASE: logefacile_test
         ports:
           - 3306:3306
         options: >-
-          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot --silent"
           --health-interval=10s
           --health-timeout=5s
-          --health-retries=10
+          --health-retries=15
     env:
       APP_ENV: testing
       APP_KEY: base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
@@ -61,7 +61,7 @@ jobs:
           cp .env.example .env
           php artisan config:clear
 
-      - name: Validate routes
+      - name: Validate API routes
         run: php artisan route:list --path=api/v1
 
       - name: Run complete Laravel regression suite
