@@ -110,6 +110,28 @@ class AdminListingReviewModerationTest extends TestCase
             ->assertJsonPath('data.0.open_reports_count', 2);
     }
 
+    public function test_report_queue_returns_reporter_review_and_owner_context(): void
+    {
+        $report = ListingReviewReport::create([
+            'listing_review_id' => $this->review->id,
+            'owner_id' => $this->otherTenant->id,
+            'reason' => 'misleading_information',
+            'details' => 'Le commentaire doit être examiné.',
+            'status' => 'open',
+        ]);
+
+        $staff = $this->staffWith(['admin.listing_reviews.view_reports']);
+        Sanctum::actingAs($staff);
+
+        $this->getJson('/api/v1/admin/listing-review-reports?status=open')
+            ->assertOk()
+            ->assertJsonPath('data.0.id', $report->id)
+            ->assertJsonPath('data.0.reporter.name', $this->otherTenant->name)
+            ->assertJsonPath('data.0.review.id', $this->review->id)
+            ->assertJsonPath('data.0.review.owner_name', $this->owner->name)
+            ->assertJsonPath('data.0.review.listing.title', 'Maison de test');
+    }
+
     public function test_review_keeps_the_owner_who_owned_the_listing_when_the_review_was_created(): void
     {
         $newOwner = User::factory()->create(['is_active' => true]);
