@@ -82,6 +82,10 @@ class OwnerVerificationReviewService
             }
             if ($agentId !== null) {
                 $agent = User::query()->findOrFail($agentId);
+                $accountStatus = $agent->account_status;
+                if (!$agent->is_active || !in_array($accountStatus, ['active', null], true)) {
+                    throw ValidationException::withMessages(['assigned_to' => ['Un compte administratif inactif ou restreint ne peut pas recevoir de dossier.']]);
+                }
                 if (!$agent->hasRole('admin_staff') && !$agent->isAdmin()) {
                     throw ValidationException::withMessages(['assigned_to' => ['Le destinataire doit être un membre autorisé du personnel administratif.']]);
                 }
