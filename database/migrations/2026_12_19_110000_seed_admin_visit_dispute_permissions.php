@@ -41,7 +41,7 @@ return new class extends Migration
 
     public function down(): void
     {
-        $names = array_column(array_slice(self::PERMISSIONS, 1), 0);
+        $names = array_column(self::PERMISSIONS, 0);
         $ids = DB::table('permissions')->whereIn('name', $names)->pluck('id');
         DB::table('permission_role')->whereIn('permission_id', $ids)->delete();
         DB::table('permissions')->whereIn('name', $names)->delete();
