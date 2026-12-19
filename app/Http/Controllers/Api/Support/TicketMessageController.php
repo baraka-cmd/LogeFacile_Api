@@ -60,7 +60,7 @@ class TicketMessageController extends Controller
                     ->lockForUpdate()
                     ->firstOrFail();
 
-                abort_if($ticket->isClosed(), Response::HTTP_CONFLICT, 'Ce ticket est fermé. Vous ne pouvez plus envoyer de messages.');
+                abort_if($ticket->isClosed(), Response::HTTP_UNPROCESSABLE_ENTITY, 'Ce ticket est fermé. Vous ne pouvez plus envoyer de messages.');
 
                 if ($request->hasFile('attachment')) {
                     $file = $request->file('attachment');
