@@ -31,9 +31,12 @@ class AdminReportController extends Controller
             'support' => 'admin.support.view',
         ];
         $reports = [];
+        $period = null;
         foreach ($domains as $domain => $permission) {
             if ($actor->isAdmin() || $actor->hasPermission($permission)) {
-                $reports[$domain] = $this->reportService->generate($domain, $request->validated(), false, false)['summary'];
+                $report = $this->reportService->generate($domain, $request->validated(), false, false);
+                $reports[$domain] = $report['summary'];
+                $period ??= $report['period'];
             }
         }
 
@@ -45,6 +48,7 @@ class AdminReportController extends Controller
         return response()->json([
             'success' => true,
             'data' => [
+                'period' => $period,
                 'reports' => $reports,
                 'generated_at' => now()->toIso8601String(),
             ],
