@@ -158,6 +158,7 @@ class AdminLegalDocumentController extends Controller
                     'published_at' => null,
                     'reviewed_by' => null,
                     'reviewed_at' => null,
+                'review_note' => null,
                     'is_active' => false,
                 ]);
             } else {
@@ -216,6 +217,59 @@ class AdminLegalDocumentController extends Controller
         return response()->json([
             'success' => true,
             'data' => $this->versionPayload($draft->fresh()),
+        ]);
+    }
+
+    public function requestChanges(Request $request, int $id)
+    {
+        $data = $request->validate([
+            'reason' => ['required', 'string', 'min:5', 'max:2000'],
+        ]);
+
+        $document = LegalDocument::query()->findOrFail($id);
+        $version = $document->versions()
+            ->where('status', 'in_review')
+            ->latest('created_at')
+            ->first();
+
+        if (!$version) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Aucune version n’est en attente de révision.',
+                'code' => 'LEGAL_REVIEW_NOT_FOUND',
+            ], 409);
+        }
+
+        if ($version->changed_by === $request->user()->id && !$request->user()->isAdmin()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'L’auteur ne peut pas demander lui-même les corrections.',
+                'code' => 'LEGAL_REVIEWER_MUST_DIFFER',
+            ], 409);
+        }
+
+        DB::transaction(function () use ($request, $document, $version, $data) {
+            $version->update([
+                'status' => 'draft',
+                'reviewed_by' => $request->user()->id,
+                'reviewed_at' => now(),
+                'review_note' => trim($data['reason']),
+            ]);
+
+            $this->logChange($request, 'request_legal_document_changes', $document, [
+                'version' => $version->version,
+                'status' => 'in_review',
+            ], [
+                'version' => $version->version,
+                'status' => 'draft',
+                'review_note' => trim($data['reason']),
+            ]);
+        });
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Corrections demandées. La version est revenue en brouillon.',
+            'data' => $this->versionPayload($version->fresh()),
         ]);
     }
 
@@ -556,6 +610,7 @@ class AdminLegalDocumentController extends Controller
             'changed_by' => $version->changedBy?->name,
             'reviewed_by' => $version->reviewedBy?->name,
             'reviewed_at' => $version->reviewed_at?->toIso8601String(),
+            'review_note' => $version->review_note,
             'created_at' => $version->created_at?->toIso8601String(),
         ];
     }
