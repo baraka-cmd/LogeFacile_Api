@@ -119,7 +119,6 @@ class AdminReportService
                 'currently_rented' => (clone $current)->where('availability_status', 'rented')->count(),
                 'currently_draft' => (clone $baseListings)->where('status', 'draft')->count(),
                 'currently_pending_moderation' => (clone $baseListings)->where('moderation_status', 'pending')->count(),
-                'currently_suspended_by_moderation' => (clone $baseListings)->where('moderation_status', 'suspended')->count(),
                 'currently_flagged' => (clone $baseListings)->where('moderation_status', 'flagged')->count(),
                 'currently_removed_by_moderation' => (clone $baseListings)->where('moderation_status', 'removed')->count(),
             ],
@@ -129,6 +128,7 @@ class AdminReportService
                 'withdrawals_in_period' => 'Les transitions historiques de retrait volontaire et d’archivage ne sont pas conservées de façon démontrée.',
                 'moderation_removals_in_period' => 'Le statut courant et moderated_at ne permettent pas de reconstituer toutes les transitions historiques.',
                 'historical_availability' => 'Aucun historique complet de disponibilité des annonces n’est disponible.',
+                'moderation_suspension_events' => 'Le modèle ne possède pas de statut distinct de suspension de modération ; le rapport distingue les états pending, flagged et removed existants.',
             ],
             'definitions' => [
                 'published_events' => 'Annonces dont published_at se situe dans la période.',
