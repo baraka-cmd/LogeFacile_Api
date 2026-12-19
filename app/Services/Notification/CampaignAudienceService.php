@@ -63,10 +63,6 @@ class CampaignAudienceService
 
     public function snapshot(NotificationCampaign $campaign): int
     {
-        if ($campaign->deliveries()->exists()) {
-            return $campaign->deliveries()->count();
-        }
-
         $count = 0;
         $this->query($campaign->audience)
             ->select('users.id as id')
