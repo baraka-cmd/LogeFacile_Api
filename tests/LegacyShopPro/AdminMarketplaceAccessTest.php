@@ -21,6 +21,45 @@ class AdminMarketplaceAccessTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_access_editor_uses_catalog_and_rejects_non_assignable_privileges(): void
+    {
+        Permission::create([
+            'name' => 'admin.listings.view',
+            'display_name' => 'Consulter les annonces immobilières',
+            'group' => 'listings',
+            'action' => 'read',
+            'is_active' => true,
+            'is_system' => true,
+        ]);
+        Permission::create([
+            'name' => 'admin.banners.manage',
+            'display_name' => 'Gérer les bannières',
+            'group' => 'banners',
+            'action' => 'manage',
+            'is_active' => true,
+            'is_system' => true,
+        ]);
+
+        Sanctum::actingAs($this->createAdmin());
+
+        $this->getJson('/api/v1/admin/access/permissions')
+            ->assertOk()
+            ->assertJsonFragment([
+                'name' => 'admin.listings.view',
+                'assignable' => true,
+                'legacy' => false,
+            ])
+            ->assertJsonFragment([
+                'name' => 'admin.banners.manage',
+                'assignable' => true,
+            ]);
+
+        $this->putJson('/api/v1/admin/access/staff-role/permissions', [
+            'permission_names' => ['admin.users.manage_permissions'],
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors('permission_names.0');
+    }
+
     public function test_staff_can_view_sellers_only_with_the_matching_permission(): void
     {
         $staff = $this->createStaff(['admin.sellers.view']);
