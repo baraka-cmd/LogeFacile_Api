@@ -63,9 +63,12 @@ class AdminVisitController extends Controller
     {
         Gate::authorize('adminView', $visit);
         AdminLog::log(request()->user(), 'view_visit_details', 'visits', 'Consultation du détail d’une visite.', null, ['visit_id' => $visit->id]);
+        $data = (new AdminVisitResource($this->visits->find($visit, request()->user())))->resolve(request());
+
         return response()->json([
             'success' => true,
-            'data' => (new AdminVisitResource($this->visits->find($visit, request()->user())))->resolve(request()),
+            'data' => $data,
+            'history' => $data['history'] ?? [],
         ]);
     }
 
