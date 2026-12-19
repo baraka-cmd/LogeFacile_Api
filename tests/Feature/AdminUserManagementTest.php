@@ -24,12 +24,14 @@ class AdminUserManagementTest extends TestCase
         Sanctum::actingAs($admin);
 
         $owner = $this->createUser('owner');
+        // Keep the owner fixture's searchable fields free of the tenant's numeric ID.
+        $owner->update(['email' => 'owner-search@example.test']);
         $this->attachRole($owner, 'owner');
         UserProfile::create([
             'user_id' => $owner->id,
             'first_name' => 'Jean',
             'last_name' => 'Kambale',
-            'phone' => '+243990001111',
+            'phone' => '+15550001111',
         ]);
 
         $tenant = $this->createUser('tenant');
