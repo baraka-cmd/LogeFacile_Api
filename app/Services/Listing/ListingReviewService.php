@@ -128,7 +128,7 @@ class ListingReviewService
                     'status' => 'published',
                 ]);
 
-                \\App\\Models\\ListingReviewModerationEvent::create([
+                \App\Models\ListingReviewModerationEvent::create([
                     'listing_review_id' => $review->id,
                     'actor_id' => $tenant->id,
                     'action' => 'published',
@@ -384,7 +384,7 @@ class ListingReviewService
             );
 
             if ($report->wasRecentlyCreated) {
-                \\App\\Models\\ListingReviewModerationEvent::create([
+                \App\Models\ListingReviewModerationEvent::create([
                     'listing_review_id' => $review->id,
                     'listing_review_report_id' => $report->id,
                     'actor_id' => $owner->id,
