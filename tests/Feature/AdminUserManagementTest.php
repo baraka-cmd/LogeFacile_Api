@@ -206,7 +206,7 @@ class AdminUserManagementTest extends TestCase
             ->assertJsonPath('credential_setup', 'reset_link_sent');
 
         $created = User::where('email', 'nouveau-proprietaire@logefacile.test')->firstOrFail();
-        $this->assertTrue(Hash::check($created->password, Hash::make($created->password)) === false);
+        $this->assertFalse(Hash::check('Password-test-123!', $created->password));
         $this->assertDatabaseHas('role_user', [
             'user_id' => $created->id,
             'role_id' => Role::where('name', 'owner')->value('id'),
