@@ -206,6 +206,15 @@ class CheckAdminPanelAccess
         if ($path === 'access/staff-role/permissions' && $method === 'PUT') {
             return 'admin.users.manage_permissions';
         }
+        if ($path === 'access/staff' && $method === 'GET') {
+            return 'admin.users.manage_roles';
+        }
+        if (preg_match('#^access/roles(?:/[^/]+)?$#', $path)) {
+            return 'admin.users.manage_roles';
+        }
+        if (preg_match('#^access/staff/[^/]+/roles$#', $path) && $method === 'PUT') {
+            return 'admin.users.manage_roles';
+        }
 
         if (preg_match('#^users(?:/stats(?:/count|/by-role)?|/recent)?$#', $path) && $method === 'GET') {
             return 'admin.users.view';
