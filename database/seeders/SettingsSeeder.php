@@ -33,6 +33,13 @@ class SettingsSeeder extends Seeder
             ['key' => 'facebook_url', 'value' => null, 'group' => 'social', 'type' => 'string', 'is_public' => true],
             ['key' => 'instagram_url', 'value' => null, 'group' => 'social', 'type' => 'string', 'is_public' => true],
             ['key' => 'whatsapp_number', 'value' => null, 'group' => 'social', 'type' => 'string', 'is_public' => true],
+            ['key' => 'real_estate.allowed_currencies', 'value' => json_encode(['USD', 'CDF']), 'group' => 'real_estate', 'type' => 'json', 'description' => 'Devises acceptées pour les nouvelles annonces.', 'is_public' => true],
+            ['key' => 'real_estate.max_listing_images', 'value' => '8', 'group' => 'real_estate', 'type' => 'integer', 'description' => 'Nombre maximal de photos par logement.', 'is_public' => true],
+            ['key' => 'real_estate.max_image_size_kb', 'value' => '5120', 'group' => 'real_estate', 'type' => 'integer', 'description' => 'Taille maximale autorisée par photo en kilo-octets.', 'is_public' => true],
+            ['key' => 'real_estate.minimum_title_length', 'value' => '5', 'group' => 'real_estate', 'type' => 'integer', 'description' => 'Longueur minimale du titre pour publier une annonce.', 'is_public' => true],
+            ['key' => 'real_estate.minimum_description_length', 'value' => '10', 'group' => 'real_estate', 'type' => 'integer', 'description' => 'Longueur minimale de la description pour publier une annonce.', 'is_public' => true],
+            ['key' => 'real_estate.require_photo_for_publication', 'value' => '1', 'group' => 'real_estate', 'type' => 'boolean', 'description' => 'Exiger au moins une photo pour publier un logement.', 'is_public' => true],
+            ['key' => 'real_estate.visit_request_validity_hours', 'value' => '48', 'group' => 'real_estate', 'type' => 'integer', 'description' => 'Validité initiale des nouvelles demandes de visite, en heures.', 'is_public' => false],
         ];
 
         Setting::whereIn('key', [
