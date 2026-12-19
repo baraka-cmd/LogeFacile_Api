@@ -67,7 +67,7 @@ Le code n'active pas lui-même un worker de production. L'environnement doit dé
 php artisan queue:work database --queue=default --tries=3 --timeout=120
 ```
 
-Le cron Laravel doit appeler `php artisan schedule:run` chaque minute. Vérifier avec `php artisan schedule:list` que `notifications:dispatch-scheduled-campaigns` est enregistré. Configurer et surveiller `failed_jobs`.
+Le cron Laravel doit appeler `php artisan schedule:run` chaque minute. Le commutateur d'arrêt d'urgence `NOTIFICATION_CAMPAIGNS_ENABLED=false` bloque les nouveaux envois, la planification et les reprises, et interrompt les lots actifs au prochain destinataire. Après réactivation, le scheduler récupère les campagnes restées bloquées. Vérifier avec `php artisan schedule:list` que `notifications:dispatch-scheduled-campaigns` est enregistré. Configurer et surveiller `failed_jobs`.
 
 Aucun fichier de déploiement/worker propre à l'hébergeur n'a été trouvé dans le dépôt au moment de l'audit. L'exécution en production ne peut donc pas être déclarée validée depuis le seul code source.
 
