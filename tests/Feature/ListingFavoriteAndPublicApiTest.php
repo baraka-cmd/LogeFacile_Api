@@ -62,6 +62,28 @@ class ListingFavoriteAndPublicApiTest extends TestCase
         $this->legacyClient->roles()->attach($clientRole);
     }
 
+    public function test_suspended_verified_owner_listings_are_hidden_from_the_public_catalog(): void
+    {
+        $listing = Listing::create([
+            'owner_id' => $this->owner->id,
+            'title' => 'Maison propriétaire suspendu',
+            'property_type' => 'house',
+            'neighborhood' => 'Mabanga',
+            'monthly_rent' => 190,
+            'currency' => 'USD',
+            'bedrooms' => 3,
+            'description' => 'Annonce d’un compte suspendu.',
+            'status' => 'published',
+            'availability_status' => 'available',
+        ]);
+
+        $this->owner->update(['account_status' => 'suspended']);
+
+        $this->getJson('/api/v1/annonces')
+            ->assertOk()
+            ->assertJsonMissing(['id' => $listing->id]);
+    }
+
     public function test_new_pending_reverification_supersedes_the_previous_public_approval(): void
     {
         $listing = Listing::create([
