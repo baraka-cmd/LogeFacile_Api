@@ -338,6 +338,25 @@ class CheckAdminPanelAccess
             return 'admin.notifications.manage';
         }
 
+        if ($path === 'reports/overview') {
+            return 'admin.dashboard.view';
+        }
+        if ($path === 'reports/users') {
+            return 'admin.users.view';
+        }
+        if ($path === 'reports/listings') {
+            return 'admin.listings.view';
+        }
+        if ($path === 'reports/visits') {
+            return 'admin.visits.view';
+        }
+        if ($path === 'reports/reviews') {
+            return 'admin.listing_reviews.view';
+        }
+        if ($path === 'reports/support') {
+            return 'admin.support.view';
+        }
+
         if (preg_match('#^dashboard/(?:sales-report|performance)$#', $path)) {
             return 'admin.reports.financial';
         }
