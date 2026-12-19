@@ -5,6 +5,7 @@ namespace App\Services\Support;
 use App\Models\Admin\AdminLog;
 use App\Models\Support\SupportTicket;
 use App\Models\User;
+use App\Services\NotificationService;
 use Illuminate\Support\Facades\DB;
 use Symfony\Component\HttpFoundation\Response;
 
@@ -22,7 +23,8 @@ class SupportTicketWorkflowService
 
     public function assign(User $actor, int $ticketId, ?int $agentId): SupportTicket
     {
-        return DB::transaction(function () use ($actor, $ticketId, $agentId) {
+        $oldStatus = null;
+        $ticket = DB::transaction(function () use ($actor, $ticketId, $agentId, &$oldStatus) {
             $ticket = SupportTicket::query()->lockForUpdate()->findOrFail($ticketId);
             abort_if(in_array($ticket->status, ['resolved', 'closed'], true), Response::HTTP_CONFLICT, 'Un ticket résolu ou fermé doit être rouvert avant réaffectation.');
 
@@ -61,6 +63,16 @@ class SupportTicketWorkflowService
 
             return $ticket->fresh()->load(['user.profile', 'listing.image', 'visit.listing', 'latestMessage.user.profile', 'assignedAgent.profile']);
         });
+
+        if ($oldStatus !== null && $oldStatus !== $ticket->status) {
+            try {
+                app(NotificationService::class)->notifySupportTicketStatusChanged($ticket, $oldStatus, $ticket->status);
+            } catch (\\Throwable $notificationException) {
+                report($notificationException);
+            }
+        }
+
+        return $ticket;
     }
 
     public function updatePriority(User $actor, int $ticketId, string $priority, ?string $reason): SupportTicket
@@ -89,7 +101,8 @@ class SupportTicketWorkflowService
 
     public function updateStatus(User $actor, int $ticketId, string $newStatus, ?string $reason): SupportTicket
     {
-        return DB::transaction(function () use ($actor, $ticketId, $newStatus, $reason) {
+        $oldStatus = null;
+        $ticket = DB::transaction(function () use ($actor, $ticketId, $newStatus, $reason, &$oldStatus) {
             $ticket = SupportTicket::query()->lockForUpdate()->findOrFail($ticketId);
             $oldStatus = $ticket->status;
 
@@ -130,6 +143,16 @@ class SupportTicketWorkflowService
 
             return $ticket->fresh()->load(['user.profile', 'listing.image', 'visit.listing', 'latestMessage.user.profile', 'assignedAgent.profile']);
         });
+
+        if ($oldStatus !== null && $oldStatus !== $ticket->status) {
+            try {
+                app(NotificationService::class)->notifySupportTicketStatusChanged($ticket, $oldStatus, $ticket->status);
+            } catch (\\Throwable $notificationException) {
+                report($notificationException);
+            }
+        }
+
+        return $ticket;
     }
 
     private function logTicketAction(
