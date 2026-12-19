@@ -79,7 +79,7 @@ class AdminListingReviewService
                 'owner.profile',
                 'images',
                 'response.owner.profile',
-                'response.revisions',
+                'response.revisions.owner.profile',
                 'reports.reporter.profile',
                 'moderationEvents.actor',
                 'moderationEvents.report',
