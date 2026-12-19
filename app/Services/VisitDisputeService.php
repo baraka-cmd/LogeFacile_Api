@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class VisitDisputeService
 {
@@ -200,26 +201,43 @@ class VisitDisputeService
     {
         $this->ensureOpen($dispute);
         abort_unless(in_array($actor->id, [$dispute->visit->tenant_id, $dispute->visit->owner_id], true), 403);
-        $path = $file->store('private/visit-disputes/'.$dispute->id, 'local');
-        if (!$path) throw new \RuntimeException('Le stockage de la preuve a échoué.');
-        $evidence = VisitDisputeEvidence::create([
-            'dispute_id' => $dispute->id, 'submitted_by' => $actor->id,
-            'storage_disk' => 'local', 'storage_path' => $path,
-            'original_name' => Str::limit(basename($file->getClientOriginalName()), 255, ''),
-            'mime_type' => (string) $file->getMimeType(), 'size' => (int) $file->getSize(),
-            'created_at' => now(),
-        ]);
-        $this->event($dispute, $actor, 'evidence_added', null, ['evidence_id' => $evidence->id]);
-        $notifyUserId = $dispute->assigned_to ?: $dispute->opened_by;
-        if ($notifyUserId && $notifyUserId !== $actor->id) {
-            $this->notifications->notifyVisitDisputeUpdate(
-                $dispute, (int) $notifyUserId, 'evidence_received',
-                'Nouvelle preuve reçue',
-                'Un participant a ajouté une pièce justificative à un dossier de contestation.',
-                ['evidence_id' => $evidence->id],
-            );
+
+        $path = $file->store('visit-disputes/'.$dispute->id, 'local');
+        if (!$path) {
+            throw new \RuntimeException('Le stockage privé de la preuve a échoué.');
         }
-        return $evidence;
+
+        try {
+            return DB::transaction(function () use ($dispute, $actor, $file, $path) {
+                $locked = VisitDispute::query()->lockForUpdate()->findOrFail($dispute->id);
+                $this->ensureOpen($locked);
+                abort_unless(in_array($actor->id, [$locked->visit->tenant_id, $locked->visit->owner_id], true), 403);
+
+                $evidence = VisitDisputeEvidence::create([
+                    'dispute_id' => $locked->id, 'submitted_by' => $actor->id,
+                    'storage_disk' => 'local', 'storage_path' => $path,
+                    'original_name' => Str::limit(basename($file->getClientOriginalName()), 255, ''),
+                    'mime_type' => (string) $file->getMimeType(), 'size' => (int) $file->getSize(),
+                    'created_at' => now(),
+                ]);
+                $this->event($locked, $actor, 'evidence_added', null, ['evidence_id' => $evidence->id]);
+
+                $notifyUserId = $locked->assigned_to ?: $locked->opened_by;
+                if ($notifyUserId && $notifyUserId !== $actor->id) {
+                    $this->notifications->notifyVisitDisputeUpdate(
+                        $locked, (int) $notifyUserId, 'evidence_received',
+                        'Nouvelle preuve reçue',
+                        'Un participant a ajouté une pièce justificative à un dossier de contestation.',
+                        ['evidence_id' => $evidence->id],
+                    );
+                }
+
+                return $evidence;
+            });
+        } catch (Throwable $exception) {
+            Storage::disk('local')->delete($path);
+            throw $exception;
+        }
     }
 
     public function resolve(VisitDispute $dispute, User $actor, string $resolution, string $reason): VisitDispute
