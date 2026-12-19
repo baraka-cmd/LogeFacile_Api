@@ -77,7 +77,6 @@ class AdminVisitDisputeController extends Controller
 
     public function forVisit(Visit $visit): JsonResponse
     {
-        Gate::authorize('adminView', $visit);
         Gate::authorize('viewAny', VisitDispute::class);
         $rows = $visit->disputes()->with(['opener', 'assignee'])->latest()->paginate(20);
         return response()->json([
