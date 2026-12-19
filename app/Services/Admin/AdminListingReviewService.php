@@ -61,6 +61,8 @@ class AdminListingReviewService
             'unreported_reviews' => (clone $reviews)->whereDoesntHave('reports')->count(),
             'negative_reviews' => (clone $reviews)->whereBetween('rating', [1, 2])->count(),
             'recent_reviews' => (clone $reviews)->where('created_at', '>=', now()->subDays(7))->count(),
+            'new_reports' => ListingReviewReport::query()->where('status', 'open')->count(),
+            'under_review_reports' => ListingReviewReport::query()->where('status', 'under_review')->count(),
             'open_reports' => ListingReviewReport::query()
                 ->whereIn('status', ['open', 'under_review', 'escalated'])->count(),
             'resolved_reports' => ListingReviewReport::query()->where('status', 'resolved')->count(),
