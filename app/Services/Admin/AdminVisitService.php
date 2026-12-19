@@ -16,6 +16,8 @@ class AdminVisitService
         $summary = [
             'total' => (clone $base)->count(),
             'pending' => (clone $base)->where('status', 'pending')->count(),
+            'awaiting_tenant_confirmation' => (clone $base)->where('status', 'awaiting_tenant_confirmation')->count(),
+            'reschedule_pending' => (clone $base)->where('status', 'reschedule_pending')->count(),
             'confirmed' => (clone $base)->where('status', 'confirmed')->count(),
             'completed' => (clone $base)->where('status', 'completed')->count(),
             'cancelled' => (clone $base)->where('status', 'cancelled')->count(),
