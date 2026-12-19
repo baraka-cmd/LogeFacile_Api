@@ -192,6 +192,11 @@ class User extends Authenticatable
         return $this->hasMany(OwnerVerificationCase::class, 'owner_id');
     }
 
+    public function latestOwnerVerificationCase(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(OwnerVerificationCase::class, 'owner_id')->latestOfMany('id');
+    }
+
     public function visitsAsTenant()
     {
         return $this->hasMany(Visit::class, 'tenant_id');
