@@ -48,7 +48,7 @@ class AdminSupportController extends Controller
             'search' => ['nullable', 'string', 'max:120'],
             'status' => ['nullable', 'string', 'in:open,pending,in_progress,waiting_user,resolved,closed,reopened'],
             'priority' => ['nullable', 'string', 'in:low,medium,high,urgent'],
-            'category' => ['nullable', 'string', 'in:listing_problem,fraud_suspicion,owner_problem,account_problem,favorite_problem,visit_problem,technical_problem,other'],
+            'category' => ['nullable', 'string', 'in:listing_problem,fraud_suspicion,owner_problem,account_problem,favorite_problem,visit_problem,technical_problem,other,order,payment,delivery,product,account,technical'],
             'assigned_to' => ['nullable', 'integer', 'exists:users,id'],
             'unassigned_only' => ['nullable', 'boolean'],
             'urgent_only' => ['nullable', 'boolean'],
