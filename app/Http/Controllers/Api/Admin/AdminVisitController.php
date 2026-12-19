@@ -16,8 +16,9 @@ class AdminVisitController extends Controller
 {
     public function __construct(private readonly AdminVisitService $visits) {}
 
-    public function stats(Request $request): JsonResponse
+    public function stats(?Request $request = null): JsonResponse
     {
+        $request ??= request();
         Gate::authorize('adminViewAny', Visit::class);
         $result = $this->visits->paginate([], $request->user());
 
