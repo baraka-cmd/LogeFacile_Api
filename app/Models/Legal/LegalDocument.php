@@ -35,6 +35,7 @@ class LegalDocument extends Model
         'title',
         'slug',
         'type',
+        'audience',
         'content',
         'version',
         'published_at',
