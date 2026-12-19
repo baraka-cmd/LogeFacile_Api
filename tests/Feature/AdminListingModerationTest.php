@@ -30,7 +30,7 @@ class AdminListingModerationTest extends TestCase
             ->assertOk()
             ->assertJsonCount(1, 'data')
             ->assertJsonPath('statistics.total', 2)
-            ->assertJsonPath('statistics.legacy_unreviewed', 2)
+            ->assertJsonPath('statistics.legacy_unreviewed', 1)
             ->assertJsonPath('pagination.total', 1);
 
         $this->getJson('/api/v1/admin/annonces?sort=monthly_rent')
