@@ -59,6 +59,7 @@ final class PlatformSettingRegistry
         'real_estate.minimum_description_length' => ['domain' => 'real_estate', 'label' => 'Longueur minimale de la description', 'type' => 'integer', 'default' => 10, 'public' => true, 'min' => 10, 'max' => 10000, 'impact' => 'new_publications'],
         'real_estate.require_photo_for_publication' => ['domain' => 'real_estate', 'label' => 'Exiger une photo pour publier', 'type' => 'boolean', 'default' => true, 'public' => true, 'impact' => 'new_publications'],
         'real_estate.visit_request_validity_hours' => ['domain' => 'real_estate', 'label' => 'Validité initiale d’une demande de visite (heures)', 'type' => 'integer', 'default' => 48, 'public' => false, 'min' => 1, 'max' => 168, 'impact' => 'new_visits'],
+        'real_estate.visit_response_target_hours' => ['domain' => 'real_estate', 'label' => 'Délai indicatif de réponse (heures)', 'type' => 'integer', 'default' => 24, 'public' => false, 'min' => 1, 'max' => 168, 'impact' => 'metrics_only'],
 
         'contact_email' => ['domain' => 'communication', 'label' => 'Adresse e-mail officielle', 'type' => 'string', 'default' => null, 'public' => true, 'format' => 'email', 'max' => 254, 'impact' => 'immediate'],
         'contact_phone' => ['domain' => 'communication', 'label' => 'Téléphone officiel', 'type' => 'string', 'default' => null, 'public' => true, 'max' => 40, 'format' => 'phone', 'impact' => 'immediate'],
