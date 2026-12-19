@@ -11,9 +11,11 @@ use App\Http\Resources\Api\Admin\ListingReportResource;
 use App\Models\Listing;
 use App\Services\AdminListingService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 
 class AdminListingController extends Controller
 {
+    use AuthorizesRequests;
     public function __construct(private readonly AdminListingService $service)
     {
     }
