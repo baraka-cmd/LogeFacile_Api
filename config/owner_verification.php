@@ -3,6 +3,8 @@
 return [
     'disk' => env('OWNER_VERIFICATION_DISK', 'local'),
     'max_file_kilobytes' => (int) env('OWNER_VERIFICATION_MAX_FILE_KB', 5120),
+    'max_documents_per_case' => (int) env('OWNER_VERIFICATION_MAX_DOCUMENTS', 20),
+    'max_total_kilobytes' => (int) env('OWNER_VERIFICATION_MAX_TOTAL_KB', 51200),
     'clamav_binary' => env('OWNER_VERIFICATION_CLAMAV_BINARY'),
     'allowed_mimes' => ['image/jpeg', 'image/png', 'application/pdf'],
     'document_types' => [
