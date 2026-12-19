@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Listing;
+use App\Models\Admin\Setting;
 use App\Models\Support\Notification;
 use App\Models\User;
 use App\Models\User\UserNotificationPreference;
