@@ -19,7 +19,14 @@ class SettingManagementService
         mixed $value,
         ?string $effectiveAt = null,
         ?string $reason = null,
+        ?string $expectedUpdatedAt = null,
     ): Setting {
+        $setting = Setting::query()->whereKey($setting->getKey())->lockForUpdate()->firstOrFail();
+        if ($expectedUpdatedAt !== null && $setting->updated_at !== null
+            && ! Carbon::parse($expectedUpdatedAt)->equalTo($setting->updated_at)) {
+            abort(409, 'Ce paramètre a été modifié par un autre administrateur. Rechargez sa valeur avant de réessayer.');
+        }
+
         PlatformSettingRegistry::validate($setting, $value);
 
         $serializedValue = is_array($value) || is_object($value)
