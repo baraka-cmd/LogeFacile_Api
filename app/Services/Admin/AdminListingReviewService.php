@@ -240,7 +240,8 @@ class AdminListingReviewService
 
             $oldReviewStatus = $review->status;
             $newReviewStatus = $oldReviewStatus;
-            $reportStatus = $report->status;
+            $oldReportStatus = $report->status;
+            $reportStatus = $oldReportStatus;
             $resolvedAt = null;
 
             if ($decision === 'start_review') {
@@ -300,7 +301,7 @@ class AdminListingReviewService
                 'old_review_status' => $oldReviewStatus,
                 'new_review_status' => $review->status,
                 'old_report_status' => $oldReportStatus,
-                'new_report_status' => $report->status,
+                'new_report_status' => $reportStatus,
             ];
         });
 
