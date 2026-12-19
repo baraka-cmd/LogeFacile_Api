@@ -603,11 +603,11 @@ class AdminSettingController extends Controller
                 'message' => 'Cache effacé avec succès',
             ], 200);
 
-        } catch (\Exception $e) {
+        } catch (\Throwable) {
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de l\'effacement du cache',
-                'error' => $e->getMessage(),
+                'code' => 'SETTINGS_CACHE_OPERATION_FAILED',
             ], 500);
         }
     }
