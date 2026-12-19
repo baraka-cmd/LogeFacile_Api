@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Models\Support\Notification;
 use App\Models\User;
 use App\Models\Visit;
 use App\Models\VisitDispute;
@@ -17,6 +16,8 @@ use Illuminate\Validation\ValidationException;
 
 class VisitDisputeService
 {
+    public function __construct(private readonly NotificationService $notifications) {}
+
     public function openByAdmin(Visit $visit, User $actor, array $data): VisitDispute
     {
         $subjectId = $data['subject_user_id'] ?? null;
@@ -36,6 +37,13 @@ class VisitDisputeService
                 'contested_event_ids' => $eventIds,
             ]);
             $this->event($dispute, $actor, 'opened_by_administration', null, ['status' => 'open'], $data['description']);
+            foreach ([$visit->tenant_id, $visit->owner_id] as $recipientId) {
+                $this->notifications->notifyVisitDisputeUpdate(
+                    $dispute, (int) $recipientId, 'opened_by_admin',
+                    'Incident de visite en cours d’examen',
+                    'L’administration a ouvert un dossier concernant une visite à laquelle vous participez.',
+                );
+            }
             return $dispute->fresh(['visit', 'events']);
         });
     }
@@ -61,13 +69,11 @@ class VisitDisputeService
             ]);
             $this->event($dispute, $actor, 'opened', null, ['status' => 'open'], $data['description']);
             $recipientId = $dispute->subject_user_id;
-            Notification::create([
-                'user_id' => $recipientId, 'title' => 'Contestation liée à une visite',
-                'body' => 'Une contestation a été ouverte au sujet d’une visite à laquelle vous participez.',
-                'data' => ['visit_dispute_id' => $dispute->id], 'type' => 'system',
-                'target_type' => 'visit_dispute', 'target_id' => (string) $dispute->id,
-                'is_read' => false, 'is_active' => true, 'received_at' => now(),
-            ]);
+            $this->notifications->notifyVisitDisputeUpdate(
+                $dispute, (int) $recipientId, 'opened',
+                'Contestation liée à une visite',
+                'Une contestation a été ouverte au sujet d’une visite à laquelle vous participez.',
+            );
             return $dispute->fresh(['visit', 'messages', 'events']);
         });
     }
@@ -104,13 +110,12 @@ class VisitDisputeService
             $locked->status = 'awaiting_response';
             $locked->save();
             $this->event($locked, $actor, 'explanation_requested', $old, ['status' => $locked->status, 'message_id' => $message->id]);
-            Notification::create([
-                'user_id' => $recipient->id, 'title' => 'Explications demandées',
-                'body' => 'L’administration demande des précisions au sujet d’une visite.',
-                'data' => ['visit_dispute_id' => $locked->id, 'message_id' => $message->id],
-                'type' => 'system', 'target_type' => 'visit_dispute', 'target_id' => (string) $locked->id,
-                'is_read' => false, 'is_active' => true, 'received_at' => now(),
-            ]);
+            $this->notifications->notifyVisitDisputeUpdate(
+                $locked, $recipient->id, 'explanation_requested',
+                'Explications demandées',
+                'L’administration demande des précisions au sujet d’une visite.',
+                ['message_id' => $message->id],
+            );
             return $message->fresh(['sender', 'recipient']);
         });
     }
@@ -154,13 +159,12 @@ class VisitDisputeService
             $locked->status = 'awaiting_evidence';
             $locked->save();
             $this->event($locked, $actor, 'evidence_requested', $old, ['status' => $locked->status, 'message_id' => $message->id]);
-            Notification::create([
-                'user_id' => $recipient->id, 'title' => 'Preuve complémentaire demandée',
-                'body' => 'L’administration demande un élément complémentaire pour une contestation.',
-                'data' => ['visit_dispute_id' => $locked->id, 'message_id' => $message->id],
-                'type' => 'system', 'target_type' => 'visit_dispute', 'target_id' => (string) $locked->id,
-                'is_read' => false, 'is_active' => true, 'received_at' => now(),
-            ]);
+            $this->notifications->notifyVisitDisputeUpdate(
+                $locked, $recipient->id, 'evidence_requested',
+                'Preuve complémentaire demandée',
+                'L’administration demande un élément complémentaire pour une contestation.',
+                ['message_id' => $message->id],
+            );
             return $message->fresh(['sender', 'recipient']);
         });
     }
@@ -173,6 +177,13 @@ class VisitDisputeService
             $old = ['status' => $locked->status];
             $locked->forceFill(['status' => 'dismissed', 'resolution_reason' => $reason, 'resolved_by' => $actor->id, 'resolved_at' => now()])->save();
             $this->event($locked, $actor, 'dismissed', $old, ['status' => 'dismissed', 'resolved_by' => $actor->id], $reason);
+            foreach ([$locked->visit->tenant_id, $locked->visit->owner_id] as $recipientId) {
+                $this->notifications->notifyVisitDisputeUpdate(
+                    $locked, (int) $recipientId, 'dismissed',
+                    'Contestation clôturée',
+                    'L’administration a clôturé le dossier de contestation.',
+                );
+            }
             return $locked->fresh(['visit', 'resolver', 'events']);
         });
     }
@@ -209,13 +220,11 @@ class VisitDisputeService
                 'resolved_by' => $actor->id, 'resolved_at' => $locked->resolved_at?->toISOString(),
             ], $reason);
             foreach ([$locked->visit->tenant_id, $locked->visit->owner_id] as $recipientId) {
-                Notification::create([
-                    'user_id' => $recipientId, 'title' => 'Décision sur une contestation de visite',
-                    'body' => 'Une décision administrative a été enregistrée pour une visite.',
-                    'data' => ['visit_dispute_id' => $locked->id], 'type' => 'system',
-                    'target_type' => 'visit_dispute', 'target_id' => (string) $locked->id,
-                    'is_read' => false, 'is_active' => true, 'received_at' => now(),
-                ]);
+                $this->notifications->notifyVisitDisputeUpdate(
+                    $locked, (int) $recipientId, 'resolved',
+                    'Décision sur une contestation de visite',
+                    'Une décision administrative a été enregistrée pour une visite.',
+                );
             }
             return $locked->fresh(['visit', 'resolver', 'events']);
         });
@@ -232,6 +241,13 @@ class VisitDisputeService
             $old = ['status' => $locked->status, 'escalated_to' => $locked->escalated_to];
             $locked->forceFill(['status' => 'escalated', 'escalated_to' => $recipient?->id])->save();
             $this->event($locked, $actor, 'escalated', $old, ['status' => 'escalated', 'escalated_to' => $locked->escalated_to], $reason);
+            foreach ([$locked->visit->tenant_id, $locked->visit->owner_id] as $recipientId) {
+                $this->notifications->notifyVisitDisputeUpdate(
+                    $locked, (int) $recipientId, 'escalated',
+                    'Contestation transmise à un niveau supérieur',
+                    'Votre dossier de contestation a été transmis pour un examen complémentaire.',
+                );
+            }
             return $locked->fresh(['visit', 'assignee']);
         });
     }
