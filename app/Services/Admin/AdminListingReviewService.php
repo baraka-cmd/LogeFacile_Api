@@ -96,6 +96,7 @@ class AdminListingReviewService
     {
         $query = ListingReviewReport::query()->with([
             'reporter.profile',
+            'moderationEvents.actor.profile',
             'review' => fn ($builder) => $builder->with(['tenant.profile', 'owner.profile']),
             'review.listing' => fn ($builder) => $builder->withTrashed()->with('owner.profile'),
         ]);
