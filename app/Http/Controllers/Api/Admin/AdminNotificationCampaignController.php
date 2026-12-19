@@ -22,7 +22,7 @@ class AdminNotificationCampaignController extends Controller
         $this->requireCampaignView($request);
         $filters = $request->validate([
             'status' => ['nullable', 'in:draft,review_pending,scheduled,processing,sending,sent,partially_sent,partial,failed,cancelled'],
-            'audience' => ['nullable', 'in:all,tenant,owner'],
+            'audience' => ['nullable', 'in:all,tenant,owner,client,seller'],
             'search' => ['nullable', 'string', 'max:120'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
             'page' => ['nullable', 'integer', 'min:1'],
@@ -400,7 +400,9 @@ class AdminNotificationCampaignController extends Controller
     {
         $user = $request->user();
         abort_unless($user && ($user->isAdmin()
-            || $user->hasPermission('admin.notifications.broadcast')),
+            || $user->hasPermission('admin.notifications.broadcast')
+            || $user->hasPermission('admin.notifications.campaigns.manage')
+            || $user->hasPermission('admin.notifications.manage')),
             Response::HTTP_FORBIDDEN, 'Vous ne disposez pas de la permission nécessaire.');
     }
 
