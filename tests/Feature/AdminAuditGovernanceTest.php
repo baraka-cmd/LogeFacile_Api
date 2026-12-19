@@ -85,6 +85,8 @@ class AdminAuditGovernanceTest extends TestCase
             'description' => 'Événement append-only.',
         ]);
 
+        $blockedAttempts = 0;
+
         foreach ([
             fn () => $log->update(['description' => 'Tentative de modification.']),
             fn () => $log->delete(),
@@ -93,11 +95,12 @@ class AdminAuditGovernanceTest extends TestCase
         ] as $attempt) {
             try {
                 $attempt();
-                $this->fail('Un enregistrement d’audit ne doit pas être modifiable ou supprimable.');
             } catch (\LogicException) {
-                // Les journaux et événements sont conservés en ajout uniquement.
+                $blockedAttempts++;
             }
         }
+
+        $this->assertSame(4, $blockedAttempts, 'Les journaux et événements doivent rester en ajout uniquement.');
     }
 
     public function test_non_admin_staff_cannot_read_audit_details_without_audit_permission(): void
