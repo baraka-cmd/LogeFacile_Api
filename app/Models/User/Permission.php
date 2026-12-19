@@ -86,6 +86,7 @@ class Permission extends Model
             'assign' => 'Affecter',
             'priority' => 'Modifier la priorité',
             'view_sensitive' => 'Consulter les données sensibles',
+            'view_attachments' => 'Consulter les pièces jointes',
             default => $this->action ?? 'Autre',
         };
     }
