@@ -232,13 +232,14 @@ class AdminGovernanceWorkflowTest extends TestCase
         );
         $owner = $this->createUser('legal-owner');
         $owner->roles()->attach($ownerRole);
-        Sanctum::actingAs($owner);
-        $this->getJson('/api/v1/legal/document/type/owner_verification_policy')
+        $ownerToken = $owner->createToken('legal-owner-audience-test')->plainTextToken;
+        $this->withToken($ownerToken)->getJson('/api/v1/legal/document/type/owner_verification_policy')
             ->assertOk()
             ->assertJsonPath('data.audience', 'owner');
 
-        Sanctum::actingAs($this->createClient());
-        $this->getJson('/api/v1/legal/document/type/owner_verification_policy')
+        $tenant = $this->createClient();
+        $tenantToken = $tenant->createToken('legal-tenant-audience-test')->plainTextToken;
+        $this->withToken($tenantToken)->getJson('/api/v1/legal/document/type/owner_verification_policy')
             ->assertNotFound();
     }
 
