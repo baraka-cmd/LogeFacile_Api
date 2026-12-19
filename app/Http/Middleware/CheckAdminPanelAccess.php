@@ -76,6 +76,9 @@ class CheckAdminPanelAccess
             return 'moderate-review';
         }
 
+        if ($path === 'owner-verifications/agents' && $method === 'GET') {
+            return 'admin.owners.verification.assign';
+        }
         if (preg_match('#^owner-verifications(?:/stats)?$#', $path) && $method === 'GET') {
             return 'admin.owners.verification.view';
         }
