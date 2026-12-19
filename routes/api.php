@@ -34,6 +34,7 @@ use App\Http\Controllers\Api\Listing\PublicListingController;
 use App\Http\Controllers\Api\Listing\ListingReportController;
 use App\Http\Controllers\Api\Admin\AdminListingReportController;
 use App\Http\Controllers\Api\Listing\ListingReviewController;
+use App\Http\Controllers\Api\Listing\ListingReviewImageController;
 use App\Http\Controllers\Api\Listing\PublicOwnerController;
 use App\Http\Controllers\Api\Admin\AdminDashboardController;
 use App\Http\Controllers\Api\Admin\AdminListingController;
@@ -85,6 +86,12 @@ Route::prefix('v1')->group(function () {
     Route::get('/proprietaires/{owner}', [PublicOwnerController::class, 'show'])
         ->whereNumber('owner')
         ->middleware('throttle:60,1');
+
+    // ============ MÉDIAS DES AVIS IMMOBILIERS ============
+    Route::get('/listing-review-images/{image}', [ListingReviewImageController::class, 'show'])
+        ->whereNumber('image')
+        ->middleware('throttle:60,1')
+        ->name('listing-review-images.show');
 
     // ============ ANNONCES IMMOBILIÈRES (PUBLIC) ============
     Route::prefix('annonces')->group(function () {
@@ -283,6 +290,11 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'user.active'])->group(function
                 ->middleware('throttle:10,1');
         });
 
+    // ============ SIGNALEMENTS D'AVIS IMMOBILIERS ============
+    Route::post('/listing-reviews/{review}/reports', [ListingReviewController::class, 'report'])
+        ->whereNumber('review')
+        ->middleware(['role:tenant,client,owner', 'throttle:5,1']);
+
     // ============ AVIS DES LOGEMENTS DU PROPRIÉTAIRE ============
     Route::prefix('owner/reviews')
         ->middleware('role:owner')
@@ -478,8 +490,9 @@ Route::prefix('v1/admin')->middleware(['auth:sanctum', 'user.active', 'admin.pan
 
     Route::prefix('listing-review-reports')->group(function () {
         Route::get('/', [AdminListingReviewController::class, 'reports']);
-        Route::post('/{report}/resolve', [AdminListingReviewController::class, 'resolve'])
-            ->whereNumber('report');
+        Route::get('/{report}', [AdminListingReviewController::class, 'reportDetail'])->whereNumber('report');
+        Route::post('/{report}/resolve', [AdminListingReviewController::class, 'resolve'])->whereNumber('report');
+        Route::patch('/{report}/resolve', [AdminListingReviewController::class, 'resolve'])->whereNumber('report');
     });
 
     Route::get('/listing-reviews', [AdminListingReviewController::class, 'index']);
