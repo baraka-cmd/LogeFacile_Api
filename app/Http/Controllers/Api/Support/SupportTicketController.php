@@ -50,7 +50,7 @@ class SupportTicketController extends Controller
 
         try {
             $query = SupportTicket::query()
-                ->with(['latestMessage', 'listing.image', 'visit'])
+                ->with(['latestMessage', 'listing.image', 'visit.listing'])
                 ->withCount('messages')
                 ->withCount(['messages as unread_admin_messages_count' => fn ($messages) => $messages
                     ->where('sender_type', 'admin')
