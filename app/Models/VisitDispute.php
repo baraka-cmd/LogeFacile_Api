@@ -10,7 +10,7 @@ class VisitDispute extends Model
 {
     public const STATUSES = [
         'open', 'under_review', 'awaiting_response', 'awaiting_evidence',
-        'resolved', 'dismissed', 'escalated',
+        'resolved', 'dismissed',
     ];
 
     public const CATEGORIES = [
