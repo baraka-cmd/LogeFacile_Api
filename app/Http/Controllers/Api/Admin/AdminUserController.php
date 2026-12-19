@@ -35,6 +35,7 @@ class AdminUserController extends Controller
             'search' => ['nullable', 'string', 'max:120'],
             'role' => ['nullable', 'string', 'in:admin,admin_staff,seller,owner,client,tenant,delivery_driver'],
             'profile_type' => ['nullable', 'string', 'in:owner,tenant'],
+            // Les comptes Soft Deletes ne sont inclus que via le filtre explicite `deleted`.
             'status' => ['nullable', 'string', 'in:active,inactive,deactivated,suspended,banned,deleted'],
             'needs_attention' => ['nullable', 'boolean'],
             'sort_by' => ['nullable', 'string', 'in:id,created_at,name,email,last_login_at'],
