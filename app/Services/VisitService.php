@@ -7,6 +7,7 @@ use App\Models\Support\Notification;
 use App\Models\User;
 use App\Models\User\UserNotificationPreference;
 use App\Models\Visit;
+use App\Models\Listing;
 use App\Models\VisitStatusHistory;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -16,7 +17,6 @@ use Illuminate\Validation\ValidationException;
 class VisitService
 {
     use ListingModerationVisitActions;
-
     private const SLOT_MINUTES = 60;
 
     public function request(User $tenant, array $data): Visit
@@ -550,6 +550,7 @@ class VisitService
             ]);
         }
     }
+
 
     private function notificationsEnabled(int $userId, string $eventKey): bool
     {
