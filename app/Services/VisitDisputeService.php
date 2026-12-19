@@ -144,7 +144,7 @@ class VisitDisputeService
             ]);
             $locked->responded_at = now();
             $locked->save();
-            $dispute = VisitDispute::query()->findOrFail($locked->dispute_id);
+            $dispute = VisitDispute::query()->whereKey($locked->dispute_id)->lockForUpdate()->firstOrFail();
             $this->refreshPendingStatus($dispute, $actor);
             $this->event(
                 $dispute,
