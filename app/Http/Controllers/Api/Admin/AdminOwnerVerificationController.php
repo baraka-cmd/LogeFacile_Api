@@ -1,0 +1,269 @@
+<?php
+
+namespace App\Http\Controllers\Api\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Models\OwnerVerification\OwnerVerificationCase;
+use App\Models\OwnerVerification\OwnerVerificationDocument;
+use App\Services\OwnerVerification\OwnerVerificationService;
+use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+
+class AdminOwnerVerificationController extends Controller
+{
+    public function __construct(private readonly OwnerVerificationService $service) {}
+
+    public function index(Request $request)
+    {
+        $filters = $request->validate([
+            'search' => ['nullable', 'string', 'max:120'],
+            'status' => ['nullable', Rule::in(OwnerVerificationCase::STATUSES)],
+            'identity_status' => ['nullable', Rule::in(['pending', 'verified', 'not_established'])],
+            'authority_status' => ['nullable', Rule::in(['pending', 'verified', 'not_established'])],
+            'assigned_to' => ['nullable', 'integer', 'min:1'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:50'],
+            'page' => ['nullable', 'integer', 'min:1'],
+        ]);
+
+        $actor = $request->user();
+        $query = OwnerVerificationCase::query()
+            ->with(['owner.profile', 'assignedAgent'])
+            ->withCount(['documents', 'requests as open_corrections_count' => fn ($q) => $q->where('status', 'open')]);
+
+        if (!$actor->isAdmin()) {
+            $query->where('assigned_to', $actor->id);
+        }
+        $query->when($filters['status'] ?? null, fn (Builder $q, $v) => $q->where('status', $v))
+            ->when($filters['identity_status'] ?? null, fn (Builder $q, $v) => $q->where('identity_status', $v))
+            ->when($filters['authority_status'] ?? null, fn (Builder $q, $v) => $q->where('authority_status', $v))
+            ->when($filters['assigned_to'] ?? null, fn (Builder $q, $v) => $q->where('assigned_to', $v))
+            ->when($filters['search'] ?? null, function (Builder $q, string $search) {
+                $q->where(function (Builder $nested) use ($search) {
+                    $nested->where('reference', 'like', "%{$search}%")
+                        ->orWhereHas('owner', fn (Builder $owner) => $owner
+                            ->where('name', 'like', "%{$search}%")
+                            ->orWhere('email', 'like', "%{$search}%")
+                            ->orWhereHas('profile', fn (Builder $profile) => $profile->where('phone', 'like', "%{$search}%")));
+                });
+            });
+
+        $cases = $query->orderByRaw("CASE WHEN status IN ('submitted','resubmitted','under_review','correction_required') THEN 0 ELSE 1 END")
+            ->orderByDesc('submitted_at')
+            ->paginate($filters['per_page'] ?? 20, ['*'], 'page', $filters['page'] ?? 1);
+
+        return response()->json([
+            'success' => true,
+            'data' => collect($cases->items())->map(fn ($case) => $this->formatCase($case, false)),
+            'pagination' => [
+                'total' => $cases->total(),
+                'count' => $cases->count(),
+                'per_page' => $cases->perPage(),
+                'current_page' => $cases->currentPage(),
+                'last_page' => $cases->lastPage(),
+                'has_more' => $cases->hasMorePages(),
+            ],
+        ]);
+    }
+
+    public function stats()
+    {
+        $counts = OwnerVerificationCase::query()
+            ->selectRaw('status, COUNT(*) as aggregate')
+            ->groupBy('status')
+            ->pluck('aggregate', 'status');
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'total' => (int) $counts->sum(),
+                'submitted' => (int) ($counts['submitted'] ?? 0),
+                'under_review' => (int) ($counts['under_review'] ?? 0),
+                'correction_required' => (int) ($counts['correction_required'] ?? 0),
+                'resubmitted' => (int) ($counts['resubmitted'] ?? 0),
+                'approved' => (int) ($counts['approved'] ?? 0),
+                'rejected' => (int) ($counts['rejected'] ?? 0),
+            ],
+        ]);
+    }
+
+    public function show(Request $request, OwnerVerificationCase $case)
+    {
+        $this->assertCaseVisible($request->user(), $case);
+        $case->load(['owner.profile', 'assignedAgent', 'documents.reviewer', 'requests.requester', 'requests.document']);
+
+        return response()->json(['success' => true, 'data' => $this->formatCase($case, true)]);
+    }
+
+    public function history(Request $request, OwnerVerificationCase $case)
+    {
+        $this->assertCaseVisible($request->user(), $case);
+        $events = $case->events()->with('actor:id,name')->oldest('id')->paginate(50);
+
+        return response()->json([
+            'success' => true,
+            'data' => collect($events->items())->map(fn ($event) => [
+                'id' => $event->id,
+                'event_type' => $event->event_type,
+                'from_status' => $event->from_status,
+                'to_status' => $event->to_status,
+                'reason' => $event->reason,
+                'metadata' => $event->metadata,
+                'actor' => $event->actor ? ['id' => $event->actor->id, 'name' => $event->actor->name] : null,
+                'created_at' => $event->created_at?->toIso8601String(),
+            ]),
+            'pagination' => [
+                'total' => $events->total(),
+                'current_page' => $events->currentPage(),
+                'last_page' => $events->lastPage(),
+            ],
+        ]);
+    }
+
+    public function assign(Request $request, OwnerVerificationCase $case)
+    {
+        $data = $request->validate(['assigned_to' => ['nullable', 'integer', 'min:1']]);
+        $case = $this->service->assign($case, $request->user(), $data['assigned_to'] ?? null);
+
+        return response()->json(['success' => true, 'data' => $this->formatCase($case, true)]);
+    }
+
+    public function startReview(Request $request, OwnerVerificationCase $case)
+    {
+        $case = $this->service->startReview($case, $request->user());
+
+        return response()->json(['success' => true, 'data' => $this->formatCase($case, true)]);
+    }
+
+    public function reviewDocument(Request $request, OwnerVerificationCase $case, OwnerVerificationDocument $document)
+    {
+        $this->assertCaseVisible($request->user(), $case);
+        $data = $request->validate([
+            'review_status' => ['required', Rule::in(['accepted', 'insufficient', 'replacement_required'])],
+            'reason' => ['nullable', 'string', 'min:5', 'max:1000'],
+        ]);
+        $case = $this->service->reviewDocument($case, $document, $request->user(), $data['review_status'], $data['reason'] ?? null);
+
+        return response()->json(['success' => true, 'data' => $this->formatCase($case, true)]);
+    }
+
+    public function requestCorrection(Request $request, OwnerVerificationCase $case)
+    {
+        $data = $request->validate([
+            'category' => ['required', 'string', 'max:40'],
+            'reason' => ['required', 'string', 'min:5', 'max:1500'],
+            'expected_action' => ['nullable', 'string', 'max:1500'],
+            'document_id' => ['nullable', 'integer', 'min:1'],
+            'due_at' => ['nullable', 'date', 'after:today'],
+        ]);
+        $case = $this->service->requestCorrection(
+            $case,
+            $request->user(),
+            $data['category'],
+            trim($data['reason']),
+            $data['expected_action'] ?? null,
+            isset($data['document_id']) ? (int) $data['document_id'] : null,
+            $data['due_at'] ?? null,
+        );
+
+        return response()->json(['success' => true, 'data' => $this->formatCase($case, true)]);
+    }
+
+    public function approve(Request $request, OwnerVerificationCase $case)
+    {
+        $case = $this->service->approve($case, $request->user());
+
+        return response()->json(['success' => true, 'message' => 'Dossier immobilier approuvé.', 'data' => $this->formatCase($case, true)]);
+    }
+
+    public function reject(Request $request, OwnerVerificationCase $case)
+    {
+        $data = $request->validate(['reason' => ['required', 'string', 'min:5', 'max:1500']]);
+        $case = $this->service->reject($case, $request->user(), trim($data['reason']));
+
+        return response()->json(['success' => true, 'message' => 'Dossier immobilier rejeté.', 'data' => $this->formatCase($case, true)]);
+    }
+
+    public function document(Request $request, OwnerVerificationCase $case, OwnerVerificationDocument $document)
+    {
+        $actor = $request->user();
+        $this->assertCaseVisible($actor, $case);
+        if (!$actor->isAdmin() && (int) $case->assigned_to !== (int) $actor->id) {
+            throw new NotFoundHttpException('Document introuvable.');
+        }
+
+        return $this->service->streamDocument($case, $document, $actor);
+    }
+
+    private function assertCaseVisible(User $actor, OwnerVerificationCase $case): void
+    {
+        if (!$actor->isAdmin() && (int) $case->assigned_to !== (int) $actor->id) {
+            throw new NotFoundHttpException('Dossier introuvable.');
+        }
+    }
+
+    private function formatCase(OwnerVerificationCase $case, bool $details): array
+    {
+        $owner = $case->owner;
+        $data = [
+            'id' => $case->id,
+            'reference' => $case->reference,
+            'status' => $case->status,
+            'representation_type' => $case->representation_type,
+            'identity_status' => $case->identity_status,
+            'authority_status' => $case->authority_status,
+            'submitted_at' => $case->submitted_at?->toIso8601String(),
+            'review_started_at' => $case->review_started_at?->toIso8601String(),
+            'decided_at' => $case->decided_at?->toIso8601String(),
+            'decision_reason' => $case->decision_reason,
+            'assigned_agent' => $case->assignedAgent ? [
+                'id' => $case->assignedAgent->id,
+                'name' => $case->assignedAgent->name,
+            ] : null,
+            'owner' => $owner ? [
+                'id' => $owner->id,
+                'name' => $owner->name,
+                'email' => $owner->email,
+                'phone' => $owner->profile?->phone,
+                'created_at' => $owner->created_at?->toIso8601String(),
+                'account_status' => $owner->account_status,
+                'is_active' => (bool) $owner->is_active,
+            ] : null,
+            'documents_count' => $case->documents_count ?? $case->documents->count(),
+            'open_corrections_count' => $case->open_corrections_count ?? $case->requests->where('status', 'open')->count(),
+        ];
+
+        if ($details) {
+            $data['documents'] = $case->documents->map(fn ($document) => [
+                'id' => $document->id,
+                'document_type' => $document->document_type,
+                'category' => $document->category,
+                'original_filename' => $document->original_filename,
+                'mime_type' => $document->mime_type,
+                'file_size' => $document->file_size,
+                'scan_status' => $document->scan_status,
+                'review_status' => $document->review_status,
+                'review_reason' => $document->review_reason,
+                'uploaded_at' => $document->uploaded_at?->toIso8601String(),
+                'reviewed_at' => $document->reviewed_at?->toIso8601String(),
+                'access_available' => $document->scan_status === 'clean',
+            ])->values();
+            $data['corrections'] = $case->requests->map(fn ($item) => [
+                'id' => $item->id,
+                'document_id' => $item->document_id,
+                'category' => $item->category,
+                'reason' => $item->reason,
+                'expected_action' => $item->expected_action,
+                'status' => $item->status,
+                'due_at' => $item->due_at?->toIso8601String(),
+                'response_note' => $item->response_note,
+                'responded_at' => $item->responded_at?->toIso8601String(),
+                'requester' => $item->requester ? ['id' => $item->requester->id, 'name' => $item->requester->name] : null,
+            ])->values();
+        }
+
+        return $data;
+    }
+}
