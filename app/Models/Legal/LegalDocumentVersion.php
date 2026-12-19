@@ -22,6 +22,7 @@ class LegalDocumentVersion extends Model
         'effective_at',
         'reviewed_at',
         'review_note',
+        'requires_acceptance',
         'is_active',
         'status',
         'created_at',
@@ -32,6 +33,7 @@ class LegalDocumentVersion extends Model
         'effective_at' => 'datetime',
         'reviewed_at' => 'datetime',
         'is_active' => 'boolean',
+        'requires_acceptance' => 'boolean',
         'created_at' => 'datetime',
     ];
 
