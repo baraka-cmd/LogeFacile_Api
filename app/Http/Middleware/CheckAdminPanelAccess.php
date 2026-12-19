@@ -24,6 +24,15 @@ class CheckAdminPanelAccess
             return $next($request);
         }
 
+        if (! $user->hasRole('admin_staff')) {
+            $this->recordDeniedAccess($request, $user->id, $request->path());
+            return response()->json([
+                'success' => false,
+                'message' => 'L’accès au backoffice est réservé au personnel administratif.',
+                'code' => 'FORBIDDEN',
+            ], Response::HTTP_FORBIDDEN);
+        }
+
         $path = preg_replace('#^api/v1/admin/?#', '', $request->path());
         $method = $request->method();
         if (str_starts_with($path, 'access/')) {
@@ -54,9 +63,13 @@ class CheckAdminPanelAccess
             ], Response::HTTP_FORBIDDEN);
         }
 
-        $permission = $this->permissionFor($path, $method);
+        $permission = $this->permissionFor($path, $method, $request);
+        $hasPermission = $permission !== null && $user->hasPermission($permission);
+        if (! $hasPermission && $permission !== null && str_starts_with($permission, 'admin.listings.')) {
+            $hasPermission = $user->hasPermission('admin.listings.manage');
+        }
 
-        if (!$permission || !$user->hasPermission($permission)) {
+        if (!$permission || !$hasPermission) {
             $this->recordDeniedAccess($request, $user->id, $path, $permission);
             return response()->json([
                 'success' => false,
@@ -68,7 +81,7 @@ class CheckAdminPanelAccess
         return $next($request);
     }
 
-    private function permissionFor(string $path, string $method): ?string
+    private function permissionFor(string $path, string $method, ?Request $request = null): ?string
     {
         $path = trim($path, '/');
 
@@ -280,10 +293,45 @@ class CheckAdminPanelAccess
         if ($path === 'dashboard') {
             return 'admin.reports.view';
         }
-        if (preg_match('#^annonces(?:/[^/]+(?:/moderation)?)?$#', $path)) {
-            return in_array($method, ['GET', 'HEAD'], true)
-                ? 'admin.listings.view'
-                : 'admin.listings.manage';
+        if ($path === 'listing-reports' && in_array($method, ['GET', 'HEAD'], true)) {
+            return 'admin.listings.reports.view';
+        }
+        if (preg_match('#^listing-reports/\\d+$#', $path) && in_array($method, ['GET', 'HEAD'], true)) {
+            return 'admin.listings.reports.view';
+        }
+        if (preg_match('#^listing-reports/\\d+/(?:assign|resolve|dismiss)$#', $path) && $method === 'POST') {
+            return 'admin.listings.reports.manage';
+        }
+        if (in_array($path, ['annonces', 'annonces/stats'], true) && in_array($method, ['GET', 'HEAD'], true)) {
+            return 'admin.listings.view';
+        }
+        if (preg_match('#^annonces/\\d+$#', $path) && in_array($method, ['GET', 'HEAD'], true)) {
+            return 'admin.listings.view_details';
+        }
+        if (preg_match('#^annonces/\\d+/history$#', $path) && in_array($method, ['GET', 'HEAD'], true)) {
+            return 'admin.listings.history.view';
+        }
+        if (preg_match('#^annonces/\\d+/reports$#', $path) && in_array($method, ['GET', 'HEAD'], true)) {
+            return 'admin.listings.reports.view';
+        }
+        if (preg_match('#^annonces/\\d+/moderation$#', $path) && $method === 'PATCH') {
+            $action = $request?->input('action');
+            if ($action === null) {
+                $action = match ($request?->input('moderation_status')) {
+                    'normal' => 'mark_compliant',
+                    'flagged' => 'flag',
+                    'removed' => 'remove',
+                    default => null,
+                };
+            }
+
+            return match ($action) {
+                'mark_compliant', 'start_review' => 'admin.listings.review',
+                'flag' => 'admin.listings.flag',
+                'remove' => 'admin.listings.remove',
+                'reinstate' => 'admin.listings.reinstate',
+                default => null,
+            };
         }
         if (preg_match('#^banners(?:/[^/]+)?$#', $path)) {
             return in_array($method, ['GET', 'HEAD'], true)
