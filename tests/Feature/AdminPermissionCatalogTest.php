@@ -65,6 +65,29 @@ class AdminPermissionCatalogTest extends TestCase
         $this->assertSame([], $missing, 'Le seeder ne crée pas toutes les permissions du catalogue.');
     }
 
+    public function test_active_admin_bypasses_known_permissions_but_not_unknown_routes(): void
+    {
+        $admin = $this->createAdmin();
+
+        $this->assertSame(200, $this->runPanelCheck(
+            $admin,
+            '/api/v1/admin/dashboard',
+        )->getStatusCode());
+        $this->assertSame(403, $this->runPanelCheck(
+            $admin,
+            '/api/v1/admin/unregistered-module',
+        )->getStatusCode());
+
+        $inactiveAdmin = $this->createAdmin([
+            'is_active' => false,
+            'account_status' => 'suspended',
+        ]);
+        $this->assertSame(403, $this->runPanelCheck(
+            $inactiveAdmin,
+            '/api/v1/admin/dashboard',
+        )->getStatusCode());
+    }
+
     public function test_dashboard_uses_canonical_permission_and_keeps_legacy_reports_fallback(): void
     {
         $canonical = $this->createStaffWithPermission('admin.dashboard.view');
