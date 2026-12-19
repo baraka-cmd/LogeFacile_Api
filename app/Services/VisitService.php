@@ -359,6 +359,30 @@ class VisitService
         });
     }
 
+    public function cancelPendingForOwnerListingUnavailable(
+        Listing $listing,
+        User $owner,
+        string $reason,
+    ): int {
+        return DB::transaction(function () use ($listing, $owner, $reason): int {
+            $visits = Visit::query()
+                ->where('listing_id', $listing->id)
+                ->whereIn('status', [
+                    'pending',
+                    'awaiting_tenant_confirmation',
+                    'reschedule_pending',
+                ])
+                ->lockForUpdate()
+                ->get();
+
+            foreach ($visits as $visit) {
+                $this->cancel($visit, $owner, $reason);
+            }
+
+            return $visits->count();
+        });
+    }
+
     public function cancel(Visit $visit, User $actor, ?string $reason): Visit
     {
         return DB::transaction(function () use ($visit, $actor, $reason) {
