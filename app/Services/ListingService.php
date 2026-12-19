@@ -89,6 +89,11 @@ class ListingService
         return DB::transaction(function () use ($listing): Listing {
             $locked = Listing::query()->whereKey($listing->id)->lockForUpdate()->firstOrFail();
             if (! $locked->trashed()) {
+                $this->visits->cancelPendingForOwnerListingUnavailable(
+                    $locked,
+                    User::query()->findOrFail($locked->owner_id),
+                    'listing_archived',
+                );
                 $this->recordOwnerEvent(
                     $locked,
                     'owner_archived',
@@ -279,6 +284,11 @@ class ListingService
 
             if ($previousPublicationStatus !== 'draft') {
                 $locked->update(['status' => 'draft']);
+                $this->visits->cancelPendingForOwnerListingUnavailable(
+                    $locked,
+                    User::query()->findOrFail($locked->owner_id),
+                    'listing_unpublished',
+                );
                 $this->recordOwnerEvent(
                     $locked,
                     'owner_unpublished',
