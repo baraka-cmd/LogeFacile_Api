@@ -16,6 +16,7 @@ class StoreNotificationCampaignRequest extends FormRequest
     public function rules(): array
     {
         return [
+            'name' => ['required', 'string', 'min:3', 'max:255'],
             'title' => ['required', 'string', 'min:3', 'max:255'],
             'body' => ['required', 'string', 'min:1', 'max:10000'],
             'audience' => ['required', Rule::in(['all', 'tenant', 'owner'])],
