@@ -185,16 +185,18 @@ class ListingService
                 }
             }
 
-            $listing->update(['availability_status' => $availabilityStatus]);
-            $listing->refresh();
-            $this->recordOwnerEvent(
-                $listing,
-                'owner_availability_changed',
-                ['availability_status' => $previousStatus],
-                ['availability_status' => $availabilityStatus],
-                'owner_availability_changed',
-                'Le propriétaire a modifié la disponibilité du logement.',
-            );
+            if ($previousStatus !== $availabilityStatus) {
+                $listing->update(['availability_status' => $availabilityStatus]);
+                $listing->refresh();
+                $this->recordOwnerEvent(
+                    $listing,
+                    'owner_availability_changed',
+                    ['availability_status' => $previousStatus],
+                    ['availability_status' => $availabilityStatus],
+                    'owner_availability_changed',
+                    'Le propriétaire a modifié la disponibilité du logement.',
+                );
+            }
             $this->notifications->notifyAvailabilityChanged(
                 $listing,
                 $availabilityStatus,
