@@ -20,7 +20,7 @@ class AdminReportService
         'confirmed', 'rejected', 'cancelled', 'completed', 'no_show', 'expired',
     ];
 
-    public function generate(string $domain, array $filters): array
+    public function generate(string $domain, array $filters, bool $includeRows = true): array
     {
         [$start, $endExclusive] = $this->bounds($filters);
         $timezone = $filters['timezone'];
@@ -47,7 +47,7 @@ class AdminReportService
             ],
             'generated_at' => now()->toIso8601String(),
             'summary' => $result['summary'],
-            'rows' => $this->detailRows($domain, $filters, $fromUtc, $toUtc),
+            'rows' => $includeRows ? $this->detailRows($domain, $filters, $fromUtc, $toUtc) : [],
             'series' => $result['series'] ?? [],
             'breakdown' => $result['breakdown'] ?? [],
             'unavailable_metrics' => $result['unavailable_metrics'] ?? [],
