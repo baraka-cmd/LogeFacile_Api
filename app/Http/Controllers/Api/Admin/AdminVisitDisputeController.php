@@ -83,12 +83,24 @@ class AdminVisitDisputeController extends Controller
             'contested_event_ids.*' => ['integer', 'distinct', 'exists:visit_status_histories,id'],
         ]);
         $dispute = $this->disputes->openByAdmin($visit, $request->user(), $data);
-        return response()->json(['success' => true, 'data' => $dispute], 201);
+        return response()->json(['success' => true, 'data' => [
+            'id' => $dispute->id, 'visit_id' => $dispute->visit_id,
+            'category' => $dispute->category, 'status' => $dispute->status,
+            'description' => $dispute->description, 'opened_by' => $dispute->opened_by,
+            'subject_user_id' => $dispute->subject_user_id, 'created_at' => $dispute->created_at?->toISOString(),
+        ]], 201);
     }
 
     public function show(VisitDispute $dispute): JsonResponse
     {
         Gate::authorize('view', $dispute);
+        SecurityEvent::create([
+            'user_id' => request()->user()->id, 'event_type' => 'admin_visit_dispute_viewed',
+            'severity' => 'info', 'description' => 'Consultation d’un dossier de contestation.',
+            'ip_address' => request()->ip(), 'user_agent' => request()->userAgent(),
+            'url' => request()->fullUrl(), 'method' => request()->method(),
+            'metadata' => ['dispute_id' => $dispute->id], 'created_at' => now(),
+        ]);
         $dispute->load([
             'visit.listing', 'visit.tenant.profile', 'visit.owner.profile',
             'visit.histories.actor.profile', 'visit.disputes',
@@ -140,7 +152,10 @@ class AdminVisitDisputeController extends Controller
         $data = $request->validate(['assigned_to' => ['nullable', 'integer', 'exists:users,id']]);
         $assignee = isset($data['assigned_to']) ? User::findOrFail($data['assigned_to']) : null;
         $result = $this->disputes->assign($dispute, $request->user(), $assignee);
-        return response()->json(['success' => true, 'data' => $result]);
+        return response()->json(['success' => true, 'data' => [
+            'id' => $result->id, 'status' => $result->status,
+            'assigned_to' => $result->assigned_to, 'assignee_name' => $result->assignee?->name,
+        ]]);
     }
 
     public function requestExplanation(Request $request, VisitDispute $dispute): JsonResponse
@@ -155,11 +170,24 @@ class AdminVisitDisputeController extends Controller
             $dispute, $request->user(), User::findOrFail($data['recipient_id']),
             $data['body'], $data['response_hours'] ?? 72,
         );
-        return response()->json(['success' => true, 'data' => $message], 201);
+        return response()->json(['success' => true, 'data' => [
+            'id' => $message->id, 'dispute_id' => $message->dispute_id,
+            'sender_id' => $message->sender_id, 'recipient_id' => $message->recipient_id,
+            'message_type' => $message->message_type, 'body' => $message->body,
+            'response_due_at' => $message->response_due_at?->toISOString(),
+            'created_at' => $message->created_at?->toISOString(),
+        ]], 201);
     }
 
     public function messages(VisitDispute $dispute): JsonResponse
     {
+        SecurityEvent::create([
+            'user_id' => request()->user()->id, 'event_type' => 'admin_visit_dispute_messages_viewed',
+            'severity' => 'info', 'description' => 'Consultation des échanges d’une contestation.',
+            'ip_address' => request()->ip(), 'user_agent' => request()->userAgent(),
+            'url' => request()->fullUrl(), 'method' => request()->method(),
+            'metadata' => ['dispute_id' => $dispute->id], 'created_at' => now(),
+        ]);
         return response()->json(['success' => true, 'data' => $dispute->messages()->with(['sender', 'recipient'])->get()->map(fn ($m) => [
             'id' => $m->id, 'sender_id' => $m->sender_id, 'recipient_id' => $m->recipient_id,
             'sender_name' => $m->sender?->name, 'recipient_name' => $m->recipient?->name,
@@ -181,14 +209,25 @@ class AdminVisitDisputeController extends Controller
             $dispute, $request->user(), User::findOrFail($data['recipient_id']),
             $data['body'], $data['response_hours'] ?? 72,
         );
-        return response()->json(['success' => true, 'data' => $message], 201);
+        return response()->json(['success' => true, 'data' => [
+            'id' => $message->id, 'dispute_id' => $message->dispute_id,
+            'sender_id' => $message->sender_id, 'recipient_id' => $message->recipient_id,
+            'message_type' => $message->message_type, 'body' => $message->body,
+            'response_due_at' => $message->response_due_at?->toISOString(),
+            'created_at' => $message->created_at?->toISOString(),
+        ]], 201);
     }
 
     public function dismiss(Request $request, VisitDispute $dispute): JsonResponse
     {
         Gate::authorize('resolve', $dispute);
         $data = $request->validate(['reason' => ['required', 'string', 'min:20', 'max:3000']]);
-        return response()->json(['success' => true, 'data' => $this->disputes->dismiss($dispute, $request->user(), $data['reason'])]);
+        $result = $this->disputes->dismiss($dispute, $request->user(), $data['reason']);
+        return response()->json(['success' => true, 'data' => [
+            'id' => $result->id, 'status' => $result->status,
+            'resolution_reason' => $result->resolution_reason,
+            'resolved_by' => $result->resolved_by, 'resolved_at' => $result->resolved_at?->toISOString(),
+        ]]);
     }
 
     public function resolve(ResolveVisitDisputeRequest $request, VisitDispute $dispute): JsonResponse
@@ -196,7 +235,12 @@ class AdminVisitDisputeController extends Controller
         Gate::authorize('resolve', $dispute);
         $data = $request->validated();
         $result = $this->disputes->resolve($dispute, $request->user(), $data['resolution'], $data['reason']);
-        return response()->json(['success' => true, 'message' => 'La décision a été enregistrée.', 'data' => $result]);
+        return response()->json(['success' => true, 'message' => 'La décision a été enregistrée.', 'data' => [
+            'id' => $result->id, 'status' => $result->status,
+            'resolution_type' => $result->resolution_type,
+            'resolution_reason' => $result->resolution_reason,
+            'resolved_by' => $result->resolved_by, 'resolved_at' => $result->resolved_at?->toISOString(),
+        ]]);
     }
 
     public function escalate(Request $request, VisitDispute $dispute): JsonResponse
@@ -207,7 +251,10 @@ class AdminVisitDisputeController extends Controller
             'recipient_id' => ['nullable', 'integer', 'exists:users,id'],
         ]);
         $recipient = isset($data['recipient_id']) ? User::findOrFail($data['recipient_id']) : null;
-        return response()->json(['success' => true, 'data' => $this->disputes->escalate($dispute, $request->user(), $recipient, $data['reason'])]);
+        $result = $this->disputes->escalate($dispute, $request->user(), $recipient, $data['reason']);
+        return response()->json(['success' => true, 'data' => [
+            'id' => $result->id, 'status' => $result->status, 'escalated_to' => $result->escalated_to,
+        ]]);
     }
 
     public function downloadEvidence(VisitDispute $dispute, VisitDisputeEvidence $evidence)
