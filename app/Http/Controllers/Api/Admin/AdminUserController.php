@@ -896,7 +896,7 @@ class AdminUserController extends Controller
             'banned' => User::query()->where('account_status', 'banned')->count(),
             'admins' => User::query()->whereHas('roles', fn ($query) => $query->where('name', 'admin'))->count(),
             'staff' => User::query()->whereHas('roles', fn ($query) => $query->where('name', 'admin_staff'))->count(),
-            'owners' => User::query()->whereHas('roles', fn ($query) => $query->where('name', 'owner'))->count(),
+            'owners' => User::query()->whereHas('roles', fn ($query) => $query->whereIn('name', ['owner', 'seller']))->count(),
             'tenants' => User::query()->whereHas('roles', fn ($query) => $query->whereIn('name', ['tenant', 'client']))->count(),
             'new_this_month' => User::query()->where('created_at', '>=', now()->startOfMonth())->count(),
         ];
@@ -921,7 +921,7 @@ class AdminUserController extends Controller
             'data' => [
                 'admin' => User::query()->whereHas('roles', fn ($query) => $query->where('name', 'admin'))->count(),
                 'admin_staff' => User::query()->whereHas('roles', fn ($query) => $query->where('name', 'admin_staff'))->count(),
-                'owner' => User::query()->whereHas('roles', fn ($query) => $query->where('name', 'owner'))->count(),
+                'owner' => User::query()->whereHas('roles', fn ($query) => $query->whereIn('name', ['owner', 'seller']))->count(),
                 'tenant' => User::query()->whereHas('roles', fn ($query) => $query->whereIn('name', ['tenant', 'client']))->count(),
             ],
         ]);
@@ -954,7 +954,7 @@ class AdminUserController extends Controller
         $actor = request()->user();
         $canViewContact = $actor && ($actor->isAdmin() || $actor->hasPermission('admin.users.view_contact'));
         $canViewSensitive = $actor && ($actor->isAdmin() || $actor->hasPermission('admin.users.view_sensitive'));
-        if (in_array('owner', $roleNames, true)) {
+        if (array_intersect(['owner', 'seller'], $roleNames)) {
             $profileTypes[] = 'owner';
         }
         if (array_intersect(['tenant', 'client'], $roleNames)) {
