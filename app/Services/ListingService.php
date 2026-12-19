@@ -133,7 +133,11 @@ class ListingService
             $listing->update(['status' => 'published']);
         }
         $listing = $listing->refresh();
-        $this->notifications->notifyListingPublished($listing);
+        try {
+            $this->notifications->notifyListingPublished($listing);
+        } catch (\\Throwable $notificationException) {
+            report($notificationException);
+        }
 
         return $listing;
     }
