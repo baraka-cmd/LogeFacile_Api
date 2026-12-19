@@ -41,7 +41,9 @@ class AdminUserService
                 $builder->where('users.name', 'like', "%{$search}%")
                     ->orWhere('users.email', 'like', "%{$search}%")
                     ->orWhereHas('profile', fn (Builder $profile) => $profile
-                        ->where('phone', 'like', "%{$search}%"));
+                        ->where('phone', 'like', "%{$search}%")
+                        ->orWhere('first_name', 'like', "%{$search}%")
+                        ->orWhere('last_name', 'like', "%{$search}%"));
 
                 if (ctype_digit($search)) {
                     $builder->orWhere('users.id', (int) $search);
