@@ -49,6 +49,15 @@ class VisitDisputePolicy
 
     public function viewParticipant(User $user, VisitDispute $dispute): bool
     {
-        return in_array($user->id, [$dispute->visit->tenant_id, $dispute->visit->owner_id], true);
+        if (! in_array($user->id, [$dispute->visit->tenant_id, $dispute->visit->owner_id], true)) {
+            return false;
+        }
+
+        if ($user->id === $dispute->opened_by || $user->id === $dispute->subject_user_id) {
+            return true;
+        }
+
+        return $dispute->subject_user_id === null
+            && $dispute->opener?->hasRole(['admin', 'admin_staff']) === true;
     }
 }
