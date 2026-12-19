@@ -2,16 +2,21 @@
 
 ## Tests backend ajoutés
 
-- conservation des huit indicateurs et vérification des nouveaux compteurs d'annonces ;
-- agrégats visites, avis signalés et tickets urgents ;
-- présence des séries et distributions immobilières ;
-- validation du fuseau et de la période personnalisée ;
-- filtrage des groupes de données selon les permissions du personnel.
+- conservation des huit indicateurs et vérification des compteurs d'annonces, y compris l'attente de modération ;
+- distinction entre annonces disponibles, louées, signalées et retirées ;
+- agrégats des neuf statuts de visites ;
+- avis créés et signalements d'avis ;
+- tickets créés et file active, y compris les tickets en cours et en attente utilisateur ;
+- séries temporelles et distributions ;
+- validation du fuseau, de la durée personnalisée et du rejet des dates futures ;
+- filtrage des groupes de données selon les permissions du personnel ;
+- protection des routes administratives non répertoriées et compatibilité des versions optimistes de rôles.
 
 ## Validations encore nécessaires
 
-- exécution réelle de la suite PHPUnit sur la branche de livraison ;
+- exécution réelle de la suite PHPUnit complète sur le commit final ;
 - exécution des migrations sur une base isolée MariaDB/MySQL supportée ;
-- vérification des plans d'exécution et temps SQL sur volume représentatif ;
-- tests BOLA/IDOR des futures destinations administratives de visites et support ;
-- tests Flutter de désérialisation, périodes, états, graphiques, pagination et responsive.
+- vérification des plans d'exécution, nombre de requêtes et temps SQL sur volume représentatif ;
+- tests BOLA/IDOR des futures destinations administratives de visites, signalements d'avis et support ;
+- tests Flutter de désérialisation, périodes, états, graphiques, pagination et responsive ;
+- tests de non-régression des parcours propriétaire et locataire.
