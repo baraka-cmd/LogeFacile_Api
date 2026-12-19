@@ -3,7 +3,6 @@
 namespace Tests\Feature;
 
 use App\Http\Middleware\CheckAdminPanelAccess;
-use App\Http\Middleware\CheckAdminPermission;
 use App\Models\User;
 use App\Models\User\Role;
 use App\Models\User\Permission;
