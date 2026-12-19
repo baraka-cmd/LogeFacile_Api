@@ -19,9 +19,13 @@ class AdminVisitService
             'confirmed' => (clone $base)->where('status', 'confirmed')->count(),
             'completed' => (clone $base)->where('status', 'completed')->count(),
             'cancelled' => (clone $base)->where('status', 'cancelled')->count(),
-            'open_disputes' => (clone $base)->whereHas('disputes', fn (Builder $q) => $q->whereNotIn('status', ['resolved', 'dismissed']))->count(),
-            'awaiting_response' => VisitDispute::query()->whereIn('status', ['awaiting_response', 'awaiting_evidence'])->whereIn('visit_id', (clone $base)->select('id'))->count(),
         ];
+        if ($actor->isAdmin() || $actor->hasAnyPermission(['admin.visit_disputes.view'])) {
+            $summary['open_disputes'] = (clone $base)->whereHas('disputes', fn (Builder $q) => $q->whereNotIn('status', ['resolved', 'dismissed']))->count();
+            $summary['awaiting_response'] = VisitDispute::query()
+                ->whereIn('status', ['awaiting_response', 'awaiting_evidence'])
+                ->whereIn('visit_id', (clone $base)->select('id'))->count();
+        }
 
         $query = $this->filteredQuery($filters, $canSearchPhones)->with([
             'listing', 'tenant.profile', 'owner.profile', 'histories.actor.profile',
