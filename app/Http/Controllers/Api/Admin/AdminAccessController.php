@@ -193,7 +193,7 @@ class AdminAccessController extends Controller
 
         return response()->json([
             'success' => true,
-            'data' => $this->rolePayload($role->load('permissions')),
+            'data' => $this->rolePayload(Role::query()->with('permissions')->findOrFail($role->id)),
         ], 201);
     }
 
