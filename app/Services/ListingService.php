@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\AnnonceImage;
 use App\Models\Listing;
+use App\Models\Admin\Setting;
 use App\Models\Visit;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
