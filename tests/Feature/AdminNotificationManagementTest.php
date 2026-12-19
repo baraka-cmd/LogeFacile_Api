@@ -73,7 +73,7 @@ class AdminNotificationManagementTest extends TestCase
 
         $job = new SendNotificationCampaignJob($campaign->id);
         $job->handle(app(CampaignAudienceService::class));
-        $job->handle(app(AdminNotificationCampaignService::class));
+        $job->handle(app(CampaignAudienceService::class));
 
         $this->assertSame(1, Notification::query()
             ->where('target_type', 'notification_campaign')
@@ -111,7 +111,7 @@ class AdminNotificationManagementTest extends TestCase
         ]);
 
         (new SendNotificationCampaignJob($campaign->id))
-            ->handle(app(AdminNotificationCampaignService::class));
+            ->handle(app(CampaignAudienceService::class));
 
         $this->assertSame(1, Notification::query()
             ->where('target_type', 'notification_campaign')
