@@ -198,6 +198,37 @@ class AdminGovernanceWorkflowTest extends TestCase
         ]);
     }
 
+    public function test_legal_reviewer_can_request_corrections_and_editor_can_resubmit(): void
+    {
+        $editor = $this->createStaff(['admin.legal.manage']);
+        Sanctum::actingAs($editor);
+        $document = $this->postJson('/api/v1/admin/legal-documents', [
+            'title' => 'Règles de publication des annonces',
+            'slug' => 'regles-publication-annonces-corrections',
+            'type' => 'listing_rules',
+            'content' => '<p>Version à réviser.</p>',
+            'version' => '1.0',
+        ])->assertCreated()->json('data');
+
+        $this->postJson("/api/v1/admin/legal-documents/{$document['id']}/submit-review")
+            ->assertOk()
+            ->assertJsonPath('data.status', 'in_review');
+
+        $reviewer = $this->createStaff(['admin.legal.approve']);
+        Sanctum::actingAs($reviewer);
+        $this->postJson("/api/v1/admin/legal-documents/{$document['id']}/request-changes", [
+            'reason' => 'Préciser les justificatifs acceptés.',
+        ])->assertOk()
+            ->assertJsonPath('data.status', 'draft')
+            ->assertJsonPath('data.review_note', 'Préciser les justificatifs acceptés.');
+
+        Sanctum::actingAs($editor);
+        $this->postJson("/api/v1/admin/legal-documents/{$document['id']}/submit-review")
+            ->assertOk()
+            ->assertJsonPath('data.status', 'in_review')
+            ->assertJsonPath('data.review_note', null);
+    }
+
     public function test_legal_publication_time_is_distinct_from_effective_time(): void
     {
         Sanctum::actingAs($this->createAdmin());
