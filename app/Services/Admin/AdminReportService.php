@@ -47,6 +47,7 @@ class AdminReportService
             ],
             'generated_at' => now()->toIso8601String(),
             'summary' => $result['summary'],
+            'rows' => $this->detailRows($domain, $filters, $fromUtc, $toUtc),
             'series' => $result['series'] ?? [],
             'breakdown' => $result['breakdown'] ?? [],
             'unavailable_metrics' => $result['unavailable_metrics'] ?? [],
@@ -272,8 +273,11 @@ class AdminReportService
         return [
             'summary' => [
                 'created' => (clone $created)->count(),
-                'currently_open' => (clone $active)->count(),
-                'currently_urgent' => (clone $active)->where('priority', 'urgent')->count(),
+                'currently_open' => SupportTicket::query()->where('status', 'open')->count(),
+                'currently_pending' => SupportTicket::query()->where('status', 'pending')->count(),
+                'currently_reopened' => SupportTicket::query()->where('status', 'reopened')->count(),
+                'currently_urgent' => SupportTicket::query()->where('priority', 'urgent')->count(),
+                'active_workload' => (clone $active)->count(),
                 'resolved_in_period' => (clone $resolvedInPeriod)->count(),
                 'currently_resolved' => SupportTicket::query()->where('status', 'resolved')->count(),
                 'tickets_without_human_reply_in_period' => (clone $created)->whereDoesntHave('messages', fn (Builder $q) => $q->where('sender_type', 'admin'))->count(),
@@ -292,6 +296,121 @@ class AdminReportService
                 'first_reply' => 'Premier message sender_type=admin ; les messages système sont exclus.',
             ],
         ];
+    }
+
+
+    private function detailRows(string $domain, array $filters, string $from, string $to): array
+    {
+        $page = (int) ($filters['page'] ?? 1);
+        $perPage = (int) ($filters['per_page'] ?? 25);
+
+        $paginator = match ($domain) {
+            'users' => $this->userRows($filters, $from, $to, $page, $perPage),
+            'listings' => $this->listingRows($filters, $from, $to, $page, $perPage),
+            'visits' => $this->visitRows($filters, $from, $to, $page, $perPage),
+            'reviews' => $this->reviewRows($filters, $from, $to, $page, $perPage),
+            'support' => $this->supportRows($filters, $from, $to, $page, $perPage),
+            default => abort(404),
+        };
+
+        return $paginator->toArray();
+    }
+
+    private function userRows(array $f, string $from, string $to, int $page, int $perPage)
+    {
+        $query = User::query()->with('roles:id,name')
+            ->select(['id', 'account_status', 'is_active', 'created_at'])
+            ->where('created_at', '>=', $from)->where('created_at', '<', $to);
+        if (($f['role'] ?? null) === 'owner') $query->whereHas('roles', fn (Builder $q) => $q->where('roles.name', 'owner'));
+        if (($f['role'] ?? null) === 'tenant') $query->whereHas('roles', fn (Builder $q) => $q->where('roles.name', 'tenant'));
+
+        return $query->orderByDesc('created_at')->paginate($perPage, ['*'], 'page', $page)
+            ->through(fn (User $user) => [
+                'id' => $user->id,
+                'roles' => $user->roles->pluck('name')->values()->all(),
+                'account_status' => $user->account_status,
+                'is_active' => (bool) $user->is_active,
+                'created_at' => $user->created_at?->toIso8601String(),
+            ]);
+    }
+
+    private function listingRows(array $f, string $from, string $to, int $page, int $perPage)
+    {
+        $query = Listing::query()->select([
+            'id', 'title', 'property_type', 'neighborhood', 'status',
+            'moderation_status', 'availability_status', 'created_at',
+        ])->where('created_at', '>=', $from)->where('created_at', '<', $to);
+        foreach (['neighborhood', 'property_type', 'availability_status', 'moderation_status'] as $filter) {
+            if (!empty($f[$filter])) $query->where($filter, $f[$filter]);
+        }
+
+        return $query->orderByDesc('created_at')->paginate($perPage, ['*'], 'page', $page)
+            ->through(fn (Listing $listing) => [
+                'id' => $listing->id,
+                'title' => $listing->title,
+                'property_type' => $listing->property_type,
+                'neighborhood' => $listing->neighborhood,
+                'status' => $listing->status,
+                'moderation_status' => $listing->moderation_status,
+                'availability_status' => $listing->availability_status,
+                'created_at' => $listing->created_at?->toIso8601String(),
+            ]);
+    }
+
+    private function visitRows(array $f, string $from, string $to, int $page, int $perPage)
+    {
+        $query = Visit::query()->with('listing:id,title,neighborhood')
+            ->select(['id', 'reference', 'listing_id', 'status', 'requested_for', 'created_at'])
+            ->where('created_at', '>=', $from)->where('created_at', '<', $to);
+        if (!empty($f['status'])) $query->where('status', $f['status']);
+        if (!empty($f['listing_id'])) $query->where('listing_id', (int) $f['listing_id']);
+
+        return $query->orderByDesc('created_at')->paginate($perPage, ['*'], 'page', $page)
+            ->through(fn (Visit $visit) => [
+                'reference' => $visit->reference,
+                'listing_title' => $visit->listing?->title,
+                'neighborhood' => $visit->listing?->neighborhood,
+                'status' => $visit->status,
+                'requested_for' => $visit->requested_for?->toIso8601String(),
+                'created_at' => $visit->created_at?->toIso8601String(),
+            ]);
+    }
+
+    private function reviewRows(array $f, string $from, string $to, int $page, int $perPage)
+    {
+        $query = ListingReview::query()->with('listing:id,title')
+            ->select(['id', 'listing_id', 'rating', 'status', 'created_at'])
+            ->where('created_at', '>=', $from)->where('created_at', '<', $to);
+        if (!empty($f['rating'])) $query->where('rating', (int) $f['rating']);
+        if (!empty($f['status'])) $query->where('status', $f['status']);
+        if (!empty($f['listing_id'])) $query->where('listing_id', (int) $f['listing_id']);
+
+        return $query->orderByDesc('created_at')->paginate($perPage, ['*'], 'page', $page)
+            ->through(fn (ListingReview $review) => [
+                'listing_title' => $review->listing?->title,
+                'rating' => $review->rating,
+                'status' => $review->status,
+                'created_at' => $review->created_at?->toIso8601String(),
+            ]);
+    }
+
+    private function supportRows(array $f, string $from, string $to, int $page, int $perPage)
+    {
+        $query = SupportTicket::query()->select([
+            'id', 'ticket_number', 'category', 'priority', 'status', 'created_at',
+        ])->where('created_at', '>=', $from)->where('created_at', '<', $to);
+        foreach (['category', 'priority', 'status'] as $filter) {
+            if (!empty($f[$filter])) $query->where($filter, $f[$filter]);
+        }
+
+        return $query->orderByDesc('created_at')->paginate($perPage, ['*'], 'page', $page)
+            ->through(fn (SupportTicket $ticket) => [
+                'ticket_number' => $ticket->ticket_number,
+                'category' => $ticket->category,
+                'priority' => $ticket->priority,
+                'status' => $ticket->status,
+                'created_at' => $ticket->created_at?->toIso8601String(),
+            ]);
     }
 
     private function bounds(array $f): array
