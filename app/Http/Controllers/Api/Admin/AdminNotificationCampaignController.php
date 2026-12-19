@@ -193,6 +193,7 @@ class AdminNotificationCampaignController extends Controller
     public function schedule(Request $request, int $id): JsonResponse
     {
         $this->requireCampaignBroadcast($request);
+        $this->ensureCampaignDistributionEnabled();
         $data = $request->validate(['scheduled_at' => ['required', 'date', 'after:now']]);
         abort_if(config('queue.default') === 'sync', Response::HTTP_SERVICE_UNAVAILABLE,
             'Une file asynchrone doit être configurée pour planifier une campagne.');
@@ -216,6 +217,7 @@ class AdminNotificationCampaignController extends Controller
     public function send(Request $request, int $id): JsonResponse
     {
         $this->requireCampaignBroadcast($request);
+        $this->ensureCampaignDistributionEnabled();
         abort_if(config('queue.default') === 'sync', Response::HTTP_SERVICE_UNAVAILABLE,
             'Une file asynchrone doit être configurée pour diffuser une campagne.');
 
@@ -240,6 +242,7 @@ class AdminNotificationCampaignController extends Controller
     public function retry(Request $request, int $id): JsonResponse
     {
         $this->requireCampaignBroadcast($request);
+        $this->ensureCampaignDistributionEnabled();
         abort_if(config('queue.default') === 'sync', Response::HTTP_SERVICE_UNAVAILABLE,
             'Une file asynchrone doit être configurée pour reprendre une campagne.');
 
@@ -335,6 +338,13 @@ class AdminNotificationCampaignController extends Controller
             'delivery_confirmed' => (int) ($counts['delivered'] ?? 0),
             'delivery_confirmation_available' => false,
         ]]);
+    }
+
+    private function ensureCampaignDistributionEnabled(): void
+    {
+        abort_unless(config('notifications.campaigns_enabled', true),
+            Response::HTTP_SERVICE_UNAVAILABLE,
+            'La distribution des campagnes est temporairement désactivée par l’administration.');
     }
 
     private function requireCampaignView(Request $request): void
