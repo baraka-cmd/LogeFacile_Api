@@ -171,7 +171,7 @@ class AdminOwnerVerificationController extends Controller
         $data = $request->validated();
         $case = $this->service->assign($case, $request->user(), $data['assigned_to'] ?? null);
 
-        return response()->json(['success' => true, 'data' => $this->formatCase($case, true)]);
+        return response()->json(['success' => true, 'data' => $this->formatCase($case, true, $request->user())]);
     }
 
     public function startReview(Request $request, OwnerVerificationCase $case)
@@ -179,7 +179,7 @@ class AdminOwnerVerificationController extends Controller
         Gate::authorize('review', $case);
         $case = $this->service->startReview($case, $request->user());
 
-        return response()->json(['success' => true, 'data' => $this->formatCase($case, true)]);
+        return response()->json(['success' => true, 'data' => $this->formatCase($case, true, $request->user())]);
     }
 
     public function reviewDocument(ReviewOwnerVerificationDocumentRequest $request, OwnerVerificationCase $case, OwnerVerificationDocument $document)
@@ -215,7 +215,7 @@ class AdminOwnerVerificationController extends Controller
         $data = $request->validated();
         $case = $this->service->reviewDocument($case, $document, $request->user(), $data['review_status'], $data['reason'] ?? null);
 
-        return response()->json(['success' => true, 'data' => $this->formatCase($case, true)]);
+        return response()->json(['success' => true, 'data' => $this->formatCase($case, true, $request->user())]);
     }
 
     public function requestCorrection(RequestOwnerVerificationCorrectionRequest $request, OwnerVerificationCase $case)
@@ -245,7 +245,7 @@ class AdminOwnerVerificationController extends Controller
             $data['due_at'] ?? null,
         );
 
-        return response()->json(['success' => true, 'data' => $this->formatCase($case, true)]);
+        return response()->json(['success' => true, 'data' => $this->formatCase($case, true, $request->user())]);
     }
 
     public function requestReverification(RequestOwnerReverificationRequest $request, OwnerVerificationCase $case)
@@ -269,7 +269,7 @@ class AdminOwnerVerificationController extends Controller
         Gate::authorize('approve', $case);
         $case = $this->service->approve($case, $request->user());
 
-        return response()->json(['success' => true, 'message' => 'Dossier immobilier approuvé.', 'data' => $this->formatCase($case, true)]);
+        return response()->json(['success' => true, 'message' => 'Dossier immobilier approuvé.', 'data' => $this->formatCase($case, true, $request->user())]);
     }
 
     public function reject(RejectOwnerVerificationCaseRequest $request, OwnerVerificationCase $case)
@@ -278,7 +278,7 @@ class AdminOwnerVerificationController extends Controller
         $data = $request->validated();
         $case = $this->service->reject($case, $request->user(), trim($data['reason']));
 
-        return response()->json(['success' => true, 'message' => 'Dossier immobilier rejeté.', 'data' => $this->formatCase($case, true)]);
+        return response()->json(['success' => true, 'message' => 'Dossier immobilier rejeté.', 'data' => $this->formatCase($case, true, $request->user())]);
     }
 
     public function downloadDocument(Request $request, OwnerVerificationCase $case, OwnerVerificationDocument $document)
