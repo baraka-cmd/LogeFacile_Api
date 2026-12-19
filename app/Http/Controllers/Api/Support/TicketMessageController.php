@@ -7,6 +7,7 @@ use App\Http\Requests\Api\Support\TicketMessageRequest;
 use App\Http\Resources\Api\Support\TicketMessageResource;
 use App\Models\Support\SupportTicket;
 use App\Models\Support\TicketMessage;
+use App\Services\NotificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -96,6 +97,12 @@ class TicketMessageController extends Controller
 
                 return $message->load('user.profile');
             });
+
+            try {
+                app(NotificationService::class)->notifySupportTicketRequesterReply($message);
+            } catch (\\Throwable $notificationException) {
+                report($notificationException);
+            }
 
             return response()->json([
                 'success' => true,
