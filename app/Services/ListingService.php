@@ -241,20 +241,28 @@ class ListingService
             ]);
         }
 
-        $previousPublicationStatus = $listing->status;
-        if ($listing->status !== 'published') {
-            $listing->update(['status' => 'published']);
-            $listing = $listing->refresh();
-            $this->recordOwnerEvent(
-                $listing,
-                'owner_published',
-                ['publication_status' => $previousPublicationStatus],
-                ['publication_status' => 'published'],
-                'owner_published',
-                'Le propriétaire a publié son annonce après validation.',
-            );
-        }
-        $listing = $listing->refresh();
+        $listing = DB::transaction(function () use ($listing): Listing {
+            $locked = Listing::query()
+                ->whereKey($listing->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+            $previousPublicationStatus = $locked->status;
+
+            if ($previousPublicationStatus !== 'published') {
+                $locked->update(['status' => 'published']);
+                $this->recordOwnerEvent(
+                    $locked,
+                    'owner_published',
+                    ['publication_status' => $previousPublicationStatus],
+                    ['publication_status' => 'published'],
+                    'owner_published',
+                    'Le propriétaire a publié son annonce après validation.',
+                );
+            }
+
+            return $locked->refresh();
+        });
+
         $this->notifications->notifyListingPublished($listing);
 
         return $listing;
