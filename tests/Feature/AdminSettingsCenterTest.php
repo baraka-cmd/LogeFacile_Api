@@ -468,4 +468,21 @@ class AdminSettingsCenterTest extends TestCase
         ]]);
     }
 
+    public function test_setting_update_requires_a_concurrency_token(): void
+    {
+        $this->setting('real_estate.max_listing_images', '8', 'real_estate', 'integer');
+        Sanctum::actingAs($this->staff);
+
+        $this->putJson('/api/v1/admin/settings/real_estate.max_listing_images', [
+            'value' => 9,
+            'reason' => 'Test sans version.',
+        ])->assertUnprocessable()
+          ->assertJsonValidationErrors(['expected_version']);
+
+        $this->assertDatabaseHas('settings', [
+            'key' => 'real_estate.max_listing_images',
+            'value' => '8',
+        ]);
+    }
+
 }
