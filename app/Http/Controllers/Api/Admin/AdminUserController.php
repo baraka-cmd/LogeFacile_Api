@@ -100,6 +100,59 @@ class AdminUserController extends Controller
         ]);
     }
 
+    public function activity(Request $request, $id)
+    {
+        $actor = $request->user();
+        abort_unless(
+            $actor && ($actor->isAdmin() || $actor->hasPermission('admin.users.view_activity')),
+            403,
+            'Vous ne disposez pas de la permission de consulter l’activité de ce compte.'
+        );
+
+        $user = User::with('roles')->findOrFail($id);
+        $this->assertCanManageAdminTarget($actor, $user);
+
+        $filters = $request->validate([
+            'section' => ['required', 'string', 'in:visits,reviews,favorites,support'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:50'],
+            'page' => ['nullable', 'integer', 'min:1'],
+        ]);
+
+        $section = $filters['section'];
+        if ($section === 'favorites' && !$user->isTenant()) {
+            return response()->json([
+                'success' => true,
+                'data' => [],
+                'pagination' => [
+                    'total' => 0,
+                    'current_page' => 1,
+                    'per_page' => $filters['per_page'] ?? 20,
+                    'last_page' => 1,
+                    'has_more' => false,
+                ],
+            ]);
+        }
+
+        $paginator = app(AdminUserService::class)->paginateActivity(
+            $user,
+            $section,
+            $filters['per_page'] ?? 20
+        );
+
+        return response()->json([
+            'success' => true,
+            'data' => $paginator->items(),
+            'pagination' => [
+                'total' => $paginator->total(),
+                'count' => $paginator->count(),
+                'per_page' => $paginator->perPage(),
+                'current_page' => $paginator->currentPage(),
+                'last_page' => $paginator->lastPage(),
+                'has_more' => $paginator->hasMorePages(),
+            ],
+        ]);
+    }
+
     /**
      * Récupérer un utilisateur par son email.
      *
