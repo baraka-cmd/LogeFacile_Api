@@ -348,11 +348,16 @@ class AdminVisitSupervisionTest extends TestCase
             'description' => 'Un comportement inapproprié est signalé pendant la visite.',
             'status' => 'under_review',
         ]);
-        Sanctum::actingAs($this->staff(['admin.visit_disputes.view', 'admin.visit_disputes.escalate']));
+        Sanctum::actingAs($this->staff([
+            'admin.visits.view_details',
+            'admin.visit_disputes.view',
+            'admin.visit_disputes.escalate',
+        ]));
         $recipientRole = Role::firstOrCreate(
             ['name' => 'admin'],
             ['display_name' => 'Administrateur', 'level' => 100, 'is_active' => true, 'is_system' => true],
         );
+        $recipientRole->forceFill(['is_active' => true])->save();
         $recipient = User::factory()->create(['is_active' => true, 'account_status' => 'active']);
         $recipient->roles()->attach($recipientRole->id);
 
@@ -614,6 +619,7 @@ class AdminVisitSupervisionTest extends TestCase
             ['name' => 'admin'],
             ['display_name' => 'Administrateur', 'level' => 100, 'is_active' => true, 'is_system' => true],
         );
+        $adminRole->forceFill(['is_active' => true])->save();
         $eligible = User::factory()->create([
             'name' => 'Responsable actif',
             'is_active' => true,
