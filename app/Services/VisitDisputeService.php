@@ -77,6 +77,9 @@ class VisitDisputeService
         return DB::transaction(function () use ($dispute, $actor, $assignee) {
             $locked = VisitDispute::query()->lockForUpdate()->findOrFail($dispute->id);
             $this->ensureOpen($locked);
+            if ($assignee && (!($assignee->isAdmin() || $assignee->hasRole('admin_staff')) || !$assignee->canAccessApplication())) {
+                throw ValidationException::withMessages(['assigned_to' => 'Le compte sélectionné ne peut pas traiter les dossiers administratifs.']);
+            }
             $old = ['assigned_to' => $locked->assigned_to];
             $locked->assigned_to = $assignee?->id;
             $locked->save();
@@ -127,7 +130,7 @@ class VisitDisputeService
             $locked->responded_at = now();
             $locked->save();
             $dispute = VisitDispute::query()->findOrFail($locked->dispute_id);
-            if (!$dispute->messages()->where('message_type', 'request')->whereNull('responded_at')->exists()) {
+            if (!$dispute->messages()->whereIn('message_type', ['request', 'evidence_request'])->whereNull('responded_at')->exists()) {
                 $dispute->status = 'under_review';
                 $dispute->save();
             }
@@ -176,6 +179,8 @@ class VisitDisputeService
 
     public function addEvidence(VisitDispute $dispute, User $actor, UploadedFile $file): VisitDisputeEvidence
     {
+        $this->ensureOpen($dispute);
+        abort_unless(in_array($actor->id, [$dispute->visit->tenant_id, $dispute->visit->owner_id], true), 403);
         $path = $file->store('private/visit-disputes/'.$dispute->id, 'local');
         if (!$path) throw new \RuntimeException('Le stockage de la preuve a échoué.');
         $evidence = VisitDisputeEvidence::create([
