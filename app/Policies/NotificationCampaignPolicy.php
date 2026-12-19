@@ -12,6 +12,8 @@ class NotificationCampaignPolicy
         return $user->isAdmin()
             || $user->hasPermission('admin.notifications.campaigns.view')
             || $user->hasPermission('admin.notifications.campaigns.manage')
+            || $user->hasPermission('admin.notifications.campaigns.view_recipients')
+            || $user->hasPermission('admin.notifications.broadcast')
             || $user->hasPermission('admin.notifications.manage');
     }
 
@@ -29,10 +31,10 @@ class NotificationCampaignPolicy
 
     public function viewRecipients(User $user, NotificationCampaign $campaign): bool
     {
-        return $user->isAdmin()
-            || $user->hasPermission('admin.notifications.campaigns.view_recipients')
-            || $user->hasPermission('admin.notifications.campaigns.manage')
-            || $user->hasPermission('admin.notifications.broadcast');
+        return $user->isAdmin() || ($this->viewAny($user)
+            && ($user->hasPermission('admin.notifications.campaigns.view_recipients')
+                || $user->hasPermission('admin.notifications.campaigns.manage')
+                || $user->hasPermission('admin.notifications.broadcast')));
     }
 
     public function broadcast(User $user): bool
