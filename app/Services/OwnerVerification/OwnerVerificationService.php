@@ -146,6 +146,12 @@ class OwnerVerificationService
         try {
             return DB::transaction(function () use ($case, $owner, $file, $documentType, $definition, $mime, $disk, $stored, $scanStatus, $supersedes) {
                 $locked = OwnerVerificationCase::query()->lockForUpdate()->findOrFail($case->id);
+                if ($supersedes?->category === 'identity') {
+                    $locked->update(['identity_status' => 'pending']);
+                } elseif ($supersedes?->category === 'authority') {
+                    $locked->update(['authority_status' => 'pending']);
+                }
+
                 $document = $locked->documents()->create([
                     'supersedes_document_id' => $supersedes?->id,
                     'document_type' => $documentType,
@@ -274,6 +280,9 @@ class OwnerVerificationService
             $locked = OwnerVerificationCase::query()->lockForUpdate()->findOrFail($case->id);
             if ($locked->isFinal()) {
                 throw new ConflictHttpException('Un dossier final ne peut plus être attribué.');
+            }
+            if (!in_array($locked->status, ['submitted', 'under_review', 'correction_required', 'resubmitted'], true)) {
+                throw new ConflictHttpException('Seul un dossier soumis peut être attribué.');
             }
             if ($agentId !== null) {
                 $agent = User::query()->findOrFail($agentId);
@@ -560,17 +569,24 @@ class OwnerVerificationService
     private function notifyAfterCommit(OwnerVerificationCase $case, string $title, string $body): void
     {
         DB::afterCommit(function () use ($case, $title, $body) {
-            Notification::create([
-                'user_id' => $case->owner_id,
-                'title' => $title,
-                'body' => $body,
-                'type' => 'system',
-                'target_type' => 'owner_verification_case',
-                'target_id' => (string) $case->id,
-                'is_read' => false,
-                'received_at' => now(),
-                'is_active' => true,
-            ]);
+            try {
+                Notification::create([
+                    'user_id' => $case->owner_id,
+                    'title' => $title,
+                    'body' => $body,
+                    'type' => 'system',
+                    'target_type' => 'owner_verification_case',
+                    'target_id' => (string) $case->id,
+                    'is_read' => false,
+                    'received_at' => now(),
+                    'is_active' => true,
+                ]);
+            } catch (\Throwable $exception) {
+                \Illuminate\Support\Facades\Log::warning('Owner verification notification could not be created.', [
+                    'case_id' => $case->id,
+                    'exception' => $exception::class,
+                ]);
+            }
         });
     }
 }
