@@ -110,7 +110,7 @@ class AdminAccessController extends Controller
     public function updateStaffRolePermissions(Request $request)
     {
         $data = $request->validate([
-            'permission_names' => ['present', 'array', 'max:50'],
+            'permission_names' => ['present', 'array', 'max:' . count(self::MANAGEABLE_PERMISSIONS)],
             'permission_names.*' => ['required', 'string', 'distinct', 'in:' . implode(',', self::MANAGEABLE_PERMISSIONS)],
         ]);
 
