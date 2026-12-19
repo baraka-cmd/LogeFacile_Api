@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\AnnonceImage;
 use App\Models\Listing;
 use App\Models\ListingFavorite;
+use App\Models\OwnerVerification\OwnerVerificationCase;
 use App\Models\User;
 use App\Models\User\Role;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -41,6 +42,15 @@ class ListingFavoriteAndPublicApiTest extends TestCase
             'contact_phone_visible' => true,
         ]);
 
+        OwnerVerificationCase::create([
+            'owner_id' => $this->owner->id,
+            'reference' => 'OV-TEST-' . $this->owner->id,
+            'representation_type' => 'owner',
+            'status' => 'approved',
+            'identity_status' => 'verified',
+            'authority_status' => 'verified',
+        ]);
+
         $this->tenant = User::factory()->create(['is_active' => true]);
         $this->tenant->roles()->attach($tenantRole);
 
@@ -54,6 +64,21 @@ class ListingFavoriteAndPublicApiTest extends TestCase
 
     public function test_public_catalog_only_returns_published_listings(): void
     {
+        $unverifiedOwner = User::factory()->create(['is_active' => true]);
+        $unverifiedOwner->roles()->attach(Role::where('name', 'owner')->firstOrFail()->id);
+        Listing::create([
+            'owner_id' => $unverifiedOwner->id,
+            'title' => 'Annonce publiée par un propriétaire non vérifié',
+            'property_type' => 'house',
+            'neighborhood' => 'Katindo',
+            'monthly_rent' => 160,
+            'currency' => 'USD',
+            'bedrooms' => 2,
+            'description' => 'Cette annonce ne doit pas apparaître au public.',
+            'status' => 'published',
+            'availability_status' => 'available',
+        ]);
+
         Listing::create([
             'owner_id' => $this->owner->id,
             'title' => 'Appartement publié',
@@ -97,6 +122,15 @@ class ListingFavoriteAndPublicApiTest extends TestCase
             'account_status' => 'active',
         ]);
         $legacyOwner->roles()->attach($sellerRole);
+
+        OwnerVerificationCase::create([
+            'owner_id' => $legacyOwner->id,
+            'reference' => 'OV-LEGACY-' . $legacyOwner->id,
+            'representation_type' => 'owner',
+            'status' => 'approved',
+            'identity_status' => 'verified',
+            'authority_status' => 'verified',
+        ]);
 
         Listing::create([
             'owner_id' => $legacyOwner->id,
