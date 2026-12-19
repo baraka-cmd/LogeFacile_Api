@@ -41,6 +41,18 @@ class AdminDashboardPhaseFourTest extends TestCase
             'status' => 'pending',
         ]);
 
+        foreach (array_slice(Visit::STATUSES, 1) as $index => $status) {
+            Visit::query()->create([
+                'reference' => 'VIS-DASH-'.str_pad((string) ($index + 2), 4, '0', STR_PAD_LEFT),
+                'listing_id' => $published->id,
+                'tenant_id' => $tenant->id,
+                'owner_id' => $owner->id,
+                'requested_for' => now()->addDays(2),
+                'scheduled_at' => now()->addDays(2),
+                'status' => $status,
+            ]);
+        }
+
         $review = ListingReview::query()->create([
             'listing_id' => $published->id,
             'tenant_id' => $tenant->id,
@@ -93,7 +105,16 @@ class AdminDashboardPhaseFourTest extends TestCase
             ->assertJsonPath('data.statistics.annonces_brouillons', 1)
             ->assertJsonPath('data.statistics.annonces_en_attente_moderation', 1)
             ->assertJsonPath('data.statistics.annonces_signalees', 1)
+            ->assertJsonPath('data.visits.created', 9)
             ->assertJsonPath('data.visits.by_status.pending', 1)
+            ->assertJsonPath('data.visits.by_status.awaiting_tenant_confirmation', 1)
+            ->assertJsonPath('data.visits.by_status.reschedule_pending', 1)
+            ->assertJsonPath('data.visits.by_status.confirmed', 1)
+            ->assertJsonPath('data.visits.by_status.rejected', 1)
+            ->assertJsonPath('data.visits.by_status.cancelled', 1)
+            ->assertJsonPath('data.visits.by_status.completed', 1)
+            ->assertJsonPath('data.visits.by_status.no_show', 1)
+            ->assertJsonPath('data.visits.by_status.expired', 1)
             ->assertJsonPath('data.reviews.publies', 1)
             ->assertJsonPath('data.reviews.signalements_ouverts', 1)
             ->assertJsonPath('data.support.ouverts', 2)
