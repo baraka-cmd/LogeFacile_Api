@@ -384,6 +384,35 @@ class NotificationService
         );
     }
 
+    public function notifyVisitDisputeUpdate(
+        VisitDispute $dispute,
+        int $userId,
+        string $event,
+        string $title,
+        string $body,
+        array $extraData = [],
+    ): void {
+        if (! $this->notificationsEnabled($userId, 'visit_disputes')) {
+            return;
+        }
+
+        $deduplicationReference = $extraData['message_id']
+            ?? $extraData['evidence_id']
+            ?? $extraData['event_id']
+            ?? $event;
+
+        $this->createOnce(
+            $userId,
+            'system',
+            $title,
+            $body,
+            ['visit_dispute_id' => $dispute->id, 'visit_id' => $dispute->visit_id] + $extraData,
+            'visit-dispute:'.$dispute->id.':'.$event.':'.$deduplicationReference.':'.$userId,
+            'visit_dispute',
+            (string) $dispute->id,
+        );
+    }
+
     private function createOnce(
         int $userId,
         string $type,
