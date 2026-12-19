@@ -72,6 +72,7 @@ class ListingReviewResource extends JsonResource
                 'updated_at' => $this->response->updated_at?->toISOString(),
                 'revisions' => $this->response->revisions->map(fn ($revision) => [
                     'owner_id' => $revision->owner_id,
+                    'owner_name' => $revision->owner?->profile?->full_name ?: $revision->owner?->name,
                     'content' => $revision->content,
                     'created_at' => $revision->created_at?->toISOString(),
                 ])->values(),
