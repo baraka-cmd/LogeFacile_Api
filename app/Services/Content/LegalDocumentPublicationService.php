@@ -4,10 +4,17 @@ namespace App\Services\Content;
 
 use App\Models\Admin\AdminLog;
 use App\Models\Legal\LegalDocument;
+use App\Services\NotificationService;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 
 class LegalDocumentPublicationService
 {
+    public function __construct(
+        private readonly NotificationService $notificationService,
+    ) {
+    }
+
     /**
      * Promote the one due scheduled version atomically.
      *
@@ -76,6 +83,17 @@ class LegalDocumentPublicationService
                 'method' => 'SYSTEM',
                 'is_successful' => true,
             ]);
+
+            DB::afterCommit(function () use ($lockedDocument): void {
+                try {
+                    $this->notificationService->notifyLegalDocumentPublished($lockedDocument->fresh());
+                } catch (\Throwable $exception) {
+                    Log::warning('Legal document publication notification failed.', [
+                        'legal_document_id' => $lockedDocument->id,
+                        'exception' => $exception->getMessage(),
+                    ]);
+                }
+            });
 
             return $lockedDocument->fresh()->load('versions');
         });
