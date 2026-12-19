@@ -11,7 +11,7 @@ class AdminDashboardService
     {
         $publishedListings = Listing::query()
             ->where('status', 'published')
-            ->where('moderation_status', 'normal');
+            ->whereIn('moderation_status', ['normal', 'compliant', 'reinstated']);
         $availableListings = (clone $publishedListings)
             ->where('availability_status', 'available');
 
