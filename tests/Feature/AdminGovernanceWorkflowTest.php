@@ -306,7 +306,7 @@ class AdminGovernanceWorkflowTest extends TestCase
             ->where('legal_document_id', $document['id'])
             ->where('version', '1.0')
             ->first();
-        $this->assertNotNull($version->published_at);
+        $this->assertNull($version->published_at);
         $this->assertNotNull($version->effective_at);
         $this->assertTrue(
             now()->lt(Carbon::parse($version->effective_at))
@@ -319,6 +319,20 @@ class AdminGovernanceWorkflowTest extends TestCase
         $this->getJson('/api/v1/legal/document/type/visit_rules')
             ->assertOk()
             ->assertJsonPath('data.version', '1.0');
+
+        $activatedVersion = DB::table('legal_document_versions')
+            ->where('legal_document_id', $document['id'])
+            ->where('version', '1.0')
+            ->first();
+        $this->assertNotNull($activatedVersion->published_at);
+        $this->assertTrue(
+            Carbon::parse($activatedVersion->published_at)
+                ->equalTo($effectiveAt->copy()->addMinute())
+        );
+        $this->assertTrue(
+            Carbon::parse($activatedVersion->effective_at)
+                ->equalTo($effectiveAt)
+        );
 
         $this->assertDatabaseHas('admin_logs', [
             'user_id' => $reviewer->id,
