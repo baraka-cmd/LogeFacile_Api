@@ -21,7 +21,7 @@ class UploadListingPhotoRequest extends FormRequest
                 'required',
                 'file',
                 'mimetypes:image/jpeg,image/png,image/webp',
-                'max:5120',
+                'max:'.max(256, (int) Setting::get('real_estate.max_image_size_kb', 5120)),
                 'dimensions:min_width=300,min_height=200',
             ],
         ];
