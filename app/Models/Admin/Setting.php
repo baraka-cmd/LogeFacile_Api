@@ -88,6 +88,7 @@ class Setting extends Model
         $hasUpcomingChange = SettingHistory::query()
             ->where('setting_key', $key)
             ->where('status', 'scheduled')
+            ->where('change_type', 'value')
             ->where('effective_at', '>', now())
             ->exists();
 
@@ -111,6 +112,7 @@ class Setting extends Model
 
         $effectiveValue = SettingHistory::query()
             ->where('setting_key', $key)
+            ->where('change_type', 'value')
             ->where('status', '!=', 'cancelled')
             ->where(function ($query) {
                 $query->whereNull('effective_at')
