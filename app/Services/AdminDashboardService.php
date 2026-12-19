@@ -1,17 +1,17 @@
 <?php
 
-namespace App\\Services;
+namespace App\Services;
 
-use App\\Models\\Admin\\AdminLog;
-use App\\Models\\Listing;
-use App\\Models\\ListingReview;
-use App\\Models\\ListingReviewReport;
-use App\\Models\\Support\\SupportTicket;
-use App\\Models\\User;
-use App\\Models\\Visit;
-use App\\Models\\VisitStatusHistory;
-use Carbon\\CarbonImmutable;
-use Illuminate\\Database\\Eloquent\\Builder;
+use App\Models\Admin\AdminLog;
+use App\Models\Listing;
+use App\Models\ListingReview;
+use App\Models\ListingReviewReport;
+use App\Models\Support\SupportTicket;
+use App\Models\User;
+use App\Models\Visit;
+use App\Models\VisitStatusHistory;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 
 class AdminDashboardService
 {
