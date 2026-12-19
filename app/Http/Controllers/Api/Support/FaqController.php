@@ -20,15 +20,17 @@ class FaqController extends Controller
             'popular' => ['nullable', 'boolean'],
             'search' => ['nullable', 'string', 'max:100'],
         ]);
+        $user = Auth::guard('sanctum')->user();
+        $user = Auth::guard('sanctum')->user();
         $query = Faq::active()
             ->with('faqCategory')
             ->whereHas('faqCategory', fn ($category) => $category->where('is_active', true))
-            ->whereIn('audience', $audienceResolver->forUser($request->user()))
+            ->whereIn('audience', $audienceResolver->forUser($user))
             ->ordered();
-        if ($request->user()) {
+        if ($user) {
             $query->withExists([
                 'helpfulVotes as has_voted' => fn ($votes) => $votes
-                    ->where('user_id', $request->user()->id),
+                    ->where('user_id', $user->id),
             ]);
         }
 
@@ -64,11 +66,11 @@ class FaqController extends Controller
         $query = Faq::active()
             ->with('faqCategory')
             ->whereHas('faqCategory', fn ($category) => $category->where('is_active', true))
-            ->whereIn('audience', $audienceResolver->forUser($request->user()));
-        if ($request->user()) {
+            ->whereIn('audience', $audienceResolver->forUser($user));
+        if ($user) {
             $query->withExists([
                 'helpfulVotes as has_voted' => fn ($votes) => $votes
-                    ->where('user_id', $request->user()->id),
+                    ->where('user_id', $user->id),
             ]);
         }
         $faq = $query->findOrFail($id);
@@ -76,8 +78,8 @@ class FaqController extends Controller
         $faq = $faq->fresh()->load('faqCategory');
         $faq->setAttribute(
             'has_voted',
-            $request->user()
-                ? $faq->helpfulVotes()->where('user_id', $request->user()->id)->exists()
+            $user
+                ? $faq->helpfulVotes()->where('user_id', $user->id)->exists()
                 : false,
         );
 
@@ -93,14 +95,15 @@ class FaqController extends Controller
         int $id,
         FaqAudienceResolver $audienceResolver,
     ): JsonResponse {
+        $user = Auth::guard('sanctum')->user();
         $faq = Faq::active()
             ->whereHas('faqCategory', fn ($category) => $category->where('is_active', true))
-            ->whereIn('audience', $audienceResolver->forUser($request->user()))
+            ->whereIn('audience', $audienceResolver->forUser($user))
             ->findOrFail($id);
 
         $created = DB::table('faq_helpful_votes')->insertOrIgnore([
             'faq_id' => $faq->id,
-            'user_id' => $request->user()->id,
+            'user_id' => $user->id,
             'created_at' => now(),
             'updated_at' => now(),
         ]);
