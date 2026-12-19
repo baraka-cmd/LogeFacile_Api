@@ -55,6 +55,18 @@ class SupportTicketResource extends JsonResource
                     'status' => $this->listing?->status,
                 ];
             }),
+            'visit' => $this->whenLoaded('visit', function () {
+                return $this->visit ? [
+                    'id' => $this->visit->id,
+                    'reference' => $this->visit->reference,
+                    'status' => $this->visit->status,
+                    'scheduled_at' => $this->visit->scheduled_at?->toISOString(),
+                    'listing' => $this->visit->listing ? [
+                        'id' => $this->visit->listing->id,
+                        'title' => $this->visit->listing->title,
+                    ] : null,
+                ] : null;
+            }),
 
             'user' => $this->whenLoaded('user', function () {
                 return [
@@ -104,10 +116,12 @@ class SupportTicketResource extends JsonResource
     {
         return match ($this->status) {
             'open' => 'Ouvert',
+            'pending' => 'En attente de traitement',
             'in_progress' => 'En cours',
             'waiting_user' => 'En attente de votre réponse',
             'resolved' => 'Résolu',
             'closed' => 'Fermé',
+            'reopened' => 'Rouvert',
             default => 'Ouvert',
         };
     }

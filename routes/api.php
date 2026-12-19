@@ -448,12 +448,16 @@ Route::prefix('v1/admin')->middleware(['auth:sanctum', 'user.active', 'admin.pan
         Route::get('/{visit}', [AdminVisitController::class, 'show'])->whereNumber('visit');
     });
 
+    Route::get('/support/agents', [AdminSupportController::class, 'agents']);
+
     Route::prefix('support/tickets')->group(function () {
         Route::get('/stats', [AdminSupportController::class, 'stats']);
         Route::get('/', [AdminSupportController::class, 'index']);
         Route::get('/{ticket}/attachment', [AdminSupportController::class, 'attachment'])->whereNumber('ticket');
         Route::get('/{ticket}/messages/{message}/attachment', [AdminSupportController::class, 'messageAttachment'])
             ->whereNumber(['ticket', 'message']);
+        Route::post('/{ticket}/assign', [AdminSupportController::class, 'assign'])->whereNumber('ticket');
+        Route::patch('/{ticket}/priority', [AdminSupportController::class, 'updatePriority'])->whereNumber('ticket');
         Route::get('/{ticket}', [AdminSupportController::class, 'show'])->whereNumber('ticket');
         Route::post('/{ticket}/messages', [AdminSupportController::class, 'reply'])->whereNumber('ticket');
         Route::patch('/{ticket}/status', [AdminSupportController::class, 'updateStatus'])->whereNumber('ticket');

@@ -51,6 +51,13 @@ class StoreTicketRequest extends FormRequest
                 'integer',
                 Rule::exists('annonces', 'id'),
             ],
+            'visit_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('visits', 'id')->where(fn ($query) => $query
+                    ->where('tenant_id', $this->user()->id)
+                    ->orWhere('owner_id', $this->user()->id)),
+            ],
             'attachment' => [
                 'nullable',
                 'file',
@@ -87,8 +94,6 @@ class StoreTicketRequest extends FormRequest
             'description.min' => 'La description doit contenir au moins 10 caractères',
             'description.max' => 'La description ne peut pas dépasser 2000 caractères',
 
-            'order_id.integer' => 'L\'identifiant de la commande est invalide',
-            'order_id.exists' => 'La commande sélectionnée n\'existe pas',
 
             'priority.string' => 'La priorité doit être une chaîne de caractères',
             'priority.in' => 'La priorité sélectionnée est invalide',

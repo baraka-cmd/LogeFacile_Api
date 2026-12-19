@@ -115,7 +115,20 @@ class CheckAdminPanelAccess
                 : ['admin.reviews.moderate', 'moderate-review'];
         }
 
+        if ($path === 'support/agents' && in_array($method, ['GET', 'HEAD'], true)) {
+            return ['admin.support.view'];
+        }
+
         if (preg_match('#^support/tickets(?:/.*)?$#', $path)) {
+            if (preg_match('#^support/tickets/[^/]+(?:/messages/[^/]+)?/attachment$#', $path) && in_array($method, ['GET', 'HEAD'], true)) {
+                return ['admin.support.view_attachments', 'admin.support.manage'];
+            }
+            if (preg_match('#^support/tickets/[^/]+/assign$#', $path) && $method === 'POST') {
+                return ['admin.support.assign', 'admin.support.manage'];
+            }
+            if (preg_match('#^support/tickets/[^/]+/priority$#', $path) && in_array($method, ['PATCH', 'PUT'], true)) {
+                return ['admin.support.change_priority', 'admin.support.manage'];
+            }
             if (preg_match('#^support/tickets/[^/]+/messages$#', $path) && $method === 'POST') {
                 return ['admin.support.reply'];
             }
