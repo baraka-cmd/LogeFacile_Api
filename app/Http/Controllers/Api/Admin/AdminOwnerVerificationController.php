@@ -176,7 +176,7 @@ class AdminOwnerVerificationController extends Controller
     public function history(Request $request, OwnerVerificationCase $case)
     {
         $this->assertCaseVisible($request->user(), $case);
-        Gate::authorize('view', $case);
+        Gate::authorize('viewHistory', $case);
         $events = $case->events()->with('actor:id,name')->oldest('id')->paginate(50);
 
         return response()->json([
