@@ -121,7 +121,7 @@ class AdminReportService
         return [
             'summary' => [
                 'created' => (clone $created)->count(),
-                'published_events' => (clone $publishedEvents)->count(),
+                'published_at_in_period' => (clone $publishedEvents)->count(),
                 'currently_published' => (clone $current)->count(),
                 'currently_available' => (clone $current)->where('availability_status', 'available')->count(),
                 'currently_rented' => (clone $current)->where('availability_status', 'rented')->count(),
@@ -135,11 +135,12 @@ class AdminReportService
             'unavailable_metrics' => [
                 'withdrawals_in_period' => 'Les transitions historiques de retrait volontaire et d’archivage ne sont pas conservées de façon démontrée.',
                 'moderation_removals_in_period' => 'Le statut courant et moderated_at ne permettent pas de reconstituer toutes les transitions historiques.',
+                'publication_transitions_in_period' => 'Le champ published_at ne constitue pas un journal complet des publications et republications.',
                 'historical_availability' => 'Aucun historique complet de disponibilité des annonces n’est disponible.',
                 'moderation_suspension_events' => 'Le modèle ne possède pas de statut distinct de suspension de modération ; le rapport distingue les états pending, flagged et removed existants.',
             ],
             'definitions' => [
-                'published_events' => 'Annonces dont published_at se situe dans la période.',
+                'published_at_in_period' => 'Annonces dont le champ published_at se situe dans la période ; ce champ ne prouve pas chaque republication historique.',
                 'currently_published' => 'Instantané des annonces publiées et de modération normale à la génération du rapport.',
                 'currently_available' => 'Annonces publiées et déclarées disponibles au moment du rapport.',
             ],
@@ -285,7 +286,7 @@ class AdminReportService
                 'currently_reopened' => SupportTicket::query()->where('status', 'reopened')->count(),
                 'currently_urgent' => SupportTicket::query()->where('priority', 'urgent')->count(),
                 'active_workload' => (clone $active)->count(),
-                'resolved_in_period' => (clone $resolvedInPeriod)->count(),
+                'resolved_at_timestamp_in_period' => (clone $resolvedInPeriod)->count(),
                 'currently_resolved' => SupportTicket::query()->where('status', 'resolved')->count(),
                 'currently_closed' => SupportTicket::query()->where('status', 'closed')->count(),
                 'tickets_without_human_reply_in_period' => (clone $created)->whereDoesntHave('messages', fn (Builder $q) => $q->where('sender_type', 'admin'))->count(),
@@ -304,12 +305,13 @@ class AdminReportService
             ],
             'unavailable_metrics' => [
                 'final_resolution_duration' => 'L’historique des résolutions et réouvertures n’est pas conservé intégralement ; resolved_at décrit uniquement l’état actuellement enregistré.',
+                'resolution_events_in_period' => 'Le système efface resolved_at lors d’une réouverture ; le nombre historique complet de résolutions ne peut donc pas être reconstitué.',
                 'business_hours_sla' => 'Aucun calendrier d’heures ouvrables n’est défini ; les délais sont exprimés en minutes calendaires.',
             ],
             'definitions' => [
                 'currently_open' => 'Nombre de tickets dont le statut courant est strictement open.',
                 'active_workload' => 'Tickets open, pending ou reopened ; les files en attente sont présentées séparément.',
-                'resolved_in_period' => 'Tickets dont resolved_at est dans la période ; les tickets rouverts peuvent avoir cette date remise à null.',
+                'resolved_at_timestamp_in_period' => 'Tickets dont le resolved_at actuellement conservé se situe dans la période ; ce n’est pas un décompte exhaustif des événements de résolution.',
                 'first_reply' => 'Premier message sender_type=admin ; les messages système sont exclus.',
             ],
         ];
