@@ -22,6 +22,16 @@ return new class extends Migration
                 });
             }
 
+            if (! Schema::hasColumn('support_tickets', 'visit_id')) {
+                Schema::table('support_tickets', function (Blueprint $table) {
+                    $table->foreignId('visit_id')
+                        ->nullable()
+                        ->after('annonce_id')
+                        ->constrained('visits')
+                        ->nullOnDelete();
+                });
+            }
+
             // The legacy enum did not contain the real-estate workflow states.
             // A bounded string keeps existing values intact and supports the
             // explicit LogeFacile states in_progress and waiting_user.
@@ -56,6 +66,11 @@ return new class extends Migration
 
     public function down(): void
     {
+        if (Schema::hasColumn('support_tickets', 'visit_id')) {
+            Schema::table('support_tickets', function (Blueprint $table) {
+                $table->dropConstrainedForeignId('visit_id');
+            });
+        }
         if (Schema::hasColumn('support_tickets', 'assigned_at')) {
             Schema::table('support_tickets', function (Blueprint $table) {
                 $table->dropColumn('assigned_at');
