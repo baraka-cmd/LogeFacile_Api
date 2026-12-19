@@ -249,6 +249,23 @@ class AdminDashboardService
             $canSupport,
         );
 
+        $unavailableMetrics = [];
+        if ($canUsers) {
+            $unavailableMetrics['owners_pending_verification'] = 'owner_verification_workflow_not_available';
+        }
+        if ($canVisits) {
+            $unavailableMetrics['visits_disputed'] = 'visit_dispute_workflow_not_available';
+        }
+        if ($isAdmin || $actor->hasPermission('admin.notifications.view')) {
+            $unavailableMetrics['admin_notifications_pending'] = 'admin_notification_inbox_not_available';
+        }
+        if ($canListings) {
+            $unavailableMetrics['available_homes_historical'] = 'listing_availability_history_not_available';
+        }
+        if ($canReviews) {
+            $unavailableMetrics['review_publication_history'] = 'review_published_at_not_available';
+        }
+
         return [
             'period' => [
                 'key' => $filters['period'],
@@ -274,13 +291,7 @@ class AdminDashboardService
             'recent_activity' => $activity,
             // Owner KYC et notifications administratives ne sont pas simulés :
             // aucun workflow immobilier ou état de boîte de réception dédié n'est présent.
-            'unavailable_metrics' => [
-                'owners_pending_verification' => 'owner_verification_workflow_not_available',
-                'visits_disputed' => 'visit_dispute_workflow_not_available',
-                'admin_notifications_pending' => 'admin_notification_inbox_not_available',
-                'available_homes_historical' => 'listing_availability_history_not_available',
-                'review_publication_history' => 'review_published_at_not_available',
-            ],
+            'unavailable_metrics' => $unavailableMetrics,
         ];
     }
 
