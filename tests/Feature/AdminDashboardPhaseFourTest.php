@@ -126,6 +126,7 @@ class AdminDashboardPhaseFourTest extends TestCase
             ->assertJsonPath('data.distributions.visites_par_statut.0.label', 'En attente du propriétaire')
             ->assertJsonPath('data.distributions.quartiers.0.count', 2)
             ->assertJsonPath('data.distributions.types_logements.0.label', 'Appartement')
+            ->assertJsonPath('data.distributions.types_logements.0.count', 2)
             ->assertJsonPath('data.recent_activity.pagination.has_more', true)
             ->assertJsonStructure([
                 'data' => [
