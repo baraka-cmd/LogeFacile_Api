@@ -27,6 +27,29 @@ class VisitDisputeController extends Controller
         return response()->json(['success' => true, 'data' => $dispute], 201);
     }
 
+    public function forVisit(Request $request, Visit $visit): JsonResponse
+    {
+        abort_unless(in_array($request->user()->id, [$visit->tenant_id, $visit->owner_id], true), 403);
+        return response()->json(['success' => true, 'data' => $visit->disputes()->latest()->get()]);
+    }
+
+    public function participantShow(Request $request, VisitDispute $dispute): JsonResponse
+    {
+        abort_unless(in_array($request->user()->id, [$dispute->visit->tenant_id, $dispute->visit->owner_id], true), 403);
+        return response()->json(['success' => true, 'data' => $dispute->load(['visit.listing', 'messages' => fn ($q) => $q->where(function ($w) use ($request) {
+            $w->where('sender_id', $request->user()->id)->orWhere('recipient_id', $request->user()->id);
+        }), 'evidences'])]);
+    }
+
+    public function participantMessages(Request $request, VisitDispute $dispute): JsonResponse
+    {
+        abort_unless(in_array($request->user()->id, [$dispute->visit->tenant_id, $dispute->visit->owner_id], true), 403);
+        $messages = $dispute->messages()->where(function ($q) use ($request) {
+            $q->where('sender_id', $request->user()->id)->orWhere('recipient_id', $request->user()->id);
+        })->with(['sender', 'recipient'])->get();
+        return response()->json(['success' => true, 'data' => $messages]);
+    }
+
     public function respond(Request $request, VisitDisputeMessage $message): JsonResponse
     {
         $data = $request->validate(['body' => ['required', 'string', 'min:5', 'max:3000']]);
