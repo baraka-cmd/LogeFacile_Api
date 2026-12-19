@@ -28,6 +28,8 @@ class AdminDashboardPhaseFourTest extends TestCase
         $this->createListing($owner, 'draft', 'available', 'normal');
         $this->createListing($owner, 'published', 'available', 'flagged');
         $this->createListing($owner, 'published', 'available', 'pending');
+        $this->createListing($owner, 'published', 'rented', 'normal');
+        $this->createListing($owner, 'published', 'available', 'removed');
 
         $visit = Visit::query()->create([
             'reference' => 'VIS-DASH-0001',
@@ -83,9 +85,11 @@ class AdminDashboardPhaseFourTest extends TestCase
             ->assertJsonPath('data.statistics.total_utilisateurs', 3)
             ->assertJsonPath('data.statistics.total_proprietaires', 1)
             ->assertJsonPath('data.statistics.total_locataires', 1)
-            ->assertJsonPath('data.statistics.total_annonces', 4)
-            ->assertJsonPath('data.statistics.annonces_publiees', 1)
+            ->assertJsonPath('data.statistics.total_annonces', 6)
+            ->assertJsonPath('data.statistics.annonces_publiees', 2)
             ->assertJsonPath('data.statistics.logements_disponibles', 1)
+            ->assertJsonPath('data.statistics.logements_loues', 1)
+            ->assertJsonPath('data.statistics.annonces_retirees', 1)
             ->assertJsonPath('data.statistics.annonces_brouillons', 1)
             ->assertJsonPath('data.statistics.annonces_en_attente_moderation', 1)
             ->assertJsonPath('data.statistics.annonces_signalees', 1)
