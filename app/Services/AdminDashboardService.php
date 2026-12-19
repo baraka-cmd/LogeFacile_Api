@@ -422,7 +422,7 @@ class AdminDashboardService
         if ($canUsers) {
             $query = User::query()->where('created_at', '>=', $startUtc)->where('created_at', '<', $endUtc);
             $total += (clone $query)->count();
-            foreach ((clone $query)->select(['id', 'created_at'])->latest()->limit($limit)->get() as $row) {
+            foreach ((clone $query)->select(['id', 'created_at'])->latest()->orderByDesc('id')->limit($limit)->get() as $row) {
                 $events[] = $this->event('user', 'Nouveau compte créé', $row->id, $row->id, $row->created_at, 'user');
             }
         }
@@ -430,7 +430,7 @@ class AdminDashboardService
         if ($canListings) {
             $query = Listing::query()->where('created_at', '>=', $startUtc)->where('created_at', '<', $endUtc);
             $total += (clone $query)->count();
-            foreach ((clone $query)->select(['id', 'created_at'])->latest()->limit($limit)->get() as $row) {
+            foreach ((clone $query)->select(['id', 'created_at'])->latest()->orderByDesc('id')->limit($limit)->get() as $row) {
                 $events[] = $this->event('listing', 'Nouvelle annonce créée', $row->id, $row->id, $row->created_at, 'listing');
             }
         }
@@ -440,7 +440,7 @@ class AdminDashboardService
                 ->whereNotNull('published_at')
                 ->where('published_at', '>=', $startUtc)->where('published_at', '<', $endUtc);
             $total += (clone $query)->count();
-            foreach ((clone $query)->select(['id', 'published_at'])->latest('published_at')->limit($limit)->get() as $row) {
+            foreach ((clone $query)->select(['id', 'published_at'])->latest('published_at')->orderByDesc('id')->limit($limit)->get() as $row) {
                 $events[] = $this->event(
                     'listing_published',
                     'Nouvelle annonce publiée',
@@ -455,7 +455,7 @@ class AdminDashboardService
         if ($canVisits) {
             $query = VisitStatusHistory::query()->where('created_at', '>=', $startUtc)->where('created_at', '<', $endUtc);
             $total += (clone $query)->count();
-            foreach ((clone $query)->select(['id', 'visit_id', 'created_at'])->latest()->limit($limit)->get() as $row) {
+            foreach ((clone $query)->select(['id', 'visit_id', 'created_at'])->latest()->orderByDesc('id')->limit($limit)->get() as $row) {
                 $events[] = $this->event('visit', 'Mise à jour du statut d’une visite', $row->id, $row->visit_id, $row->created_at, 'visit');
             }
         }
@@ -463,7 +463,7 @@ class AdminDashboardService
         if ($canReviews) {
             $query = ListingReviewReport::query()->where('created_at', '>=', $startUtc)->where('created_at', '<', $endUtc);
             $total += (clone $query)->count();
-            foreach ((clone $query)->select(['id', 'listing_review_id', 'created_at'])->latest()->limit($limit)->get() as $row) {
+            foreach ((clone $query)->select(['id', 'listing_review_id', 'created_at'])->latest()->orderByDesc('id')->limit($limit)->get() as $row) {
                 $events[] = $this->event('review_report', 'Signalement d’avis reçu', $row->id, $row->id, $row->created_at, 'review_report');
             }
         }
@@ -471,7 +471,7 @@ class AdminDashboardService
         if ($canSupport) {
             $query = SupportTicket::query()->where('created_at', '>=', $startUtc)->where('created_at', '<', $endUtc);
             $total += (clone $query)->count();
-            foreach ((clone $query)->select(['id', 'created_at', 'priority'])->latest()->limit($limit)->get() as $row) {
+            foreach ((clone $query)->select(['id', 'created_at', 'priority'])->latest()->orderByDesc('id')->limit($limit)->get() as $row) {
                 $label = $row->priority === 'urgent'
                     ? 'Nouveau ticket urgent'
                     : 'Nouveau ticket de support';
