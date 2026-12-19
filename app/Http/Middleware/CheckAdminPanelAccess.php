@@ -292,7 +292,7 @@ class CheckAdminPanelAccess
         if (preg_match('#^listing-reports/\\d+/(?:assign|resolve|dismiss)$#', $path) && $method === 'POST') {
             return 'admin.listings.reports.manage';
         }
-        if ($path === 'annonces' && in_array($method, ['GET', 'HEAD'], true)) {
+        if (in_array($path, ['annonces', 'annonces/stats'], true) && in_array($method, ['GET', 'HEAD'], true)) {
             return 'admin.listings.view';
         }
         if (preg_match('#^annonces/\\d+$#', $path) && in_array($method, ['GET', 'HEAD'], true)) {
