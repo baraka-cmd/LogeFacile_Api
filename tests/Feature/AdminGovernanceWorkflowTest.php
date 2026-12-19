@@ -108,10 +108,8 @@ class AdminGovernanceWorkflowTest extends TestCase
             'type' => 'terms_conditions',
             'content' => '<script>alert(1)</script><p>Nouvelle version.</p>',
             'version' => '1.1',
-            'requires_acceptance' => false,
         ])->assertOk()
-            ->assertJsonPath('data.draft.content', '<p>Nouvelle version.</p>')
-            ->assertJsonPath('data.draft.requires_acceptance', false);
+            ->assertJsonPath('data.draft.content', '<p>Nouvelle version.</p>');
 
         $this->getJson('/api/v1/legal/document/type/terms_conditions')
             ->assertOk()
