@@ -12,6 +12,7 @@ use App\Models\User\Permission;
 use App\Models\User\Role;
 use App\Services\ListingService;
 use App\Services\VisitService;
+use App\Support\PlatformSettingRegistry;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
@@ -442,6 +443,29 @@ class AdminSettingsCenterTest extends TestCase
             'setting_key' => 'real_estate.max_listing_images',
             'new_value' => '10',
         ]);
+    }
+
+    public function test_about_features_accepts_the_existing_structured_seed_schema_and_rejects_markup(): void
+    {
+        $setting = new Setting([
+            'key' => 'about_features',
+            'type' => 'json',
+        ]);
+
+        PlatformSettingRegistry::validate($setting, [[
+            'key' => 'search',
+            'title' => 'Recherche de logements',
+            'description' => 'Trouver des annonces selon vos critères.',
+            'icon' => 'search',
+        ]]);
+
+        $this->expectException(\\Illuminate\\Validation\\ValidationException::class);
+        PlatformSettingRegistry::validate($setting, [[
+            'key' => 'search',
+            'title' => '<script>alert(1)</script>',
+            'description' => 'Texte de présentation.',
+            'icon' => 'search',
+        ]]);
     }
 
 }
