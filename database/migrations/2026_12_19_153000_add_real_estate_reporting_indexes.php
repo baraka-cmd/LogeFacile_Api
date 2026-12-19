@@ -26,10 +26,6 @@ return new class extends Migration
             $table->index(['created_at', 'new_status'], 'idx_visit_history_created_status_reports');
         });
 
-        Schema::table('listing_reviews', function (Blueprint $table): void {
-            $table->index(['status', 'created_at'], 'idx_listing_reviews_status_created_reports');
-        });
-
         Schema::table('listing_review_reports', function (Blueprint $table): void {
             $table->index(['created_at', 'listing_review_id'], 'idx_review_reports_created_listing');
         });
@@ -60,10 +56,6 @@ return new class extends Migration
 
         Schema::table('listing_review_reports', function (Blueprint $table): void {
             $table->dropIndex('idx_review_reports_created_listing');
-        });
-
-        Schema::table('listing_reviews', function (Blueprint $table): void {
-            $table->dropIndex('idx_listing_reviews_status_created_reports');
         });
 
         Schema::table('visit_status_histories', function (Blueprint $table): void {
