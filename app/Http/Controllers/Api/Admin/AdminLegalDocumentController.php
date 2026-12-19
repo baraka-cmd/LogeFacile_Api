@@ -506,6 +506,7 @@ class AdminLegalDocumentController extends Controller
             'title' => $document->title,
             'slug' => $document->slug,
             'type' => $document->type,
+            'audience' => $document->audience ?? 'all',
             'content' => $document->content,
             'version' => $document->version,
             'published_at' => $document->published_at,
