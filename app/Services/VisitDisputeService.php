@@ -115,10 +115,11 @@ class VisitDisputeService
                 'message_type' => 'request', 'visibility' => 'recipient', 'body' => $body,
                 'response_due_at' => $hours ? now()->addHours($hours) : null, 'created_at' => now(),
             ]);
-            $old = ['status' => $locked->status];
-            $locked->status = 'awaiting_response';
-            $locked->save();
-            $this->event($locked, $actor, 'explanation_requested', $old, ['status' => $locked->status, 'message_id' => $message->id]);
+            $this->refreshPendingStatus($locked, $actor, true);
+            $this->event($locked, $actor, 'explanation_requested', null, [
+                'status' => $locked->status,
+                'message_id' => $message->id,
+            ]);
             $this->notifications->notifyVisitDisputeUpdate(
                 $locked, $recipient->id, 'explanation_requested',
                 'Explications demandées',
@@ -144,11 +145,14 @@ class VisitDisputeService
             $locked->responded_at = now();
             $locked->save();
             $dispute = VisitDispute::query()->findOrFail($locked->dispute_id);
-            if (!$dispute->messages()->whereIn('message_type', ['request', 'evidence_request'])->whereNull('responded_at')->exists()) {
-                $dispute->status = 'under_review';
-                $dispute->save();
-            }
-            $this->event($dispute, $actor, 'explanation_received', null, ['message_id' => $response->id]);
+            $this->refreshPendingStatus($dispute, $actor);
+            $this->event(
+                $dispute,
+                $actor,
+                $locked->message_type === 'evidence_request' ? 'evidence_response_received' : 'explanation_received',
+                null,
+                ['message_id' => $response->id],
+            );
             $staffRecipients = array_unique(array_filter([
                 $dispute->assigned_to,
                 $locked->sender_id,
@@ -179,10 +183,11 @@ class VisitDisputeService
                 'message_type' => 'evidence_request', 'visibility' => 'recipient', 'body' => $body,
                 'response_due_at' => $hours ? now()->addHours($hours) : null, 'created_at' => now(),
             ]);
-            $old = ['status' => $locked->status];
-            $locked->status = 'awaiting_evidence';
-            $locked->save();
-            $this->event($locked, $actor, 'evidence_requested', $old, ['status' => $locked->status, 'message_id' => $message->id]);
+            $this->refreshPendingStatus($locked, $actor, true);
+            $this->event($locked, $actor, 'evidence_requested', null, [
+                'status' => $locked->status,
+                'message_id' => $message->id,
+            ]);
             $this->notifications->notifyVisitDisputeUpdate(
                 $locked, $recipient->id, 'evidence_requested',
                 'Preuve complémentaire demandée',
@@ -251,17 +256,10 @@ class VisitDisputeService
                     $pendingEvidenceRequest->save();
                 }
 
-                if (
-                    in_array($locked->status, ['awaiting_response', 'awaiting_evidence'], true)
-                    && ! $locked->messages()
-                        ->whereIn('message_type', ['request', 'evidence_request'])
-                        ->whereNull('responded_at')
-                        ->exists()
-                ) {
-                    $oldStatus = $locked->status;
-                    $locked->status = 'under_review';
-                    $locked->save();
-                    $this->event($locked, $actor, 'evidence_request_fulfilled', ['status' => $oldStatus], [
+                $previousStatus = $locked->status;
+                $this->refreshPendingStatus($locked, $actor);
+                if ($previousStatus !== $locked->status && $locked->status === 'under_review') {
+                    $this->event($locked, $actor, 'evidence_request_fulfilled', ['status' => $previousStatus], [
                         'status' => 'under_review',
                         'evidence_id' => $evidence->id,
                         'message_id' => $pendingEvidenceRequest?->id,
@@ -361,6 +359,42 @@ class VisitDisputeService
     {
         abort_unless(Storage::disk($evidence->storage_disk)->exists($evidence->storage_path), 404);
         return Storage::disk($evidence->storage_disk)->download($evidence->storage_path, $evidence->original_name);
+    }
+
+    private function refreshPendingStatus(
+        VisitDispute $dispute,
+        ?User $actor,
+        bool $hasNewRequest = false,
+    ): void {
+        if ($dispute->status === 'escalated') {
+            return;
+        }
+
+        if (! $hasNewRequest && ! in_array($dispute->status, ['awaiting_response', 'awaiting_evidence'], true)) {
+            return;
+        }
+
+        $pendingMessages = $dispute->messages()
+            ->whereIn('message_type', ['request', 'evidence_request'])
+            ->whereNull('responded_at')
+            ->get(['message_type']);
+
+        $newStatus = $pendingMessages->contains(
+            fn (VisitDisputeMessage $message) => $message->message_type === 'evidence_request'
+        )
+            ? 'awaiting_evidence'
+            : ($pendingMessages->isNotEmpty() ? 'awaiting_response' : 'under_review');
+
+        if ($dispute->status === $newStatus) {
+            return;
+        }
+
+        $oldStatus = $dispute->status;
+        $dispute->status = $newStatus;
+        $dispute->save();
+        $this->event($dispute, $actor, 'pending_requests_status_updated', ['status' => $oldStatus], [
+            'status' => $newStatus,
+        ]);
     }
 
     private function ensureOpen(VisitDispute $dispute): void
