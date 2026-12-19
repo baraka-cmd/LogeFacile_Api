@@ -4,6 +4,7 @@ namespace Tests\\Feature;
 
 use App\\Models\\User;
 use App\\Models\\User\\Role;
+use App\\Models\\User\\Permission;
 use App\\Models\\User\\UserProfile;
 use Illuminate\\Foundation\\Testing\\RefreshDatabase;
 use Laravel\\Sanctum\\Sanctum;
@@ -96,4 +97,92 @@ class AdminUserManagementTest extends TestCase
         );
         $user->roles()->syncWithoutDetaching([$role->id]);
     }
+    public function test_staff_with_profile_role_permission_replaces_only_the_business_profile(): void
+    {
+        $permission = Permission::firstOrCreate(
+            ['name' => 'admin.users.manage_roles'],
+            [
+                'display_name' => 'Gérer les profils métier',
+                'group' => 'users',
+                'action' => 'manage_roles',
+                'is_active' => true,
+                'is_system' => true,
+            ]
+        );
+        $staffRole = Role::firstOrCreate(
+            ['name' => 'admin_staff'],
+            [
+                'display_name' => 'Personnel administratif',
+                'level' => 80,
+                'is_active' => true,
+                'is_system' => true,
+            ]
+        );
+        $staffRole->permissions()->syncWithoutDetaching([$permission->id]);
+
+        $staff = $this->createUser('staff');
+        $staff->roles()->syncWithoutDetaching([$staffRole->id]);
+        Sanctum::actingAs($staff);
+
+        $owner = $this->createUser('role-target');
+        $this->attachRole($owner, 'owner');
+
+        $this->putJson('/api/v1/admin/users/'.$owner->id.'/role', [
+            'role' => 'tenant',
+        ])->assertOk()
+            ->assertJsonPath('data.profile_type', 'tenant');
+
+        $this->assertDatabaseMissing('role_user', [
+            'user_id' => $owner->id,
+            'role_id' => Role::where('name', 'owner')->value('id'),
+        ]);
+        $this->assertDatabaseHas('role_user', [
+            'user_id' => $owner->id,
+            'role_id' => Role::where('name', 'tenant')->value('id'),
+        ]);
+
+        $this->putJson('/api/v1/admin/users/'.$owner->id.'/role', [
+            'role' => 'admin',
+        ])->assertUnprocessable();
+    }
+
+    public function test_suspend_and_restore_status_actions_are_audited_and_revoke_sessions(): void
+    {
+        $admin = $this->createUser('status-admin');
+        $this->attachRole($admin, 'admin');
+        Sanctum::actingAs($admin);
+
+        $tenant = $this->createUser('status-tenant');
+        $this->attachRole($tenant, 'tenant');
+        $tenant->createToken('mobile-session');
+
+        $this->postJson('/api/v1/admin/users/'.$tenant->id.'/suspend', [
+            'reason' => 'Vérification administrative requise',
+            'duration_days' => 7,
+        ])->assertOk()
+            ->assertJsonPath('data.account_status', 'suspended');
+
+        $this->assertDatabaseMissing('personal_access_tokens', [
+            'tokenable_id' => $tenant->id,
+            'tokenable_type' => User::class,
+        ]);
+        $this->assertDatabaseHas('admin_logs', [
+            'user_id' => $admin->id,
+            'action' => 'suspend_user',
+            'target_id' => (string) $tenant->id,
+            'is_successful' => true,
+        ]);
+
+        $this->postJson('/api/v1/admin/users/'.$tenant->id.'/unsuspend')
+            ->assertOk()
+            ->assertJsonPath('data.account_status', 'active');
+
+        $this->assertDatabaseHas('admin_logs', [
+            'user_id' => $admin->id,
+            'action' => 'unsuspend_user',
+            'target_id' => (string) $tenant->id,
+            'is_successful' => true,
+        ]);
+    }
+
 }
