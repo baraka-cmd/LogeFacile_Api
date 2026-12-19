@@ -1,17 +1,17 @@
 <?php
 
-namespace Tests\\Feature;
+namespace Tests\Feature;
 
-use App\\Models\\User;
-use App\\Models\\User\\Role;
-use App\\Models\\User\\Permission;
-use App\\Models\\Support\\SupportTicket;
-use App\\Models\\User\\UserProfile;
-use Illuminate\\Foundation\\Testing\\RefreshDatabase;
-use Illuminate\\Support\\Facades\\Notification;
-use Illuminate\\Support\\Facades\\Hash;
-use Laravel\\Sanctum\\Sanctum;
-use Tests\\TestCase;
+use App\Models\User;
+use App\Models\User\Role;
+use App\Models\User\Permission;
+use App\Models\Support\SupportTicket;
+use App\Models\User\UserProfile;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Hash;
+use Laravel\Sanctum\Sanctum;
+use Tests\TestCase;
 
 class AdminUserManagementTest extends TestCase
 {
@@ -212,7 +212,7 @@ class AdminUserManagementTest extends TestCase
             'user_id' => $created->id,
             'role_id' => Role::where('name', 'owner')->value('id'),
         ]);
-        Notification::assertSentTo($created, \\Illuminate\\Auth\\Notifications\\ResetPassword::class);
+        Notification::assertSentTo($created, \Illuminate\Auth\Notifications\ResetPassword::class);
 
         $this->postJson('/api/v1/admin/users', [
             'name' => 'Administrateur interdit',
