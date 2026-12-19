@@ -1,10 +1,10 @@
 <?php
 
-namespace App\\Services;
+namespace App\Services;
 
-use App\\Models\\Listing;
-use App\\Models\\User;
-use App\\Models\\Visit;
+use App\Models\Listing;
+use App\Models\User;
+use App\Models\Visit;
 
 trait ListingModerationVisitActions
 {
