@@ -40,10 +40,18 @@ class AdminVisitService
 
     public function find(Visit $visit): Visit
     {
-        return $visit->load([
+        $relations = [
             'listing', 'tenant.profile', 'owner.profile', 'histories.actor.profile',
             'disputes.opener.profile', 'disputes.assignee.profile',
-        ]);
+        ];
+
+        // Phase 6 owns this relation. Load it only when that dependency is
+        // present in the integrated application; never substitute seller KYC.
+        if (method_exists(User::class, 'latestOwnerVerificationCase')) {
+            $relations[] = 'owner.latestOwnerVerificationCase';
+        }
+
+        return $visit->load($relations);
     }
 
     private function filteredQuery(array $filters, bool $includePhoneSearch = false): Builder
