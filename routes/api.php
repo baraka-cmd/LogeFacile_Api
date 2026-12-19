@@ -467,6 +467,7 @@ Route::prefix('users')->group(function () {
     Route::get('/stats/count', [AdminUserController::class, 'statsCount']);
     Route::get('/stats/by-role', [AdminUserController::class, 'statsByRole']);
     Route::get('/by-email/{email}', [AdminUserController::class, 'showByEmail']);
+    Route::get('/{id}/activity', [AdminUserController::class, 'activity']);
     Route::get('/{id}', [AdminUserController::class, 'show']);
     Route::put('/{id}', [AdminUserController::class, 'update']);
     Route::delete('/{id}', [AdminUserController::class, 'destroy']);

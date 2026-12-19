@@ -7,9 +7,12 @@ use App\Models\User;
 use App\Models\User\UserProfile;
 use App\Models\User\Role;
 use App\Models\Admin\AdminLog;
+use App\Services\Admin\AdminUserService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 
@@ -26,98 +29,39 @@ class AdminUserController extends Controller
      */
     public function index(Request $request)
     {
-        try {
-            $filters = $request->validate([
-                'per_page' => ['nullable', 'integer', 'min:1', 'max:50'],
-                'page' => ['nullable', 'integer', 'min:1'],
-                'search' => ['nullable', 'string', 'max:120'],
-                'role' => ['nullable', 'string', 'in:admin,admin_staff,seller,owner,client,tenant,delivery_driver'],
-                'status' => ['nullable', 'string', 'in:active,inactive,deactivated,suspended,banned'],
-                'sort_by' => ['nullable', 'string', 'in:created_at,name,email,last_login_at'],
-                'sort_direction' => ['nullable', 'string', 'in:asc,desc'],
-            ]);
+        $filters = $request->validate([
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:50'],
+            'page' => ['nullable', 'integer', 'min:1'],
+            'search' => ['nullable', 'string', 'max:120'],
+            'role' => ['nullable', 'string', 'in:admin,admin_staff,seller,owner,client,tenant,delivery_driver'],
+            'profile_type' => ['nullable', 'string', 'in:owner,tenant'],
+            'status' => ['nullable', 'string', 'in:active,inactive,deactivated,suspended,banned,deleted'],
+            'needs_attention' => ['nullable', 'boolean'],
+            'sort_by' => ['nullable', 'string', 'in:id,created_at,name,email,last_login_at'],
+            'sort_direction' => ['nullable', 'string', 'in:asc,desc'],
+        ]);
 
-            $query = User::with(['roles', 'profile'])
-                ->withCount([
-                    'orders as total_orders',
-                    'favorites as favorites_count',
-                    'reviews as reviews_count',
-                ])
-                ->withSum([
-                    'orders as total_spent' => fn ($orders) => $orders->where('payment_status', 'paid'),
-                ], 'total');
+        $users = app(AdminUserService::class)->paginate($filters);
+        $data = $users->getCollection()->map(fn (User $user) => $this->formatUser($user));
 
-            // Filtre recherche (nom ou email)
-            if (!empty($filters['search'])) {
-                $search = trim($filters['search']);
-                $query->where(function ($q) use ($search) {
-                    $q->where('name', 'LIKE', "%{$search}%")
-                      ->orWhere('email', 'LIKE', "%{$search}%")
-                      ->orWhereHas('profile', fn ($profile) => $profile->where('phone', 'LIKE', "%{$search}%"));
-                });
-            }
-
-            // Filtre rôle
-            if (!empty($filters['role'])) {
-                $role = $filters['role'];
-                $query->whereHas('roles', function ($q) use ($role) {
-                    $q->where('name', $role);
-                });
-            }
-
-            // Filtre statut
-            if (!empty($filters['status'])) {
-                $status = $filters['status'];
-                if ($status === 'active') {
-                    $query->where('is_active', true);
-                    $query->where('account_status', 'active');
-                } elseif ($status === 'inactive' || $status === 'deactivated') {
-                    $query->where('account_status', 'deactivated');
-                } else {
-                    $query->where('account_status', $status);
-                }
-            }
-
-            $sortBy = $filters['sort_by'] ?? 'created_at';
-            $sortDirection = $filters['sort_direction'] ?? 'desc';
-            $query->orderBy($sortBy, $sortDirection);
-
-            $users = $query->paginate(
-                $filters['per_page'] ?? 20,
-                ['*'],
-                'page',
-                $filters['page'] ?? 1
-            );
-
-            $data = $users->map(function ($user) {
-                return $this->formatUser($user);
-            });
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Utilisateurs récupérés avec succès',
-                'data' => $data,
-                'pagination' => [
-                    'total' => $users->total(),
-                    'count' => $users->count(),
-                    'per_page' => $users->perPage(),
-                    'current_page' => $users->currentPage(),
-                    'last_page' => $users->lastPage(),
-                    'has_more' => $users->hasMorePages(),
-                ],
-            ], 200);
-
-        } catch (\Illuminate\Validation\ValidationException $e) {
-            throw $e;
-        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
-            throw $e;
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors de la récupération des utilisateurs',
-            ], 500);
-        }
+        return response()->json([
+            'success' => true,
+            'message' => 'Utilisateurs récupérés avec succès',
+            'data' => $data,
+            'pagination' => [
+                'total' => $users->total(),
+                'count' => $users->count(),
+                'per_page' => $users->perPage(),
+                'current_page' => $users->currentPage(),
+                'last_page' => $users->lastPage(),
+                'has_more' => $users->hasMorePages(),
+            ],
+        ]);
     }
+
+    // ============================================
+    // DÉTAILS
+    // ============================================
 
     // ============================================
     // DÉTAILS
@@ -130,39 +74,83 @@ class AdminUserController extends Controller
      */
     public function show($id)
     {
-        try {
-            $user = User::with(['roles', 'profile', 'addresses'])
-                ->withCount([
-                    'orders as total_orders',
-                    'favorites as favorites_count',
-                    'reviews as reviews_count',
-                ])
-                ->withSum([
-                    'orders as total_spent' => fn ($orders) => $orders->where('payment_status', 'paid'),
-                ], 'total')
-                ->find($id);
+        $user = User::withTrashed()
+            ->with(['roles', 'profile', 'addresses'])
+            ->withCount([
+                'listings as listings_count',
+                'listingFavorites as listing_favorites_count',
+                'listingReviews as listing_reviews_count',
+                'visitsAsTenant as visits_requested_count',
+                'visitsAsOwner as visits_received_count',
+                'supportTickets as support_tickets_count',
+            ])
+            ->find($id);
 
-            if (!$user) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Utilisateur introuvable',
-                ], 404);
-            }
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Utilisateur récupéré avec succès',
-                'data' => $this->formatUserDetailed($user),
-            ], 200);
-
-        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
-            throw $e;
-        } catch (\Exception $e) {
+        if (!$user) {
             return response()->json([
                 'success' => false,
-                'message' => 'Erreur lors de la récupération de l\'utilisateur',
-            ], 500);
+                'message' => 'Utilisateur introuvable',
+            ], 404);
         }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Utilisateur récupéré avec succès',
+            'data' => $this->formatUserDetailed($user),
+        ]);
+    }
+
+    public function activity(Request $request, $id)
+    {
+        $actor = $request->user();
+        abort_unless(
+            $actor && ($actor->isAdmin() || $actor->hasPermission('admin.users.view_activity')),
+            403,
+            'Vous ne disposez pas de la permission de consulter l’activité de ce compte.'
+        );
+
+        $user = User::withTrashed()->with('roles')->findOrFail($id);
+        $this->assertCanManageAdminTarget($actor, $user);
+
+        $filters = $request->validate([
+            'section' => ['required', 'string', 'in:visits,reviews,favorites,support'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:50'],
+            'page' => ['nullable', 'integer', 'min:1'],
+        ]);
+
+        $section = $filters['section'];
+        if ($section === 'favorites' && !$user->isTenant()) {
+            return response()->json([
+                'success' => true,
+                'data' => [],
+                'pagination' => [
+                    'total' => 0,
+                    'current_page' => 1,
+                    'per_page' => $filters['per_page'] ?? 20,
+                    'last_page' => 1,
+                    'has_more' => false,
+                ],
+            ]);
+        }
+
+        $paginator = app(AdminUserService::class)->paginateActivity(
+            $user,
+            $section,
+            $filters['per_page'] ?? 20
+        );
+
+        return response()->json([
+            'success' => true,
+            'data' => $paginator->items(),
+            'pagination' => [
+                'total' => $paginator->total(),
+                'count' => $paginator->count(),
+                'per_page' => $paginator->perPage(),
+                'current_page' => $paginator->currentPage(),
+                'last_page' => $paginator->lastPage(),
+                'has_more' => $paginator->hasMorePages(),
+            ],
+        ]);
     }
 
     /**
@@ -208,41 +196,21 @@ class AdminUserController extends Controller
      */
     public function recent(Request $request)
     {
-        try {
-            $limit = $request->validate([
-                'limit' => ['nullable', 'integer', 'min:1', 'max:50'],
-            ])['limit'] ?? 10;
+        $limit = $request->validate([
+            'limit' => ['nullable', 'integer', 'min:1', 'max:50'],
+        ])['limit'] ?? 10;
 
-            $users = User::with(['roles', 'profile'])
-                ->withCount([
-                    'orders as total_orders',
-                    'favorites as favorites_count',
-                    'reviews as reviews_count',
-                ])
-                ->withSum([
-                    'orders as total_spent' => fn ($orders) => $orders->where('payment_status', 'paid'),
-                ], 'total')
-                ->orderByDesc('created_at')
-                ->limit($limit)
-                ->get();
+        $users = User::query()
+            ->with(['roles', 'profile'])
+            ->latest('created_at')
+            ->limit($limit)
+            ->get();
 
-            return response()->json([
-                'success' => true,
-                'message' => 'Utilisateurs récents récupérés',
-                'data' => $users->map(function ($user) {
-                    return $this->formatUser($user);
-                }),
-            ], 200);
-
-        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
-            throw $e;
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors de la récupération des utilisateurs récents',
-                'error' => $e->getMessage(),
-            ], 500);
-        }
+        return response()->json([
+            'success' => true,
+            'message' => 'Utilisateurs récents récupérés',
+            'data' => $users->map(fn (User $user) => $this->formatUser($user)),
+        ]);
     }
 
     // ============================================
@@ -254,124 +222,91 @@ class AdminUserController extends Controller
      *
      * Endpoint : POST /api/v1/admin/users
      *
-     * Body (multipart/form-data) :
-     * {
-     *   "name": "Jean Kamga",
-     *   "email": "jean@example.com",
-     *   "password": "password123",
-     *   "password_confirmation": "password123",
-     *   "role": "client",
-     *   "phone": "+237 6 51 11 11 11",
-     *   "country": "Cameroun",
-     *   "city": "Douala",
-     *   "address": "Akwa",
-     *   "is_active": true,
-     *   "avatar": <file>
-     * }
+     * Body (multipart/form-data) : name, email, role (owner|tenant), phone,
+     * country, city, address et avatar facultatif. Aucun mot de passe ni rôle
+     * administratif n’est accepté ; un lien sécurisé de définition est envoyé.
      */
     public function store(Request $request)
     {
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'email' => ['required', 'email', 'max:255', 'unique:users,email'],
+            'role' => ['required', 'string', 'in:owner,tenant'],
+            'phone' => ['nullable', 'string', 'max:30'],
+            'country' => ['nullable', 'string', 'max:100'],
+            'city' => ['nullable', 'string', 'max:100'],
+            'address' => ['nullable', 'string', 'max:255'],
+            'avatar' => ['nullable', 'image', 'mimes:jpeg,jpg,png,webp', 'max:5120'],
+        ]);
+
+        $role = Role::query()
+            ->where('name', $validated['role'])
+            ->where('is_active', true)
+            ->firstOrFail();
+
+        // L'administrateur ne choisit jamais le mot de passe permanent du nouvel utilisateur.
+        $temporaryPassword = Str::random(64);
+        $avatarPath = $request->hasFile('avatar')
+            ? $request->file('avatar')->store('avatars', 'public')
+            : null;
+
         try {
-            $validated = $request->validate([
-                'name' => 'required|string|max:255',
-                'email' => 'required|email|unique:users,email',
-                'password' => 'required|string|min:6|confirmed',
-                'role' => 'nullable|string|in:admin,admin_staff,seller,owner,client,tenant,delivery_driver',
-                'phone' => 'nullable|string|max:20',
-                'country' => 'nullable|string|max:100',
-                'city' => 'nullable|string|max:100',
-                'address' => 'nullable|string|max:255',
-                'is_active' => 'nullable|boolean',
-                'avatar' => 'nullable|image|mimes:jpeg,jpg,png,webp|max:5120',
-            ]);
+            $user = DB::transaction(function () use ($validated, $role, $temporaryPassword, $avatarPath, $request) {
+                $user = User::create([
+                    'name' => trim($validated['name']),
+                    'email' => mb_strtolower(trim($validated['email'])),
+                    'password' => Hash::make($temporaryPassword),
+                    'is_active' => true,
+                    'account_status' => 'active',
+                ]);
 
-            $roleName = $validated['role'] ?? 'client';
-            if (in_array($roleName, ['admin', 'admin_staff'], true)) {
-                $this->assertCanManageRoles($request->user());
+                $nameParts = preg_split('/\\s+/', trim($validated['name']), 2);
+                UserProfile::create([
+                    'user_id' => $user->id,
+                    'first_name' => $nameParts[0] ?? null,
+                    'last_name' => $nameParts[1] ?? null,
+                    'phone' => $validated['phone'] ?? null,
+                    'country' => $validated['country'] ?? null,
+                    'city' => $validated['city'] ?? null,
+                    'address' => $validated['address'] ?? null,
+                    'avatar' => $avatarPath,
+                    'language' => 'fr',
+                    'currency' => 'FCFA',
+                ]);
+
+                // Le profil métier est exclusif : propriétaire OU locataire.
+                $user->roles()->sync([$role->id]);
+
+                $this->logUserAction($request->user(), 'create_user', $user, null, [
+                    'name' => $user->name,
+                    'profile_type' => $role->name,
+                    'account_status' => $user->account_status,
+                ]);
+
+                return $user->load(['roles', 'profile']);
+            });
+        } catch (\Throwable $exception) {
+            if ($avatarPath) {
+                Storage::disk('public')->delete($avatarPath);
             }
-
-            DB::beginTransaction();
-
-            // 1. Créer l'utilisateur
-            $user = User::create([
-                'name' => $validated['name'],
-                'email' => $validated['email'],
-                'password' => Hash::make($validated['password']),
-                'is_active' => $validated['is_active'] ?? true,
-                'account_status' => ($validated['is_active'] ?? true) ? 'active' : 'deactivated',
-            ]);
-
-            // 2. Upload de l'avatar
-            // 2. Upload de l'avatar (le stockage se fait APRÈS le profil)
-            $avatarPath = null;
-            if ($request->hasFile('avatar')) {
-                $avatarPath = $request->file('avatar')->store('avatars', 'public');
-                // ❌ NE PAS faire $user->avatar = ...
-                // L'avatar est stocké UNIQUEMENT dans user_profiles
-            }
-
-            // 3. Créer le profil
-            // 3. Créer le profil
-            $nameParts = explode(' ', $validated['name'], 2);
-            UserProfile::create([
-                'user_id' => $user->id,
-                'first_name' => $nameParts[0] ?? null,
-                'last_name' => $nameParts[1] ?? null,
-                'phone' => $validated['phone'] ?? null,
-                'country' => $validated['country'] ?? null,
-                'city' => $validated['city'] ?? null,
-                'address' => $validated['address'] ?? null,
-                'avatar' => $avatarPath,   // ✅ Stocké ICI
-                'language' => 'fr',
-                'currency' => 'FCFA',
-            ]);
-
-            // 4. Assigner le rôle
-            $role = Role::where('name', $roleName)->first();
-
-            if (!$role) {
-                $role = Role::where('name', 'client')->first();
-            }
-
-            if ($role) {
-                $user->roles()->syncWithoutDetaching([$role->id]);
-            }
-
-            $this->logUserAction($request->user(), 'create_user', $user, null, [
-                'name' => $user->name,
-                'email' => $user->email,
-                'role' => $roleName,
-                'account_status' => $user->account_status,
-            ]);
-
-            DB::commit();
-
-            // 5. Recharger
-            $user->load(['roles', 'profile']);
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Utilisateur créé avec succès',
-                'data' => $this->formatUserDetailed($user),
-            ], 201);
-
-        } catch (\Illuminate\Validation\ValidationException $e) {
-            DB::rollBack();
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur de validation',
-                'errors' => $e->errors(),
-            ], 422);
-        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
-            DB::rollBack();
-            throw $e;
-        } catch (\Exception $e) {
-            DB::rollBack();
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors de la création de l\'utilisateur',
-            ], 500);
+            throw $exception;
         }
+
+        $resetLinkStatus = 'not_sent';
+        try {
+            $resetLinkStatus = Password::sendResetLink(['email' => $user->email]);
+        } catch (\Throwable $exception) {
+            report($exception);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => $resetLinkStatus === Password::RESET_LINK_SENT
+                ? 'Compte créé. Un lien sécurisé de définition du mot de passe a été envoyé.'
+                : 'Compte créé, mais le lien de définition du mot de passe n’a pas pu être envoyé.',
+            'credential_setup' => $resetLinkStatus === Password::RESET_LINK_SENT ? 'reset_link_sent' : 'reset_link_not_sent',
+            'data' => $this->formatUserDetailed($user),
+        ], 201);
     }
 
     // ============================================
@@ -383,173 +318,112 @@ class AdminUserController extends Controller
      *
      * Endpoint : PUT /api/v1/admin/users/{id}
      *
-     * Body (multipart/form-data) :
-     * {
-     *   "_method": "PUT",
-     *   "name": "Jean Kamga",
-     *   "email": "jean@example.com",
-     *   "phone": "...",
-     *   "country": "...",
-     *   "city": "...",
-     *   "address": "...",
-     *   "is_active": true,
-     *   "role": "client",
-     *   "avatar": <file>
-     * }
+     * Body (multipart/form-data) : _method=PUT, nom, email, téléphone,
+     * pays, ville, adresse, avatar ou remove_avatar. Le statut, les rôles,
+     * permissions et mots de passe sont exclus de cette route.
      */
     public function update(Request $request, $id)
     {
-        try {
-            $user = User::with(['roles', 'profile'])->find($id);
-
-            if (!$user) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Utilisateur introuvable',
-                ], 404);
-            }
-
-            $this->assertCanManageAdminTarget($request->user(), $user);
-
-            $validated = $request->validate([
-                'name' => 'sometimes|string|max:255',
-                'email' => 'sometimes|email|unique:users,email,' . $id,
-                'password' => 'nullable|string|min:6|confirmed',
-                'phone' => 'nullable|string|max:20',
-                'country' => 'nullable|string|max:100',
-                'city' => 'nullable|string|max:100',
-                'address' => 'nullable|string|max:255',
-                'is_active' => 'sometimes|boolean',
-                'role' => 'nullable|string|in:admin,admin_staff,seller,owner,client,tenant,delivery_driver',
-                'avatar' => 'nullable|image|mimes:jpeg,jpg,png,webp|max:5120',
-            ]);
-
-            if (in_array($validated['role'] ?? null, ['admin', 'admin_staff'], true)) {
-                $this->assertCanManageRoles($request->user());
-            }
-
-            if (
-                isset($validated['is_active'])
-                && $user->account_status !== 'active'
-                && $validated['is_active']
-            ) {
-                abort(409, 'Utilisez l’action dédiée pour réactiver ou lever la suspension de ce compte.');
-            }
-            if ($user->isAdmin() && (
-                (isset($validated['is_active']) && !$validated['is_active'])
-                || (isset($validated['role']) && $validated['role'] !== 'admin')
-            )) {
-                $this->assertAdminRemainsOperational($user);
-                abort(409, 'Les opérations sensibles sur un administrateur doivent utiliser une action dédiée.');
-            }
-
-            $oldData = [
-                'name' => $user->name,
-                'email' => $user->email,
-                'is_active' => $user->is_active,
-                'roles' => $user->roles->pluck('name')->all(),
-            ];
-
-            DB::beginTransaction();
-
-            // 1. Mettre à jour l'utilisateur
-            if (isset($validated['name'])) {
-                $user->name = $validated['name'];
-            }
-            if (isset($validated['email'])) {
-                $user->email = $validated['email'];
-            }
-            if (isset($validated['is_active'])) {
-                $user->is_active = $validated['is_active'];
-                $user->account_status = $validated['is_active'] ? 'active' : 'deactivated';
-            }
-            if (!empty($validated['password'])) {
-                $user->password = Hash::make($validated['password']);
-            }
-
-            // 2. Upload du nouvel avatar
-            // 2. Upload du nouvel avatar (stocké dans user_profiles)
-            $avatarPath = null;
-            if ($request->hasFile('avatar')) {
-                if ($user->profile?->avatar && Storage::disk('public')->exists($user->profile->avatar)) {
-                    Storage::disk('public')->delete($user->profile->avatar);
-                }
-                $avatarPath = $request->file('avatar')->store('avatars', 'public');
-            }
-            $user->save();
-            if ($user->wasChanged('is_active') && !$user->is_active) {
-                $user->tokens()->delete();
-                \App\Models\RefreshToken::where('user_id', $user->id)
-                    ->active()
-                    ->get()
-                    ->each
-                    ->revoke();
-            }
-
-            // 3. Mettre à jour le profil
-            $profile = $user->profile;
-            if (!$profile) {
-                $profile = new UserProfile();
-                $profile->user_id = $user->id;
-            }
-
-            if (isset($validated['name'])) {
-                $nameParts = explode(' ', $validated['name'], 2);
-                $profile->first_name = $nameParts[0] ?? null;
-                $profile->last_name = $nameParts[1] ?? null;
-            }
-            if (isset($validated['phone'])) $profile->phone = $validated['phone'];
-            if (isset($validated['country'])) $profile->country = $validated['country'];
-            if (isset($validated['city'])) $profile->city = $validated['city'];
-            if (isset($validated['address'])) $profile->address = $validated['address'];
-            if ($avatarPath != null) $profile->avatar = $avatarPath;
-
-            $profile->save();
-
-            // 4. Changer le rôle
-            if (!empty($validated['role'])) {
-                $role = Role::where('name', $validated['role'])->first();
-                if ($role) {
-                    $user->roles()->syncWithoutDetaching([$role->id]);
-                }
-            }
-
-            $this->logUserAction($request->user(), 'update_user', $user, $oldData, [
-                'name' => $user->name,
-                'email' => $user->email,
-                'is_active' => $user->is_active,
-                'account_status' => $user->account_status,
-                'roles' => $user->roles()->pluck('name')->all(),
-            ]);
-
-            DB::commit();
-
-            // 5. Recharger
-            $user->load(['roles', 'profile']);
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Utilisateur mis à jour avec succès',
-                'data' => $this->formatUserDetailed($user),
-            ], 200);
-
-        } catch (\Illuminate\Validation\ValidationException $e) {
-            DB::rollBack();
+        $user = User::with(['roles', 'profile'])->find($id);
+        if (!$user) {
             return response()->json([
                 'success' => false,
-                'message' => 'Erreur de validation',
-                'errors' => $e->errors(),
-            ], 422);
-        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
-            DB::rollBack();
-            throw $e;
-        } catch (\Exception $e) {
-            DB::rollBack();
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors de la mise à jour de l\'utilisateur',
-            ], 500);
+                'message' => 'Utilisateur introuvable',
+            ], 404);
         }
+
+        $this->assertCanManageAdminTarget($request->user(), $user);
+
+        // Liste blanche : les rôles, statuts, mots de passe et identifiants
+        // disposent chacun de leurs opérations administratives dédiées.
+        $validated = $request->validate([
+            'name' => ['sometimes', 'required', 'string', 'max:255'],
+            'email' => ['sometimes', 'required', 'email', 'max:255', 'unique:users,email,'.$user->id],
+            'phone' => ['sometimes', 'nullable', 'string', 'max:30'],
+            'country' => ['sometimes', 'nullable', 'string', 'max:100'],
+            'city' => ['sometimes', 'nullable', 'string', 'max:100'],
+            'address' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'avatar' => ['sometimes', 'nullable', 'image', 'mimes:jpeg,jpg,png,webp', 'max:5120'],
+            'remove_avatar' => ['sometimes', 'boolean'],
+        ]);
+
+        if ($validated === [] && !$request->hasFile('avatar')) {
+            abort(422, 'Aucune information modifiable n’a été fournie.');
+        }
+
+        $oldData = [
+            'name' => $user->name,
+            'email' => $user->email,
+            'phone' => $user->profile?->phone,
+            'city' => $user->profile?->city,
+            'country' => $user->profile?->country,
+        ];
+
+        $oldAvatar = $user->profile?->avatar;
+        $removeAvatar = (bool) ($validated['remove_avatar'] ?? false);
+        abort_if($removeAvatar && $request->hasFile('avatar'), 422, 'Choisissez soit une nouvelle photo, soit la suppression de la photo actuelle.');
+        $newAvatar = $request->hasFile('avatar')
+            ? $request->file('avatar')->store('avatars', 'public')
+            : null;
+
+        try {
+            DB::transaction(function () use ($user, $validated, $newAvatar, $removeAvatar, $request, $oldData) {
+                if (array_key_exists('name', $validated)) {
+                    $user->name = trim($validated['name']);
+                }
+                if (array_key_exists('email', $validated)) {
+                    $newEmail = mb_strtolower(trim($validated['email']));
+                    if ($newEmail !== $user->email) {
+                        $user->email = $newEmail;
+                        $user->email_verified_at = null;
+                    }
+                }
+                $user->save();
+
+                $profile = $user->profile ?: new UserProfile(['user_id' => $user->id]);
+                foreach (['phone', 'country', 'city', 'address'] as $field) {
+                    if (array_key_exists($field, $validated)) {
+                        $profile->{$field} = $validated[$field];
+                    }
+                }
+                if (array_key_exists('name', $validated)) {
+                    $nameParts = preg_split('/\\s+/', trim($validated['name']), 2);
+                    $profile->first_name = $nameParts[0] ?? null;
+                    $profile->last_name = $nameParts[1] ?? null;
+                }
+                if ($newAvatar !== null) {
+                    $profile->avatar = $newAvatar;
+                } elseif ($removeAvatar) {
+                    $profile->avatar = null;
+                }
+                $profile->save();
+
+                $this->logUserAction($request->user(), 'update_user', $user, $oldData, [
+                    'name' => $user->name,
+                    'email' => $user->email,
+                    'phone' => $profile->phone,
+                    'city' => $profile->city,
+                    'country' => $profile->country,
+                ]);
+            });
+        } catch (\Throwable $exception) {
+            if ($newAvatar) {
+                Storage::disk('public')->delete($newAvatar);
+            }
+            throw $exception;
+        }
+
+        if (($newAvatar || $removeAvatar) && $oldAvatar && $oldAvatar !== $newAvatar) {
+            Storage::disk('public')->delete($oldAvatar);
+        }
+
+        $user->refresh()->load(['roles', 'profile', 'addresses']);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Utilisateur mis à jour avec succès',
+            'data' => $this->formatUserDetailed($user),
+        ]);
     }
 
     // ============================================
@@ -563,54 +437,37 @@ class AdminUserController extends Controller
      */
     public function destroy($id)
     {
-        try {
-            $user = User::find($id);
+        $actor = request()->user();
+        abort_if($actor->id === (int) $id, 422, 'Vous ne pouvez pas supprimer votre propre compte.');
 
-            if (!$user) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Utilisateur introuvable',
-                ], 404);
-            }
-
-            // Empêcher la suppression de soi-même
-            if (auth()->id() === $user->id) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Vous ne pouvez pas supprimer votre propre compte',
-                ], 422);
-            }
-
-            $actor = request()->user();
+        DB::transaction(function () use ($id, $actor) {
+            // Verrouiller d'abord tous les administrateurs opérationnels dans
+            // un ordre stable, avant de verrouiller le compte cible.
+            $operationalAdminIds = $this->lockOperationalAdmins();
+            $user = User::query()->lockForUpdate()->findOrFail($id);
             $this->assertCanManageAdminTarget($actor, $user);
-            $this->assertAdminRemainsOperational($user);
+            $this->assertAdminRemainsOperational($user, $operationalAdminIds);
 
-            DB::transaction(function () use ($user, $actor) {
-                $oldStatus = $user->account_status;
-                $this->revokeUserTokens($user);
-                $user->update([
-                    'is_active' => false,
-                    'account_status' => 'deactivated',
-                ]);
-                $this->logUserAction($actor, 'delete_user', $user, [
-                    'account_status' => $oldStatus,
-                ], ['account_status' => 'deactivated']);
-                $user->delete();
-            });
+            $oldStatus = $user->account_status;
+            $this->revokeUserTokens($user);
+            $user->forceFill([
+                'is_active' => false,
+                'account_status' => 'deactivated',
+            ])->save();
 
-            return response()->json([
-                'success' => true,
-                'message' => 'Utilisateur supprimé avec succès',
-            ], 200);
+            $this->logUserAction($actor, 'delete_user', $user, [
+                'account_status' => $oldStatus,
+            ], [
+                'account_status' => 'deactivated',
+                'deleted' => true,
+            ]);
+            $user->delete();
+        });
 
-        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
-            throw $e;
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors de la suppression de l\'utilisateur',
-            ], 500);
-        }
+        return response()->json([
+            'success' => true,
+            'message' => 'Utilisateur supprimé avec succès.',
+        ]);
     }
 
     /**
@@ -620,40 +477,35 @@ class AdminUserController extends Controller
      */
     public function restore($id)
     {
-        try {
-            $user = User::withTrashed()->find($id);
+        $actor = request()->user();
 
-            if (!$user) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Utilisateur introuvable',
-                ], 404);
-            }
+        $user = DB::transaction(function () use ($id, $actor) {
+            $user = User::withTrashed()->lockForUpdate()->findOrFail($id);
+            $this->assertCanManageAdminTarget($actor, $user);
 
-            $this->assertCanManageAdminTarget(request()->user(), $user);
+            abort_unless($user->trashed(), 409, 'Ce compte n’est pas supprimé.');
+
             $user->restore();
-            $user->update([
+            $user->forceFill([
                 'is_active' => false,
                 'account_status' => 'deactivated',
-            ]);
-            $this->logUserAction(request()->user(), 'restore_user', $user, null, [
+            ])->save();
+
+            $this->logUserAction($actor, 'restore_user', $user, [
+                'deleted' => true,
+            ], [
+                'deleted' => false,
                 'account_status' => 'deactivated',
             ]);
 
-            return response()->json([
-                'success' => true,
-                'message' => 'Utilisateur restauré',
-                'data' => $this->formatUser($user),
-            ], 200);
+            return $user->load(['roles', 'profile']);
+        });
 
-        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
-            throw $e;
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors de la restauration',
-            ], 500);
-        }
+        return response()->json([
+            'success' => true,
+            'message' => 'Utilisateur restauré et maintenu désactivé.',
+            'data' => $this->formatUser($user),
+        ]);
     }
 
     // ============================================
@@ -667,61 +519,54 @@ class AdminUserController extends Controller
      */
     public function changeRole(Request $request, $id)
     {
-        try {
-            $user = User::find($id);
+        $actor = $request->user();
+        $user = User::with('roles')->findOrFail($id);
+        $this->assertCanManageAdminTarget($actor, $user);
+        $this->assertCanManageRoles($actor);
 
-            if (!$user) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Utilisateur introuvable',
-                ], 404);
+        $validated = $request->validate([
+            'role' => ['required', 'string', 'in:owner,tenant'],
+        ]);
+
+        abort_if($user->hasRole(['admin', 'admin_staff']), 409, 'Le profil métier d’un compte administratif ne peut pas être modifié par cette opération.');
+
+        $role = Role::query()
+            ->where('name', $validated['role'])
+            ->where('is_active', true)
+            ->firstOrFail();
+
+        $oldRoles = $user->roles->pluck('name')->all();
+
+        DB::transaction(function () use ($user, $role, $actor, $oldRoles) {
+            $lockedUser = User::query()->lockForUpdate()->findOrFail($user->id);
+            abort_if($lockedUser->hasRole(['admin', 'admin_staff']), 409, 'Un compte administratif ne peut pas être converti en profil métier.');
+
+            $businessRoleIds = $lockedUser->roles()
+                ->whereIn('roles.name', ['owner', 'tenant', 'client', 'seller', 'delivery_driver'])
+                ->pluck('roles.id')
+                ->all();
+
+            if ($businessRoleIds !== []) {
+                $lockedUser->roles()->detach($businessRoleIds);
             }
+            $lockedUser->roles()->syncWithoutDetaching([$role->id]);
+            $lockedUser->load('roles');
 
-            $this->assertCanManageAdminTarget($request->user(), $user);
-            $validated = $request->validate([
-                'role' => 'required|string|in:admin,admin_staff,seller,owner,client,tenant,delivery_driver',
-            ]);
-
-            if (in_array($validated['role'], ['admin', 'admin_staff'], true)) {
-                $this->assertCanManageRoles($request->user());
-            }
-
-            if ($user->isAdmin() && $validated['role'] !== 'admin') {
-                abort(409, 'Les rôles sont cumulatifs. Le rôle administrateur doit être retiré par une action dédiée.');
-            }
-
-            $role = Role::where('name', $validated['role'])->first();
-
-            if (!$role) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Rôle introuvable',
-                ], 404);
-            }
-
-            $oldRoles = $user->roles()->pluck('name')->all();
-            $user->roles()->syncWithoutDetaching([$role->id]);
-            $user->load(['roles', 'profile']);
-            $this->logUserAction($request->user(), 'change_user_role', $user, [
+            $this->logUserAction($actor, 'change_user_profile_type', $lockedUser, [
                 'roles' => $oldRoles,
             ], [
-                'roles' => $user->roles->pluck('name')->all(),
+                'roles' => $lockedUser->roles->pluck('name')->all(),
+                'profile_type' => $role->name,
             ]);
+        });
 
-            return response()->json([
-                'success' => true,
-                'message' => 'Rôle changé avec succès',
-                'data' => $this->formatUserDetailed($user),
-            ], 200);
+        $user->refresh()->load(['roles', 'profile', 'addresses']);
 
-        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
-            throw $e;
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors du changement de rôle',
-            ], 500);
-        }
+        return response()->json([
+            'success' => true,
+            'message' => 'Profil métier mis à jour.',
+            'data' => $this->formatUserDetailed($user),
+        ]);
     }
 
     // ============================================
@@ -735,56 +580,41 @@ class AdminUserController extends Controller
      */
     public function activate($id)
     {
-        try {
-            $user = User::find($id);
+        $actor = request()->user();
 
-            if (!$user) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Utilisateur introuvable',
-                ], 404);
-            }
-
-            $this->assertCanManageAdminTarget(request()->user(), $user);
+        $user = DB::transaction(function () use ($id, $actor) {
+            $user = User::query()->lockForUpdate()->findOrFail($id);
+            $this->assertCanManageAdminTarget($actor, $user);
             $this->assertNotPrimaryAdminTarget($user);
-            if ($user->account_status === 'banned') {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Un compte banni doit être réexaminé avant toute réactivation.',
-                    'code' => 'ACCOUNT_BANNED',
-                ], 409);
-            }
 
+            if ($user->account_status === 'banned') {
+                abort(409, 'Un compte banni doit être réexaminé avant toute réactivation.');
+            }
             if ($user->account_status === 'suspended') {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Utilisez l’action de levée de suspension pour ce compte.',
-                    'code' => 'ACCOUNT_SUSPENDED',
-                ], 409);
+                abort(409, 'Utilisez l’action de levée de suspension pour ce compte.');
+            }
+            if ($user->account_status === 'active' && $user->is_active) {
+                abort(409, 'Ce compte est déjà actif.');
             }
 
             $oldStatus = $user->account_status;
-            $user->is_active = true;
-            $user->account_status = 'active';
-            $user->save();
-            $this->logUserAction(request()->user(), 'activate_user', $user, [
+            $user->forceFill([
+                'is_active' => true,
+                'account_status' => 'active',
+            ])->save();
+
+            $this->logUserAction($actor, 'activate_user', $user, [
                 'account_status' => $oldStatus,
             ], ['account_status' => 'active']);
 
-            return response()->json([
-                'success' => true,
-                'message' => 'Utilisateur activé',
-                'data' => $this->formatUser($user),
-            ], 200);
+            return $user->load(['roles', 'profile']);
+        });
 
-        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
-            throw $e;
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors de l\'activation',
-            ], 500);
-        }
+        return response()->json([
+            'success' => true,
+            'message' => 'Utilisateur activé.',
+            'data' => $this->formatUser($user),
+        ]);
     }
 
     /**
@@ -794,170 +624,209 @@ class AdminUserController extends Controller
      */
     public function deactivate($id)
     {
-        try {
-            $user = User::find($id);
+        $actor = request()->user();
+        abort_if((int) $id === $actor->id, 422, 'Vous ne pouvez pas désactiver votre propre compte.');
 
-            if (!$user) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Utilisateur introuvable',
-                ], 404);
+        $user = DB::transaction(function () use ($id, $actor) {
+            // Verrouiller d'abord tous les administrateurs opérationnels dans
+            // un ordre stable, avant de verrouiller le compte cible.
+            $operationalAdminIds = $this->lockOperationalAdmins();
+            $user = User::query()->lockForUpdate()->findOrFail($id);
+            $this->assertCanManageAdminTarget($actor, $user);
+            $this->assertAdminRemainsOperational($user, $operationalAdminIds);
+
+            if ($user->account_status === 'deactivated' && !$user->is_active) {
+                abort(409, 'Ce compte est déjà désactivé.');
             }
 
-            $this->assertCanManageAdminTarget(request()->user(), $user);
-            $this->assertAdminRemainsOperational($user);
-            abort_if($user->id === request()->user()->id, 422, 'Vous ne pouvez pas désactiver votre propre compte.');
             $oldStatus = $user->account_status;
-            $user->is_active = false;
-            $user->account_status = 'deactivated';
-            $user->save();
+            $user->forceFill([
+                'is_active' => false,
+                'account_status' => 'deactivated',
+            ])->save();
+
             $this->revokeUserTokens($user);
-            $this->logUserAction(request()->user(), 'deactivate_user', $user, [
+            $this->logUserAction($actor, 'deactivate_user', $user, [
                 'account_status' => $oldStatus,
             ], ['account_status' => 'deactivated']);
 
-            return response()->json([
-                'success' => true,
-                'message' => 'Utilisateur désactivé',
-                'data' => $this->formatUser($user),
-            ], 200);
+            return $user->load(['roles', 'profile']);
+        });
 
-        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
-            throw $e;
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors de la désactivation',
-            ], 500);
-        }
+        return response()->json([
+            'success' => true,
+            'message' => 'Utilisateur désactivé.',
+            'data' => $this->formatUser($user),
+        ]);
     }
 
     public function suspend(Request $request, $id)
     {
-        $user = User::findOrFail($id);
-        $this->assertCanManageAdminTarget($request->user(), $user);
-        $this->assertAdminRemainsOperational($user);
-        abort_if($user->id === $request->user()->id, 422, 'Vous ne pouvez pas suspendre votre propre compte.');
+        $actor = $request->user();
+        abort_if((int) $id === $actor->id, 422, 'Vous ne pouvez pas suspendre votre propre compte.');
 
         $data = $request->validate([
             'reason' => ['required', 'string', 'min:5', 'max:1000'],
-            'duration_days' => ['required', 'integer', 'min:1', 'max:365'],
+            'duration_days' => ['nullable', 'integer', 'min:1', 'max:365'],
+            'ends_at' => ['nullable', 'date', 'after:now'],
         ]);
 
-        if ($user->account_status === 'banned') {
-            abort(409, 'Un compte banni ne peut pas être suspendu.');
-        }
+        abort_if(
+            isset($data['duration_days'], $data['ends_at']),
+            422,
+            'Choisissez soit une durée en jours, soit une date de fin.'
+        );
 
-        $oldStatus = $user->account_status;
-        $user->update([
-            'is_active' => false,
-            'account_status' => 'suspended',
-            'suspended_at' => now(),
-            'suspension_ends_at' => now()->addDays($data['duration_days']),
-            'suspension_reason' => trim($data['reason']),
-        ]);
-        $this->revokeUserTokens($user);
-        $this->logUserAction($request->user(), 'suspend_user', $user, [
-            'account_status' => $oldStatus,
-        ], [
-            'account_status' => 'suspended',
-            'reason' => trim($data['reason']),
-            'suspension_ends_at' => $user->suspension_ends_at?->toIso8601String(),
-        ]);
+        $endsAt = isset($data['ends_at'])
+            ? \Illuminate\Support\Carbon::parse($data['ends_at'])
+            : (isset($data['duration_days']) ? now()->addDays($data['duration_days']) : null);
+
+        $user = DB::transaction(function () use ($id, $actor, $data, $endsAt) {
+            // Verrouiller d'abord tous les administrateurs opérationnels dans
+            // un ordre stable, avant de verrouiller le compte cible.
+            $operationalAdminIds = $this->lockOperationalAdmins();
+            $user = User::query()->lockForUpdate()->findOrFail($id);
+            $this->assertCanManageAdminTarget($actor, $user);
+            $this->assertAdminRemainsOperational($user, $operationalAdminIds);
+
+            abort_if($user->account_status === 'banned', 409, 'Un compte banni ne peut pas être suspendu.');
+            abort_if($user->account_status === 'suspended', 409, 'Ce compte est déjà suspendu.');
+
+            $oldStatus = $user->account_status;
+            $user->forceFill([
+                'is_active' => false,
+                'account_status' => 'suspended',
+                'suspended_at' => now(),
+                'suspension_ends_at' => $endsAt,
+                'suspension_reason' => trim($data['reason']),
+            ])->save();
+
+            $this->revokeUserTokens($user);
+            $this->logUserAction($actor, 'suspend_user', $user, [
+                'account_status' => $oldStatus,
+            ], [
+                'account_status' => 'suspended',
+                'reason' => trim($data['reason']),
+                'suspension_ends_at' => $user->suspension_ends_at?->toIso8601String(),
+            ]);
+
+            return $user->load(['roles', 'profile']);
+        });
 
         return response()->json([
             'success' => true,
-            'message' => 'Utilisateur suspendu temporairement.',
-            'data' => $this->formatUser($user->load('roles', 'profile')),
+            'message' => 'Utilisateur suspendu.',
+            'data' => $this->formatUser($user),
         ]);
     }
 
     public function unsuspend(Request $request, $id)
     {
-        $user = User::findOrFail($id);
-        $this->assertCanManageAdminTarget($request->user(), $user);
-        if ($user->account_status !== 'suspended') {
-            abort(409, 'Ce compte n’est pas suspendu.');
-        }
+        $actor = $request->user();
 
-        $user->update([
-            'is_active' => true,
-            'account_status' => 'active',
-            'suspended_at' => null,
-            'suspension_ends_at' => null,
-            'suspension_reason' => null,
-        ]);
-        $this->logUserAction($request->user(), 'unsuspend_user', $user, [
-            'account_status' => 'suspended',
-        ], ['account_status' => 'active']);
+        $user = DB::transaction(function () use ($id, $actor) {
+            $user = User::query()->lockForUpdate()->findOrFail($id);
+            $this->assertCanManageAdminTarget($actor, $user);
+            abort_unless($user->account_status === 'suspended', 409, 'Ce compte n’est pas suspendu.');
+
+            $user->forceFill([
+                'is_active' => true,
+                'account_status' => 'active',
+                'suspended_at' => null,
+                'suspension_ends_at' => null,
+                'suspension_reason' => null,
+            ])->save();
+
+            $this->logUserAction($actor, 'unsuspend_user', $user, [
+                'account_status' => 'suspended',
+            ], ['account_status' => 'active']);
+
+            return $user->load(['roles', 'profile']);
+        });
 
         return response()->json([
             'success' => true,
             'message' => 'Suspension levée.',
-            'data' => $this->formatUser($user->load('roles', 'profile')),
+            'data' => $this->formatUser($user),
         ]);
     }
 
     public function ban(Request $request, $id)
     {
-        $user = User::findOrFail($id);
-        $this->assertCanManageAdminTarget($request->user(), $user);
-        $this->assertAdminRemainsOperational($user);
-        abort_if($user->id === $request->user()->id, 422, 'Vous ne pouvez pas bannir votre propre compte.');
+        $actor = $request->user();
+        abort_if((int) $id === $actor->id, 422, 'Vous ne pouvez pas bannir votre propre compte.');
 
         $data = $request->validate([
             'reason' => ['required', 'string', 'min:5', 'max:1000'],
         ]);
 
-        $oldStatus = $user->account_status;
-        $user->update([
-            'is_active' => false,
-            'account_status' => 'banned',
-            'banned_at' => now(),
-            'ban_reason' => trim($data['reason']),
-            'banned_by' => $request->user()->id,
-            'suspended_at' => null,
-            'suspension_ends_at' => null,
-            'suspension_reason' => null,
-        ]);
-        $this->revokeUserTokens($user);
-        $this->logUserAction($request->user(), 'ban_user', $user, [
-            'account_status' => $oldStatus,
-        ], [
-            'account_status' => 'banned',
-            'reason' => trim($data['reason']),
-        ]);
+        $user = DB::transaction(function () use ($id, $actor, $data) {
+            // Verrouiller d'abord tous les administrateurs opérationnels dans
+            // un ordre stable, avant de verrouiller le compte cible.
+            $operationalAdminIds = $this->lockOperationalAdmins();
+            $user = User::query()->lockForUpdate()->findOrFail($id);
+            $this->assertCanManageAdminTarget($actor, $user);
+            $this->assertAdminRemainsOperational($user, $operationalAdminIds);
+            abort_if($user->account_status === 'banned', 409, 'Ce compte est déjà banni.');
+
+            $oldStatus = $user->account_status;
+            $user->forceFill([
+                'is_active' => false,
+                'account_status' => 'banned',
+                'banned_at' => now(),
+                'ban_reason' => trim($data['reason']),
+                'banned_by' => $actor->id,
+                'suspended_at' => null,
+                'suspension_ends_at' => null,
+                'suspension_reason' => null,
+            ])->save();
+
+            $this->revokeUserTokens($user);
+            $this->logUserAction($actor, 'ban_user', $user, [
+                'account_status' => $oldStatus,
+            ], [
+                'account_status' => 'banned',
+                'reason' => trim($data['reason']),
+            ]);
+
+            return $user->load(['roles', 'profile']);
+        });
 
         return response()->json([
             'success' => true,
             'message' => 'Utilisateur banni.',
-            'data' => $this->formatUser($user->load('roles', 'profile')),
+            'data' => $this->formatUser($user),
         ]);
     }
 
     public function unban(Request $request, $id)
     {
-        $user = User::findOrFail($id);
-        $this->assertCanManageAdminTarget($request->user(), $user);
-        if ($user->account_status !== 'banned') {
-            abort(409, 'Ce compte n’est pas banni.');
-        }
+        $actor = $request->user();
 
-        $user->update([
-            'is_active' => true,
-            'account_status' => 'active',
-            'banned_at' => null,
-            'ban_reason' => null,
-            'banned_by' => null,
-        ]);
-        $this->logUserAction($request->user(), 'unban_user', $user, [
-            'account_status' => 'banned',
-        ], ['account_status' => 'active']);
+        $user = DB::transaction(function () use ($id, $actor) {
+            $user = User::query()->lockForUpdate()->findOrFail($id);
+            $this->assertCanManageAdminTarget($actor, $user);
+            abort_unless($user->account_status === 'banned', 409, 'Ce compte n’est pas banni.');
+
+            $user->forceFill([
+                'is_active' => true,
+                'account_status' => 'active',
+                'banned_at' => null,
+                'ban_reason' => null,
+                'banned_by' => null,
+            ])->save();
+
+            $this->logUserAction($actor, 'unban_user', $user, [
+                'account_status' => 'banned',
+            ], ['account_status' => 'active']);
+
+            return $user->load(['roles', 'profile']);
+        });
 
         return response()->json([
             'success' => true,
             'message' => 'Bannissement levé.',
-            'data' => $this->formatUser($user->load('roles', 'profile')),
+            'data' => $this->formatUser($user),
         ]);
     }
 
@@ -972,54 +841,43 @@ class AdminUserController extends Controller
      */
     public function uploadAvatar(Request $request, $id)
     {
+        $actor = $request->user();
+        $user = User::with(['profile', 'roles'])->findOrFail($id);
+        $this->assertCanManageAdminTarget($actor, $user);
+
+        $request->validate([
+            'avatar' => ['required', 'image', 'mimes:jpeg,jpg,png,webp', 'max:5120'],
+        ]);
+
+        $oldAvatar = $user->profile?->avatar;
+        $newAvatar = $request->file('avatar')->store('avatars', 'public');
+
         try {
-            $user = User::find($id);
+            DB::transaction(function () use ($user, $actor, $oldAvatar, $newAvatar) {
+                $profile = $user->profile ?: new UserProfile(['user_id' => $user->id]);
+                $profile->avatar = $newAvatar;
+                $profile->save();
 
-            if (!$user) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Utilisateur introuvable',
-                ], 404);
-            }
-
-            $validated = $request->validate([
-                'avatar' => 'required|image|mimes:jpeg,jpg,png,webp|max:5120',
-            ]);
-
-            // Supprimer l'ancien avatar
-            if ($user->profile?->avatar && Storage::disk('public')->exists($user->profile->avatar)) {
-                Storage::disk('public')->delete($user->profile->avatar);
-            }
-
-            // Sauvegarder le nouveau
-            $avatarPath = $request->file('avatar')->store('avatars', 'public');
-
-            // Mettre à jour le profil (c'est LUI qui contient l'avatar)
-            if ($user->profile) {
-                $user->profile->avatar = $avatarPath;
-                $user->profile->save();
-            } else {
-                UserProfile::create([
-                    'user_id' => $user->id,
-                    'avatar' => $avatarPath,
+                $this->logUserAction($actor, 'update_user_avatar', $user, [
+                    'avatar' => $oldAvatar ? 'present' : null,
+                ], [
+                    'avatar' => 'updated',
                 ]);
-            }
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Avatar mis à jour',
-                'data' => [
-                    'avatar' => asset('storage/' . $avatarPath),
-                ],
-            ], 200);
-
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors de l\'upload de l\'avatar',
-                'error' => $e->getMessage(),
-            ], 500);
+            });
+        } catch (\Throwable $exception) {
+            Storage::disk('public')->delete($newAvatar);
+            throw $exception;
         }
+
+        if ($oldAvatar && $oldAvatar !== $newAvatar) {
+            Storage::disk('public')->delete($oldAvatar);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Photo de profil mise à jour.',
+            'data' => ['avatar' => asset('storage/'.$newAvatar)],
+        ]);
     }
 
     /**
@@ -1027,39 +885,37 @@ class AdminUserController extends Controller
      *
      * Endpoint : DELETE /api/v1/admin/users/{id}/avatar
      */
-    public function deleteAvatar($id)
+    public function deleteAvatar(Request $request, $id)
     {
-        try {
-            $user = User::find($id);
+        $actor = $request->user();
 
-            if (!$user) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Utilisateur introuvable',
-                ], 404);
+        $oldAvatar = DB::transaction(function () use ($id, $actor) {
+            $user = User::with(['profile', 'roles'])->lockForUpdate()->findOrFail($id);
+            $this->assertCanManageAdminTarget($actor, $user);
+
+            $oldAvatar = $user->profile?->avatar;
+            if (!$oldAvatar) {
+                abort(409, 'Ce compte ne possède pas de photo de profil.');
             }
 
-            // Supprimer l'avatar du profil
-            if ($user->profile?->avatar) {
-                if (Storage::disk('public')->exists($user->profile->avatar)) {
-                    Storage::disk('public')->delete($user->profile->avatar);
-                }
-                $user->profile->avatar = null;
-                $user->profile->save();
-            }
+            $user->profile->avatar = null;
+            $user->profile->save();
 
-            return response()->json([
-                'success' => true,
-                'message' => 'Avatar supprimé',
-            ], 200);
+            $this->logUserAction($actor, 'delete_user_avatar', $user, [
+                'avatar' => 'present',
+            ], [
+                'avatar' => null,
+            ]);
 
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors de la suppression de l\'avatar',
-                'error' => $e->getMessage(),
-            ], 500);
-        }
+            return $oldAvatar;
+        });
+
+        Storage::disk('public')->delete($oldAvatar);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Photo de profil supprimée.',
+        ]);
     }
 
     // ============================================
@@ -1073,48 +929,27 @@ class AdminUserController extends Controller
      */
     public function statsCount()
     {
-        try {
-            $total = User::count();
-            $active = User::where('is_active', true)->where('account_status', 'active')->count();
-            $inactive = User::where('account_status', 'deactivated')->count();
-            $suspended = User::where('account_status', 'suspended')->count();
-            $banned = User::where('account_status', 'banned')->count();
-            $admins = User::whereHas('roles', function ($q) {
-                $q->where('name', 'admin');
-            })->count();
-            $sellers = User::whereHas('roles', function ($q) {
-                $q->where('name', 'seller');
-            })->count();
-            $clients = User::whereHas('roles', function ($q) {
-                $q->where('name', 'client');
-            })->count();
-            $staff = User::whereHas('roles', function ($q) {
-                $q->where('name', 'admin_staff');
-            })->count();
+        $counts = [
+            'total' => User::query()->count(),
+            'active' => User::query()->where('is_active', true)->where(fn ($query) => $query->where('account_status', 'active')->orWhereNull('account_status'))->count(),
+            'inactive' => User::query()->where(function ($query) {
+                $query->where('account_status', 'deactivated')
+                    ->orWhere(fn ($legacy) => $legacy->whereNull('account_status')->where('is_active', false));
+            })->count(),
+            'suspended' => User::query()->where('account_status', 'suspended')->count(),
+            'banned' => User::query()->where('account_status', 'banned')->count(),
+            'admins' => User::query()->whereHas('roles', fn ($query) => $query->where('name', 'admin'))->count(),
+            'staff' => User::query()->whereHas('roles', fn ($query) => $query->where('name', 'admin_staff'))->count(),
+            'owners' => User::query()->whereHas('roles', fn ($query) => $query->whereIn('name', ['owner', 'seller']))->count(),
+            'tenants' => User::query()->whereHas('roles', fn ($query) => $query->whereIn('name', ['tenant', 'client']))->count(),
+            'new_this_month' => User::query()->where('created_at', '>=', now()->startOfMonth())->count(),
+        ];
 
-            return response()->json([
-                'success' => true,
-                'message' => 'Statistiques récupérées',
-                'data' => [
-                    'total' => (int) $total,
-                    'active' => (int) $active,
-                    'inactive' => (int) $inactive,
-                    'suspended' => (int) $suspended,
-                    'banned' => (int) $banned,
-                    'admins' => (int) $admins,
-                    'staff' => (int) $staff,
-                    'sellers' => (int) $sellers,
-                    'clients' => (int) $clients,
-                    'new_this_month' => User::where('created_at', '>=', now()->startOfMonth())->count(),
-                ],
-            ], 200);
-
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors de la récupération des statistiques',
-            ], 500);
-        }
+        return response()->json([
+            'success' => true,
+            'message' => 'Statistiques des comptes récupérées.',
+            'data' => $counts,
+        ]);
     }
 
     /**
@@ -1124,34 +959,16 @@ class AdminUserController extends Controller
      */
     public function statsByRole()
     {
-        try {
-            $stats = [
-                'admin' => User::whereHas('roles', function ($q) {
-                    $q->where('name', 'admin');
-                })->count(),
-                'seller' => User::whereHas('roles', function ($q) {
-                    $q->where('name', 'seller');
-                })->count(),
-                'client' => User::whereHas('roles', function ($q) {
-                    $q->where('name', 'client');
-                })->count(),
-                'admin_staff' => User::whereHas('roles', function ($q) {
-                    $q->where('name', 'admin_staff');
-                })->count(),
-            ];
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Utilisateurs par rôle récupérés',
-                'data' => $stats,
-            ], 200);
-
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors de la récupération par rôle',
-            ], 500);
-        }
+        return response()->json([
+            'success' => true,
+            'message' => 'Répartition des profils et rôles récupérée.',
+            'data' => [
+                'admin' => User::query()->whereHas('roles', fn ($query) => $query->where('name', 'admin'))->count(),
+                'admin_staff' => User::query()->whereHas('roles', fn ($query) => $query->where('name', 'admin_staff'))->count(),
+                'owner' => User::query()->whereHas('roles', fn ($query) => $query->whereIn('name', ['owner', 'seller']))->count(),
+                'tenant' => User::query()->whereHas('roles', fn ($query) => $query->whereIn('name', ['tenant', 'client']))->count(),
+            ],
+        ]);
     }
 
     // ============================================
@@ -1164,59 +981,64 @@ class AdminUserController extends Controller
     /**
  * Formater un utilisateur (version simple — pour la liste).
  */
-private function formatUser(User $user): array
-{
-    // Charger le profil si pas déjà chargé
-    if (!$user->relationLoaded('profile')) {
-        $user->load('profile');
-    }
+    private function formatUser(User $user): array
+    {
+        if (!$user->relationLoaded('profile')) {
+            $user->load('profile');
+        }
+        if (!$user->relationLoaded('roles')) {
+            $user->load('roles');
+        }
 
-    $ordersCount = $user->getAttribute('total_orders')
-        ?? $user->orders()->count();
-    $totalSpent = $user->getAttribute('total_spent') ?? 0;
+        $roleNames = $user->roles->pluck('name')->all();
+        $profileTypes = [];
+        $actor = request()->user();
+        $canViewContact = $actor && ($actor->isAdmin() || $actor->hasPermission('admin.users.view_contact'));
+        $canViewSensitive = $actor && ($actor->isAdmin() || $actor->hasPermission('admin.users.view_sensitive'));
+        if (array_intersect(['owner', 'seller'], $roleNames)) {
+            $profileTypes[] = 'owner';
+        }
+        if (array_intersect(['tenant', 'client'], $roleNames)) {
+            $profileTypes[] = 'tenant';
+        }
 
-    return [
-        'id' => $user->id,
-        'name' => $user->name,
-        'email' => $user->email,
-        'avatar' => $this->resolveAvatarUrl($user),
-        'email_verified_at' => $user->email_verified_at
-            ? $user->email_verified_at->toIso8601String()
-            : null,
-        'roles' => $user->roles->map(function ($role) {
-            return [
+        return [
+            'id' => $user->id,
+            'name' => $user->name,
+            'email' => $canViewContact ? $user->email : null,
+            'avatar' => $this->resolveAvatarUrl($user),
+            'phone' => $canViewContact ? $user->profile?->phone : null,
+            'city' => $user->profile?->city,
+            'country' => $user->profile?->country,
+            'email_verified_at' => $user->email_verified_at?->toIso8601String(),
+            'roles' => $user->roles->map(fn ($role) => [
                 'id' => $role->id,
                 'name' => $role->name,
                 'display_name' => $role->display_name ?? $role->name,
-            ];
-        })->toArray(),
-        'is_active' => (bool) ($user->is_active ?? true),
-        'account_status' => $user->account_status ?? (($user->is_active ?? true) ? 'active' : 'deactivated'),
-        'suspension_ends_at' => $user->suspension_ends_at?->toIso8601String(),
-        'suspension_reason' => $user->suspension_reason,
-        'ban_reason' => $user->ban_reason,
-
-        'total_orders' => (int) $ordersCount,
-        'total_spent' => (float) $totalSpent,
-        'favorites_count' => (int) ($user->getAttribute('favorites_count') ?? $user->favorites()->count()),
-        'reviews_count' => (int) ($user->getAttribute('reviews_count') ?? $user->reviews()->count()),
-
-        // ✅ CORRECTION : lire la vraie valeur depuis la DB
-        'last_login_at' => $user->last_login_at
-            ? $user->last_login_at->toIso8601String()
-            : null,
-        'last_activity_at' => $user->updated_at
-            ? $user->updated_at->toIso8601String()
-            : null,
-
-        'created_at' => $user->created_at
-            ? $user->created_at->toIso8601String()
-            : null,
-        'updated_at' => $user->updated_at
-            ? $user->updated_at->toIso8601String()
-            : null,
-    ];
-}
+            ])->values()->all(),
+            'profile_types' => $profileTypes,
+            'profile_type' => count($profileTypes) === 1 ? $profileTypes[0] : null,
+            'is_active' => (bool) ($user->is_active ?? true),
+            'account_status' => $user->trashed() ? 'deleted' : ($user->account_status ?? (($user->is_active ?? true) ? 'active' : 'deactivated')),
+            'deleted_at' => $user->deleted_at?->toIso8601String(),
+            'suspended_at' => $user->suspended_at?->toIso8601String(),
+            'suspension_ends_at' => $user->suspension_ends_at?->toIso8601String(),
+            'suspension_reason' => $canViewSensitive ? $user->suspension_reason : null,
+            'banned_at' => $user->banned_at?->toIso8601String(),
+            'ban_reason' => $canViewSensitive ? $user->ban_reason : null,
+            'listings_count' => (int) ($user->getAttribute('listings_count') ?? 0),
+            'listing_favorites_count' => (int) ($user->getAttribute('listing_favorites_count') ?? 0),
+            'listing_reviews_count' => (int) ($user->getAttribute('listing_reviews_count') ?? 0),
+            'visits_requested_count' => (int) ($user->getAttribute('visits_requested_count') ?? 0),
+            'visits_received_count' => (int) ($user->getAttribute('visits_received_count') ?? 0),
+            'support_tickets_count' => (int) ($user->getAttribute('support_tickets_count') ?? 0),
+            'last_login_at' => $user->last_login_at?->toIso8601String(),
+            // Aucune date d'activité métier fiable n'est enregistrée actuellement.
+            'last_activity_at' => null,
+            'created_at' => $user->created_at?->toIso8601String(),
+            'updated_at' => $user->updated_at?->toIso8601String(),
+        ];
+    }
 
     /**
      * Formater un utilisateur détaillé (avec profil).
@@ -1224,66 +1046,74 @@ private function formatUser(User $user): array
     /**
  * Formater un utilisateur détaillé (avec profil et stats).
  */
-private function formatUserDetailed(User $user): array
-{
-    // Charger les relations
-    $user->load(['profile', 'roles', 'addresses']);
+    private function formatUserDetailed(User $user): array
+    {
+        $user->loadMissing(['profile', 'roles', 'addresses']);
+        $data = $this->formatUser($user);
 
-    if (!array_key_exists('total_orders', $user->getAttributes())) {
-        $user->loadCount([
-            'orders as total_orders',
-            'favorites as favorites_count',
-            'reviews as reviews_count',
-        ]);
+        $actor = request()->user();
+        $canViewContact = $actor && ($actor->isAdmin() || $actor->hasPermission('admin.users.view_contact'));
+        $canViewSensitive = $actor && ($actor->isAdmin() || $actor->hasPermission('admin.users.view_sensitive'));
+
+        if ($user->profile) {
+            $data['profile'] = [
+                'first_name' => $user->profile->first_name,
+                'last_name' => $user->profile->last_name,
+                'phone' => $canViewContact ? $user->profile->phone : null,
+                'birth_date' => $canViewSensitive ? $user->profile->birth_date?->toDateString() : null,
+                'gender' => $canViewSensitive ? $user->profile->gender : null,
+                'country' => $user->profile->country,
+                'city' => $user->profile->city,
+                'address' => $canViewSensitive ? $user->profile->address : null,
+                'language' => $user->profile->language ?? 'fr',
+                'currency' => $user->profile->currency ?? 'FCFA',
+            ];
+        }
+
+        if ($canViewSensitive) {
+            $data['addresses_count'] = $user->addresses->count();
+        }
+        $activity = app(AdminUserService::class)->activityFor($user);
+
+        $actor = request()->user();
+        if ($actor && ($actor->isAdmin() || $actor->hasPermission('admin.audit.view'))) {
+            $activity['admin_history'] = AdminLog::query()
+                ->with('user:id,name')
+                ->where('target_type', User::class)
+                ->where('target_id', (string) $user->id)
+                ->latest('created_at')
+                ->limit(30)
+                ->get()
+                ->map(function (AdminLog $log): array {
+                    $allowedKeys = [
+                        'account_status',
+                        'reason',
+                        'suspension_ends_at',
+                        'roles',
+                        'profile_type',
+                        'deleted',
+                        'avatar',
+                    ];
+
+                    return [
+                        'id' => $log->id,
+                        'action' => $log->action,
+                        'description' => $log->description,
+                        'actor_name' => $log->user?->name,
+                        'created_at' => $log->created_at?->toIso8601String(),
+                        'is_successful' => (bool) $log->is_successful,
+                        'old_data' => array_intersect_key($log->old_data ?? [], array_flip($allowedKeys)),
+                        'new_data' => array_intersect_key($log->new_data ?? [], array_flip($allowedKeys)),
+                    ];
+                })
+                ->values()
+                ->all();
+        }
+
+        $data['activity'] = $activity;
+
+        return $data;
     }
-    if (!array_key_exists('total_spent', $user->getAttributes())) {
-        $user->loadSum([
-            'orders as total_spent' => fn ($orders) => $orders->where('payment_status', 'paid'),
-        ], 'total');
-    }
-    $lastOrder = $user->orders()->latest()->first();
-
-    $data = $this->formatUser($user);
-
-    $data['last_order_at'] = $lastOrder?->created_at?->toIso8601String();
-
-    // ✅ Profil détaillé
-    if ($user->profile) {
-        $data['profile'] = [
-            'first_name' => $user->profile->first_name,
-            'last_name' => $user->profile->last_name,
-            'phone' => $user->profile->phone,
-            'birth_date' => $user->profile->birth_date
-                ? $user->profile->birth_date->toDateString()
-                : null,
-            'gender' => $user->profile->gender,
-            'country' => $user->profile->country,
-            'city' => $user->profile->city,
-            'address' => $user->profile->address,
-            'language' => $user->profile->language ?? 'fr',
-            'currency' => $user->profile->currency ?? 'FCFA',
-        ];
-
-        // Champs à la racine (pour le Flutter)
-        $data['first_name'] = $user->profile->first_name;
-        $data['last_name'] = $user->profile->last_name;
-        $data['phone'] = $user->profile->phone;
-        $data['country'] = $user->profile->country;
-        $data['city'] = $user->profile->city;
-        $data['address'] = $user->profile->address;
-        $data['language'] = $user->profile->language ?? 'fr';
-        $data['currency'] = $user->profile->currency ?? 'FCFA';
-    }
-
-    // ✅ Adresses
-    if ($user->addresses) {
-        $data['addresses_count'] = $user->addresses->count();
-    }
-
-    return $data;
-}
-
-    
 
     /**
      * Résoudre l'URL de l'avatar (depuis user_profiles).
@@ -1298,8 +1128,8 @@ private function formatUserDetailed(User $user): array
 
     private function assertCanManageRoles(User $actor): void
     {
-        if (!$actor->isAdmin()) {
-            abort(403, 'La gestion des rôles est réservée aux administrateurs.');
+        if (!$actor->isAdmin() && !$actor->hasPermission('admin.users.manage_roles')) {
+            abort(403, 'Vous ne disposez pas de la permission de gestion des profils métier.');
         }
     }
 
@@ -1310,15 +1140,29 @@ private function formatUserDetailed(User $user): array
             abort(403, 'Le compte administrateur principal est protégé.');
         }
 
-        if (
-            $target->isAdmin()
-            && !$actor->isAdmin()
-        ) {
-            abort(403, 'Vous ne pouvez pas modifier un compte administrateur.');
+        if ($target->hasRole(['admin', 'admin_staff']) && !$actor->isAdmin()) {
+            abort(403, 'Vous ne pouvez pas modifier un compte du personnel administratif.');
         }
     }
 
-    private function assertAdminRemainsOperational(User $target): void
+    /**
+     * Verrouille les administrateurs opérationnels dans un ordre global stable.
+     * Cet appel doit précéder le verrouillage du compte cible dans la transaction.
+     */
+    private function lockOperationalAdmins()
+    {
+        return User::query()
+            ->where('users.is_active', true)
+            ->where('users.account_status', 'active')
+            ->whereHas('roles', fn ($query) => $query
+                ->where('roles.name', 'admin')
+                ->where('roles.is_active', true))
+            ->orderBy('users.id')
+            ->lockForUpdate()
+            ->pluck('users.id');
+    }
+
+    private function assertAdminRemainsOperational(User $target, $operationalAdminIds): void
     {
         $this->assertNotPrimaryAdminTarget($target);
 
@@ -1326,14 +1170,8 @@ private function formatUserDetailed(User $user): array
             return;
         }
 
-        $activeAdmins = User::query()
-            ->where('is_active', true)
-            ->where('account_status', 'active')
-            ->whereHas('roles', fn ($query) => $query->where('name', 'admin'))
-            ->count();
-
-        if ($activeAdmins <= 1) {
-            abort(409, 'La dernière administration active ne peut pas être supprimée ou désactivée.');
+        if ($operationalAdminIds->count() <= 1) {
+            abort(409, 'Le dernier administrateur opérationnel ne peut pas être désactivé, suspendu, banni ou supprimé.');
         }
     }
 

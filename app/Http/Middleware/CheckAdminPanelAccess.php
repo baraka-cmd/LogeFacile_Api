@@ -26,7 +26,7 @@ class CheckAdminPanelAccess
 
         $path = preg_replace('#^api/v1/admin/?#', '', $request->path());
         $method = $request->method();
-        if (str_starts_with($path, 'access/') || preg_match('#^users/[^/]+/role$#', $path)) {
+        if (str_starts_with($path, 'access/')) {
             $this->recordDeniedAccess($request, $user->id, $path);
             return response()->json([
                 'success' => false,
@@ -142,14 +142,23 @@ class CheckAdminPanelAccess
         if (preg_match('#^users/[^/]+/role$#', $path)) {
             return 'admin.users.manage_roles';
         }
-        if (preg_match('#^users/[^/]+/(?:suspend|deactivate)$#', $path)) {
+        if (preg_match('#^users/[^/]+/activity$#', $path)) {
+            return 'admin.users.view_activity';
+        }
+        if (preg_match('#^users/[^/]+/suspend$#', $path)) {
             return 'admin.users.suspend';
+        }
+        if (preg_match('#^users/[^/]+/deactivate$#', $path)) {
+            return 'admin.users.deactivate';
         }
         if (preg_match('#^users/[^/]+/(?:ban|unban)$#', $path)) {
             return 'admin.users.ban';
         }
-        if (preg_match('#^users/[^/]+/(?:activate|unsuspend)$#', $path)) {
-            return 'admin.users.update';
+        if (preg_match('#^users/[^/]+/activate$#', $path)) {
+            return 'admin.users.activate';
+        }
+        if (preg_match('#^users/[^/]+/unsuspend$#', $path)) {
+            return 'admin.users.suspend';
         }
         if (preg_match('#^users/[^/]+/restore$#', $path)) {
             return 'admin.users.restore';
