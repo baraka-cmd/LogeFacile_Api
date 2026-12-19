@@ -296,8 +296,14 @@ class CheckAdminPanelAccess
 
         if (preg_match('#^settings(?:/.*)?$#', $path)) {
             return in_array($method, ['GET', 'HEAD'], true)
-                ? 'admin.settings.view'
-                : 'admin.settings.update';
+                ? ['admin.settings.view', 'admin.settings.history.view']
+                : [
+                    'admin.settings.update',
+                    'admin.settings.general.update',
+                    'admin.settings.real_estate.update',
+                    'admin.settings.communication.update',
+                    'admin.settings.security.update',
+                ];
         }
 
         if (preg_match('#^audit/(?:logs|security|technical)$#', $path) && $method === 'GET') {
