@@ -28,9 +28,14 @@ class AdminNotificationCampaignController extends Controller
             'page' => ['nullable', 'integer', 'min:1'],
         ]);
         $query = NotificationCampaign::query()->with(['creator:id,name', 'approver:id,name']);
-        foreach (['status', 'audience'] as $field) {
-            if (isset($filters[$field])) $query->where($field, $filters[$field]);
+        if (isset($filters['status'])) {
+            match ($filters['status']) {
+                'sending' => $query->whereIn('status', ['processing', 'sending']),
+                'partially_sent' => $query->whereIn('status', ['partially_sent', 'partial']),
+                default => $query->where('status', $filters['status']),
+            };
         }
+        if (isset($filters['audience'])) $query->where('audience', $filters['audience']);
         if (! empty($filters['search'])) {
             $term = '%'.addcslashes($filters['search'], '%_\\').'%';
             $query->where(fn ($builder) => $builder
