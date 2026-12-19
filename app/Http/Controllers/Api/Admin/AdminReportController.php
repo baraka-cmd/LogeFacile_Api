@@ -3,12 +3,15 @@
 namespace App\Http\Controllers\Api\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Exports\Admin\AdminReportDataExport;
 use App\Models\Admin\Setting;
 use App\Http\Requests\Api\Admin\AdminReportRequest;
 use App\Services\Admin\AdminReportService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Barryvdh\DomPDF\Facade\Pdf;
+use Maatwebsite\Excel\Facades\Excel;
 
 class AdminReportController extends Controller
 {
@@ -65,6 +68,109 @@ class AdminReportController extends Controller
     public function support(AdminReportRequest $request)
     {
         return $this->reportResponseForDomain('support', $request);
+    }
+
+    public function export(AdminReportRequest $request, string $domain)
+    {
+        $domainPermissions = [
+            'users' => 'admin.users.view',
+            'listings' => 'admin.listings.view',
+            'visits' => 'admin.visits.view',
+            'reviews' => 'admin.listing_reviews.view',
+            'support' => 'admin.support.view',
+        ];
+        abort_unless(isset($domainPermissions[$domain]), 404);
+
+        $actor = $request->user();
+        abort_unless(
+            $actor->isAdmin() || $actor->hasPermission($domainPermissions[$domain]),
+            403,
+        );
+
+        $data = $this->reportService->generate($domain, $request->validated());
+        $rows = $this->exportRows($data);
+        $format = $request->validated()['format'] ?? 'csv';
+        $filename = 'logefacile-' . $domain . '-' . now()->format('Ymd-His');
+
+        if ($format === 'xlsx') {
+            return Excel::download(
+                new AdminReportDataExport($rows),
+                $filename . '.xlsx',
+            );
+        }
+
+        if ($format === 'pdf') {
+            return Pdf::loadView('admin.reports.export', [
+                'domainLabel' => ucfirst($domain),
+                'period' => $data['period'],
+                'generatedAt' => $data['generated_at'],
+                'rows' => $rows,
+            ])->setPaper('a4', 'portrait')->download($filename . '.pdf');
+        }
+
+        return response()->streamDownload(function () use ($rows): void {
+            $output = fopen('php://output', 'wb');
+            if ($output === false) {
+                return;
+            }
+            fputcsv($output, ['Type', 'Indicateur', 'Valeur']);
+            foreach ($rows as $row) {
+                fputcsv($output, array_map(
+                    fn ($value) => $this->safeSpreadsheetValue($value),
+                    $row,
+                ));
+            }
+            fclose($output);
+        }, $filename . '.csv', [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+        ]);
+    }
+
+    private function exportRows(array $data): array
+    {
+        $rows = [];
+        foreach ($data['summary'] as $key => $value) {
+            $rows[] = ['Synthèse', (string) $key, $value];
+        }
+        foreach ($data['series'] as $point) {
+            $rows[] = ['Évolution', (string) ($point['period'] ?? ''), $point['value'] ?? 0];
+        }
+        foreach ($data['breakdown'] as $section => $items) {
+            if (!is_array($items)) {
+                continue;
+            }
+            foreach ($items as $item) {
+                if (is_array($item)) {
+                    $rows[] = [
+                        (string) $section,
+                        (string) ($item['label'] ?? 'Non renseigné'),
+                        $item['value'] ?? 0,
+                    ];
+                }
+            }
+        }
+        foreach ($data['definitions'] as $key => $definition) {
+            $rows[] = ['Définition', (string) $key, (string) $definition];
+        }
+        foreach ($data['unavailable_metrics'] as $key => $reason) {
+            $rows[] = ['Indisponible', (string) $key, (string) $reason];
+        }
+
+        return array_map(
+            fn (array $row) => array_map(fn ($value) => $this->safeSpreadsheetValue($value), $row),
+            $rows,
+        );
+    }
+
+    private function safeSpreadsheetValue(mixed $value): mixed
+    {
+        if (!is_string($value)) {
+            return $value;
+        }
+
+        return preg_match('/^[=+@\\-\\t\\r]/u', $value) === 1
+            ? "'" . $value
+            : $value;
     }
 
     private function reportResponseForDomain(string $domain, AdminReportRequest $request)
