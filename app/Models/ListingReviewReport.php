@@ -31,6 +31,12 @@ class ListingReviewReport extends Model
     }
 
     /** @deprecated Use reporter(); retained for existing owner-report code. */
+    public function moderationEvents(): HasMany
+    {
+        return $this->hasMany(ListingReviewModerationEvent::class, 'listing_review_report_id')
+            ->orderBy('created_at')->orderBy('id');
+    }
+
     public function owner(): BelongsTo
     {
         return $this->reporter();
