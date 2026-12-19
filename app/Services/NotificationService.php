@@ -5,7 +5,6 @@ namespace App\Services;
 use App\Models\Listing;
 use App\Models\ListingFavorite;
 use App\Models\ListingReview;
-use App\Models\VisitDispute;
 use App\Models\Support\Notification;
 use App\Models\User\UserNotificationPreference;
 use Illuminate\Support\Facades\DB;
@@ -136,27 +135,24 @@ class NotificationService
         );
     }
 
-        public function notifyVisitDisputeUpdate(
-        VisitDispute $dispute,
-        int $userId,
-        string $event,
-        string $title,
-        string $body,
-        array $extraData = [],
-    ): void {
-        if (! $this->notificationsEnabled($userId, 'visit_disputes')) {
+    public function notifyListingReviewModerated(ListingReview $review, string $status, int $eventId): void
+    {
+        if (! $this->notificationsEnabled((int) $review->tenant_id, 'review_updates')) {
             return;
         }
 
+        $hidden = $status === 'hidden';
         $this->createOnce(
-            $userId,
-            'visit_dispute_'.$event,
-            $title,
-            $body,
-            ['visit_dispute_id' => $dispute->id, 'visit_id' => $dispute->visit_id] + $extraData,
-            'visit-dispute:'.$dispute->id.':'.$event.':'.$userId,
-            'visit_dispute',
-            (string) $dispute->id,
+            (int) $review->tenant_id,
+            $hidden ? 'listing_review_hidden' : 'listing_review_restored',
+            $hidden ? 'Votre avis a été masqué' : 'Votre avis a été rétabli',
+            $hidden
+                ? 'Après examen, votre avis a été masqué pour non-conformité aux règles de publication.'
+                : 'Après réexamen, votre avis est de nouveau publié.',
+            ['review_id' => $review->id, 'listing_id' => $review->listing_id],
+            'review:'.$review->id.':moderation:'.$eventId,
+            'listing',
+            (string) $review->listing_id,
         );
     }
 
