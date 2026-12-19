@@ -306,6 +306,19 @@ class OwnerVerificationWorkflowTest extends TestCase
             ->assertForbidden();
     }
 
+    public function test_admin_can_filter_only_unassigned_verification_cases(): void
+    {
+        $unassigned = $this->createCase();
+        $assigned = $this->createCase();
+        $assigned->update(['assigned_to' => $this->owner->id]);
+
+        Sanctum::actingAs($this->admin);
+        $this->getJson('/api/v1/admin/owner-verifications?unassigned=1')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $unassigned->id);
+    }
+
     public function test_verification_events_cannot_be_updated_or_deleted(): void
     {
         $case = $this->createCase();
