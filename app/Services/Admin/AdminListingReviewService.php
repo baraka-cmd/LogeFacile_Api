@@ -203,7 +203,7 @@ class AdminListingReviewService
         if (in_array($action, ['hide', 'restore'], true)) {
             try {
                 $this->notifications->notifyListingReviewModerated($result[0], $result[0]->status, (int) $result[1]->id);
-            } catch (\\Throwable $exception) {
+            } catch (\Throwable $exception) {
                 Log::warning('listing_review.moderation_notification_failed', [
                     'review_id' => $result[0]->id,
                     'event_id' => $result[1]->id,
@@ -302,7 +302,7 @@ class AdminListingReviewService
                     $result['review']->status,
                     $reportId,
                 );
-            } catch (\\Throwable $exception) {
+            } catch (\Throwable $exception) {
                 Log::warning('listing_review.report_moderation_notification_failed', [
                     'review_id' => $result['review']->id,
                     'report_id' => $reportId,
