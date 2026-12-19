@@ -167,7 +167,7 @@ class AdminAuditGovernanceTest extends TestCase
             'reason' => 'Nouvelle tentative de désactivation.',
         ])->assertStatus(409);
 
-        \\Illuminate\\Support\\Facades\\Auth::forgetGuards();
+        app('auth')->forgetGuards();
 
         $this->withToken($plainTextToken)
             ->getJson('/api/v1/me/preferences')
