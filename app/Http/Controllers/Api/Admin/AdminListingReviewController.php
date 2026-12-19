@@ -85,6 +85,7 @@ class AdminListingReviewController extends Controller
         return response()->json([
             'success' => true,
             'data' => ListingReviewReportResource::collection($paginator->items()),
+            'statistics' => $this->reviews->statistics(),
             'pagination' => [
                 'total' => $paginator->total(),
                 'current_page' => $paginator->currentPage(),
