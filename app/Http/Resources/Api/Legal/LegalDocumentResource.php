@@ -21,6 +21,7 @@ class LegalDocumentResource extends JsonResource
             'title' => $this->title,
             'slug' => $this->slug,
             'type' => $this->type,
+            'audience' => $this->audience ?? 'all',
             'type_label' => $this->type_label,
             'content' => $this->content,
             'version' => $this->version,
