@@ -291,7 +291,8 @@ class AdminLegalDocumentController extends Controller
             if ($effectiveAt->isFuture()) {
                 $draft->update([
                     'status' => 'scheduled',
-                    'published_at' => $effectiveAt,
+                    'published_at' => now(),
+                    'effective_at' => $effectiveAt,
                     'is_active' => false,
                 ]);
                 $this->logChange($request, 'schedule_legal_document', $document, [
@@ -315,7 +316,8 @@ class AdminLegalDocumentController extends Controller
 
             $draft->update([
                 'status' => 'published',
-                'published_at' => $effectiveAt,
+                'published_at' => now(),
+                'effective_at' => $effectiveAt,
                 'is_active' => true,
             ]);
 
@@ -325,7 +327,8 @@ class AdminLegalDocumentController extends Controller
                 'type' => $draft->type,
                 'content' => $draft->content,
                 'version' => $draft->version,
-                'published_at' => $effectiveAt,
+                'published_at' => now(),
+                'effective_at' => $effectiveAt,
                 'is_active' => true,
                 'status' => 'published',
             ]);
@@ -335,7 +338,8 @@ class AdminLegalDocumentController extends Controller
             ], [
                 'version' => $draft->version,
                 'status' => 'published',
-                'published_at' => $effectiveAt->toIso8601String(),
+                'published_at' => now()->toIso8601String(),
+                'effective_at' => $effectiveAt->toIso8601String(),
             ]);
 
             return response()->json([
@@ -499,6 +503,7 @@ class AdminLegalDocumentController extends Controller
             'content' => $document->content,
             'version' => $document->version,
             'published_at' => $document->published_at,
+            'effective_at' => $document->effective_at,
             'is_active' => true,
             'status' => 'published',
             'created_at' => $document->updated_at ?? now(),
@@ -522,6 +527,7 @@ class AdminLegalDocumentController extends Controller
             'status' => $document->status,
             'is_active' => (bool) $document->is_active,
             'published_at' => $document->published_at?->toIso8601String(),
+            'effective_at' => $document->effective_at?->toIso8601String(),
             'draft' => $draft ? $this->versionPayload($draft) : null,
             'updated_at' => $document->updated_at?->toIso8601String(),
         ];
@@ -539,6 +545,7 @@ class AdminLegalDocumentController extends Controller
             'status' => $version->status,
             'is_active' => (bool) $version->is_active,
             'published_at' => $version->published_at?->toIso8601String(),
+            'effective_at' => $version->effective_at?->toIso8601String(),
             'changed_by' => $version->changedBy?->name,
             'reviewed_by' => $version->reviewedBy?->name,
             'reviewed_at' => $version->reviewed_at?->toIso8601String(),
