@@ -4,11 +4,14 @@ namespace Tests\Feature;
 
 use App\Models\Admin\Setting;
 use App\Models\Admin\SettingHistory;
+use App\Models\AnnonceImage;
 use App\Models\Listing;
 use App\Models\User;
 use App\Models\User\Permission;
 use App\Models\User\Role;
+use App\Services\ListingService;
 use App\Services\VisitService;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Laravel\Sanctum\Sanctum;
@@ -209,4 +212,46 @@ class AdminSettingsCenterTest extends TestCase
         $this->assertEquals(48, (int) $first->created_at->diffInHours($first->expires_at));
         $this->assertEquals(72, (int) $second->created_at->diffInHours($second->expires_at));
     }
+    public function test_configured_photo_limit_is_enforced_by_the_listing_service(): void
+    {
+        $ownerRole = Role::firstOrCreate(['name' => 'owner'], ['display_name' => 'Propriétaire', 'is_active' => true]);
+        $owner = User::factory()->create(['is_active' => true]);
+        $owner->roles()->attach($ownerRole);
+
+        $listing = Listing::create([
+            'owner_id' => $owner->id,
+            'title' => 'Appartement disponible',
+            'property_type' => 'apartment',
+            'neighborhood' => 'Katindo',
+            'monthly_rent' => 180,
+            'currency' => 'USD',
+            'bedrooms' => 2,
+            'description' => 'Appartement disponible pour la location.',
+            'status' => 'draft',
+            'availability_status' => 'available',
+            'moderation_status' => 'normal',
+        ]);
+        $listing->images()->create([
+            'position' => 0,
+            'image_path' => 'listings/'.$listing->id.'/existing.jpg',
+            'mime_type' => 'image/jpeg',
+            'file_size' => 100,
+            'width' => 300,
+            'height' => 200,
+        ]);
+        $this->setting('real_estate.max_listing_images', '1', 'real_estate', 'integer');
+
+        try {
+            app(ListingService::class)->addPhoto(
+                $listing,
+                UploadedFile::fake()->create('extra.jpg', 20, 'image/jpeg'),
+            );
+            $this->fail('La limite configurée aurait dû refuser la deuxième photo.');
+        } catch (\\Illuminate\\Validation\\ValidationException $exception) {
+            $this->assertArrayHasKey('photo', $exception->errors());
+        }
+
+        $this->assertDatabaseCount('annonce_images', 1);
+    }
+
 }
