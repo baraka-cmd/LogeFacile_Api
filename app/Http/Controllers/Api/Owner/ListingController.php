@@ -115,7 +115,7 @@ class ListingController extends Controller
                 $query->where('availability_status', 'rented');
                 break;
             case 'flagged':
-                $query->whereIn('moderation_status', ['flagged', 'removed']);
+                $query->whereIn('moderation_status', ['pending', 'flagged', 'under_review', 'removed']);
                 break;
         }
 
