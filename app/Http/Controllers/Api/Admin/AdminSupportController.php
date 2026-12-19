@@ -12,6 +12,7 @@ use App\Models\Support\SupportTicket;
 use App\Models\Support\TicketMessage;
 use App\Models\User;
 use App\Services\Support\SupportTicketWorkflowService;
+use App\Services\Support\SupportTicketMessageService;
 use App\Services\NotificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -179,6 +180,7 @@ class AdminSupportController extends Controller
             ->with(['user.profile', 'listing.image', 'visit.listing', 'visit.tenant.profile', 'visit.owner.profile', 'assignedAgent.profile', 'messages.user.profile'])
             ->withCount('messages')
             ->findOrFail($ticketId);
+        $this->authorize('view', $ticket);
 
         DB::transaction(function () use ($ticket) {
             $ticket->messages()
@@ -187,7 +189,7 @@ class AdminSupportController extends Controller
                 ->update(['is_read' => true, 'read_at' => now()]);
         });
 
-        if ($request->user()->isAdmin() || $request->user()->hasPermission('admin.support.view_sensitive_data')) {
+        if ($request->user()->can('viewSensitiveData', $ticket)) {
             $this->logTicketAction(
                 $request->user(),
                 $ticket,
@@ -221,8 +223,11 @@ class AdminSupportController extends Controller
         ]);
     }
 
-    public function reply(ReplyToSupportTicketRequest $request, int $ticketId): JsonResponse
-    {
+    public function reply(
+        ReplyToSupportTicketRequest $request,
+        int $ticketId,
+        SupportTicketMessageService $messages,
+    ): JsonResponse {
         $data = $request->validated();
         $storedPath = null;
 
@@ -236,40 +241,12 @@ class AdminSupportController extends Controller
         }
 
         try {
-            $message = DB::transaction(function () use ($request, $ticketId, $data, $storedPath) {
-                $ticket = SupportTicket::query()->whereKey($ticketId)->lockForUpdate()->firstOrFail();
-                abort_if(
-                    in_array($ticket->status, ['closed', 'resolved'], true),
-                    Response::HTTP_CONFLICT,
-                    'Un ticket fermé ou résolu doit être rouvert avant une nouvelle réponse.',
-                );
-
-                $message = TicketMessage::create([
-                    'ticket_id' => $ticket->id,
-                    'user_id' => $request->user()->id,
-                    'message' => $data['message'],
-                    'attachment' => $storedPath,
-                    'sender_type' => 'admin',
-                    'is_read' => false,
-                ]);
-
-                $oldStatus = $ticket->status;
-                $ticket->forceFill([
-                    'status' => 'waiting_user',
-                    'last_reply_at' => now(),
-                ])->save();
-
-                $this->logTicketAction(
-                    $request->user(),
-                    $ticket,
-                    'reply_support_ticket',
-                    'Réponse au ticket '.$ticket->ticket_number,
-                    ['status' => $oldStatus],
-                    ['status' => 'waiting_user', 'message_id' => $message->id],
-                );
-
-                return $message->load('user.profile');
-            });
+            $message = $messages->replyAsAgent(
+                $request->user(),
+                $ticketId,
+                $data['message'],
+                $storedPath,
+            );
 
             try {
                 app(NotificationService::class)->notifySupportTicketReply($message);
@@ -329,6 +306,7 @@ class AdminSupportController extends Controller
     public function attachment(int $ticketId): BinaryFileResponse|JsonResponse
     {
         $ticket = SupportTicket::query()->findOrFail($ticketId);
+        $this->authorize('viewAttachments', $ticket);
         if (! $ticket->attachment || ! Storage::disk('local')->exists($ticket->attachment)) {
             return response()->json(['success' => false, 'message' => 'Pièce jointe introuvable.'], Response::HTTP_NOT_FOUND);
         }
@@ -351,6 +329,7 @@ class AdminSupportController extends Controller
     public function messageAttachment(int $ticketId, int $messageId): BinaryFileResponse|JsonResponse
     {
         $ticket = SupportTicket::query()->findOrFail($ticketId);
+        $this->authorize('viewAttachments', $ticket);
         $message = $ticket->messages()->findOrFail($messageId);
 
         if (! $message->attachment || ! Storage::disk('local')->exists($message->attachment)) {
@@ -376,8 +355,7 @@ class AdminSupportController extends Controller
     {
         $latest = $ticket->latestMessage;
         $user = $ticket->user;
-        $canViewSensitive = auth()->user()?->isAdmin()
-            || auth()->user()?->hasPermission('admin.support.view_sensitive_data');
+        $canViewSensitive = auth()->user()?->can('viewSensitiveData', $ticket) ?? false;
 
         return [
             'id' => $ticket->id,
