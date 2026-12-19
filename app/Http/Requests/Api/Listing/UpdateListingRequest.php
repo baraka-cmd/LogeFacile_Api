@@ -23,6 +23,10 @@ class UpdateListingRequest extends FormRequest
         if (! is_array($allowedCurrencies) || $allowedCurrencies === []) {
             $allowedCurrencies = ['USD', 'CDF'];
         }
+        $listing = $this->route('listing');
+        if ($listing instanceof Listing && ! in_array($listing->currency, $allowedCurrencies, true)) {
+            $allowedCurrencies[] = $listing->currency;
+        }
         $minimumTitleLength = max(5, (int) Setting::get('real_estate.minimum_title_length', 5));
         $minimumDescriptionLength = max(10, (int) Setting::get('real_estate.minimum_description_length', 10));
 
