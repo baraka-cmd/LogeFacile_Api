@@ -213,20 +213,24 @@ class AdminListingModerationTest extends TestCase
         $owner->roles()->attach($ownerRole);
         $listing = $this->createListing($owner, 'published', 'available', 'normal');
 
-        $view = Permission::firstOrCreate([
-            'name' => 'admin.listings.view',
-            'display_name' => 'Consulter les annonces',
-            'group' => 'listings',
-            'action' => 'read',
-            'is_active' => true,
-        ]);
-        $review = Permission::create([
-            'name' => 'admin.listings.review',
-            'display_name' => 'Examiner les annonces',
-            'group' => 'listings',
-            'action' => 'review',
-            'is_active' => true,
-        ]);
+        $view = Permission::firstOrCreate(
+            ['name' => 'admin.listings.view'],
+            [
+                'display_name' => 'Consulter les annonces',
+                'group' => 'listings',
+                'action' => 'read',
+                'is_active' => true,
+            ],
+        );
+        $review = Permission::firstOrCreate(
+            ['name' => 'admin.listings.review'],
+            [
+                'display_name' => 'Examiner les annonces',
+                'group' => 'listings',
+                'action' => 'review',
+                'is_active' => true,
+            ],
+        );
         $staffRole->permissions()->attach([$view->id, $review->id]);
 
         Sanctum::actingAs($staff);
