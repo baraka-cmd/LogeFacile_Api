@@ -18,9 +18,16 @@ class DispatchScheduledNotificationCampaigns extends Command
         $dispatched = 0;
 
         NotificationCampaign::query()
-            ->where('status', 'scheduled')
-            ->whereNotNull('scheduled_at')
-            ->where('scheduled_at', '<=', now())
+            ->where(function ($query) {
+                $query->where(function ($scheduled) {
+                    $scheduled->where('status', 'scheduled')
+                        ->whereNotNull('scheduled_at')
+                        ->where('scheduled_at', '<=', now());
+                })->orWhere(function ($stalled) {
+                    $stalled->where('status', 'sending')
+                        ->where('updated_at', '<=', now()->subMinutes(10));
+                });
+            })
             ->orderBy('id')
             ->chunkById(100, function ($items) use ($campaigns, &$dispatched) {
                 foreach ($items as $item) {
@@ -30,18 +37,36 @@ class DispatchScheduledNotificationCampaigns extends Command
                             ->lockForUpdate()
                             ->first();
 
-                        if (! $campaign || $campaign->status !== 'scheduled'
-                            || ! $campaign->scheduled_at || $campaign->scheduled_at->isFuture()) {
+                        if (! $campaign) {
                             return;
                         }
 
-                        if ($campaign->requires_approval && ! $campaign->approved_at) {
+                        $isDue = $campaign->status === 'scheduled'
+                            && $campaign->scheduled_at !== null
+                            && $campaign->scheduled_at->isPast();
+                        $isStalled = $campaign->status === 'sending'
+                            && $campaign->updated_at?->lte(now()->subMinutes(10));
+
+                        if (! $isDue && ! $isStalled) {
+                            return;
+                        }
+
+                        if ($isDue && $campaign->requires_approval && ! $campaign->approved_at) {
                             $campaign->forceFill([
                                 'status' => 'failed',
                                 'last_error' => 'Campagne planifiée sans approbation valide.',
                                 'completed_at' => now(),
                             ])->save();
                             return;
+                        }
+
+                        if ($isStalled) {
+                            $campaign->deliveries()->where('status', 'processing')->update([
+                                'status' => 'failed',
+                                'error_code' => 'STALE_PROCESSING',
+                                'processed_at' => null,
+                                'updated_at' => now(),
+                            ]);
                         }
 
                         if (! $campaign->audience_snapshot_at) {
