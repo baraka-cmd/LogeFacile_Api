@@ -96,7 +96,7 @@ class AdminSupportController extends Controller
         ]);
 
         $query = SupportTicket::query()
-            ->with(['user.profile', 'listing.image', 'assignedAgent.profile', 'latestMessage.user.profile'])
+            ->with(['user.profile', 'listing.image', 'visit.listing', 'visit.tenant.profile', 'visit.owner.profile', 'assignedAgent.profile', 'latestMessage.user.profile'])
             ->withCount([
                 'messages',
                 'messages as unread_user_messages_count' => fn ($messages) => $messages
@@ -147,7 +147,9 @@ class AdminSupportController extends Controller
                             ->where('first_name', 'like', "%{$search}%")
                             ->orWhere('last_name', 'like', "%{$search}%")))
                     ->orWhereHas('listing', fn ($listings) => $listings
-                        ->where('title', 'like', "%{$search}%"));
+                        ->where('title', 'like', "%{$search}%"))
+                    ->orWhereHas('visit', fn ($visits) => $visits
+                        ->where('reference', 'like', "%{$search}%"));
             });
         }
 
@@ -174,7 +176,7 @@ class AdminSupportController extends Controller
     public function show(Request $request, int $ticketId): JsonResponse
     {
         $ticket = SupportTicket::query()
-            ->with(['user.profile', 'listing.image', 'assignedAgent.profile', 'messages.user.profile'])
+            ->with(['user.profile', 'listing.image', 'visit.listing', 'visit.tenant.profile', 'visit.owner.profile', 'assignedAgent.profile', 'messages.user.profile'])
             ->withCount('messages')
             ->findOrFail($ticketId);
 
@@ -185,11 +187,11 @@ class AdminSupportController extends Controller
                 ->update(['is_read' => true, 'read_at' => now()]);
         });
 
-        if ($request->user()->hasPermission('admin.support.view_sensitive_data')) {
-            AdminLog::log(
+        if ($request->user()->isAdmin() || $request->user()->hasPermission('admin.support.view_sensitive_data')) {
+            $this->logTicketAction(
                 $request->user(),
+                $ticket,
                 'view_sensitive_support_ticket_data',
-                'support',
                 'Consultation des coordonnées du demandeur du ticket '.$ticket->ticket_number,
                 null,
                 ['ticket_id' => $ticket->id],
@@ -202,9 +204,20 @@ class AdminSupportController extends Controller
                 ->where('is_read', false),
         ]);
 
+        $payload = $this->ticketPayload($ticket, true);
+        $payload['events'] = AdminLog::query()
+            ->where('module', 'support')
+            ->where('target_type', SupportTicket::class)
+            ->where('target_id', $ticket->id)
+            ->with('user.profile')
+            ->orderByDesc('created_at')
+            ->get()
+            ->map(fn (AdminLog $event) => $this->eventPayload($event))
+            ->values();
+
         return response()->json([
             'success' => true,
-            'data' => $this->ticketPayload($ticket, true),
+            'data' => $payload,
         ]);
     }
 
@@ -246,10 +259,10 @@ class AdminSupportController extends Controller
                     'last_reply_at' => now(),
                 ])->save();
 
-                AdminLog::log(
+                $this->logTicketAction(
                     $request->user(),
+                    $ticket,
                     'reply_support_ticket',
-                    'support',
                     'Réponse au ticket '.$ticket->ticket_number,
                     ['status' => $oldStatus],
                     ['status' => 'waiting_user', 'message_id' => $message->id],
@@ -380,6 +393,16 @@ class AdminSupportController extends Controller
                 'moderation_status' => $ticket->listing->moderation_status,
                 'photo_url' => $ticket->listing->image?->url,
             ] : null,
+            'visit' => $ticket->visit ? [
+                'id' => $ticket->visit->id,
+                'reference' => $ticket->visit->reference,
+                'status' => $ticket->visit->status,
+                'scheduled_at' => $ticket->visit->scheduled_at?->toISOString(),
+                'listing' => $ticket->visit->listing ? [
+                    'id' => $ticket->visit->listing->id,
+                    'title' => $ticket->visit->listing->title,
+                ] : null,
+            ] : null,
             'assigned_agent' => $ticket->assignedAgent ? [
                 'id' => $ticket->assignedAgent->id,
                 'name' => $ticket->assignedAgent->profile?->full_name ?: $ticket->assignedAgent->name,
@@ -396,6 +419,34 @@ class AdminSupportController extends Controller
             'last_activity_at' => ($latest?->created_at ?? $ticket->last_reply_at ?? $ticket->created_at)?->toISOString(),
             'resolved_at' => $ticket->resolved_at?->toISOString(),
             'closed_at' => $ticket->closed_at?->toISOString(),
+        ];
+    }
+
+    private function logTicketAction(
+        User $actor,
+        SupportTicket $ticket,
+        string $action,
+        string $description,
+        ?array $oldData,
+        ?array $newData,
+    ): void {
+        $log = AdminLog::log($actor, $action, 'support', $description, $oldData, $newData);
+        $log->forceFill([
+            'target_type' => SupportTicket::class,
+            'target_id' => $ticket->id,
+        ])->save();
+    }
+
+    private function eventPayload(AdminLog $event): array
+    {
+        return [
+            'id' => $event->id,
+            'action' => $event->action,
+            'description' => $event->description,
+            'actor' => $event->user?->profile?->full_name ?: $event->user?->name,
+            'old_data' => $event->old_data,
+            'new_data' => $event->new_data,
+            'created_at' => $event->created_at?->toISOString(),
         ];
     }
 
