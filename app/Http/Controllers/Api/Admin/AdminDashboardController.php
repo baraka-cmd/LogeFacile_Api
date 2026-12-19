@@ -1,12 +1,12 @@
 <?php
 
-namespace App\\Http\\Controllers\\Api\\Admin;
+namespace App\Http\Controllers\Api\Admin;
 
-use App\\Http\\Controllers\\Controller;
-use App\\Http\\Requests\\Api\\Admin\\AdminDashboardRequest;
-use App\\Http\\Resources\\Api\\Admin\\AdminDashboardResource;
-use App\\Services\\AdminDashboardService;
-use Illuminate\\Http\\JsonResponse;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\Admin\AdminDashboardRequest;
+use App\Http\Resources\Api\Admin\AdminDashboardResource;
+use App\Services\AdminDashboardService;
+use Illuminate\Http\JsonResponse;
 
 class AdminDashboardController extends Controller
 {
