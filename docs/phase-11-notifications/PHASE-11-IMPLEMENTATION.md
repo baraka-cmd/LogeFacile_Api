@@ -21,12 +21,13 @@ Les notifications métier utilisent le type de stockage existant `system` avec `
 - Audiences contrôlées : `all`, `tenant`, `owner`. Les alias commerciaux ne sont pas proposés par le formulaire.
 - Canal activé : `in_app` uniquement. Push, e-mail et SMS sont refusés tant qu'un fournisseur réel n'est pas configuré.
 - Prévisualisation calculée côté serveur.
-- Approbation obligatoire pour l'audience globale. Le créateur ne peut pas approuver sa propre campagne.
+- Approbation/refus obligatoire pour l'audience globale. Le créateur ne peut ni approuver ni refuser sa propre campagne; le motif de refus est conservé.
+- Une modification après approbation invalide l'approbation et impose une nouvelle vérification.
 - Toute modification d'un brouillon invalide une approbation antérieure.
 - Instantané des destinataires au moment de la planification ou du lancement.
 - Vérification finale du statut du compte et des préférences juste avant la création de la notification.
 - Jobs idempotents, traitement par lots, résultats par destinataire, reprise des destinataires en échec.
-- Commande planifiée `notifications:dispatch-scheduled-campaigns` exécutée chaque minute.
+- Commande planifiée `notifications:dispatch-scheduled-campaigns` exécutée chaque minute; elle lance les campagnes arrivées à échéance et récupère les campagnes de traitement bloquées depuis 10 minutes.
 
 ### Sécurité
 
@@ -51,6 +52,7 @@ Sous `/api/v1/admin/notifications/campaigns` :
 - `POST /{id}/preview`
 - `POST /{id}/submit-review`
 - `POST /{id}/approve`
+- `POST /{id}/reject-review`
 - `GET /{id}/recipients`
 - `GET /{id}/statistics`
 - `POST /{id}/retry`
