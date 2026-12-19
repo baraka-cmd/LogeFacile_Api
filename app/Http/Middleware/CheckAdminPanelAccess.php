@@ -103,6 +103,9 @@ class CheckAdminPanelAccess
         if ($path === 'visits') {
             return ['admin.visits.view'];
         }
+        if ($path === 'visit-disputes/escalation-recipients') {
+            return ['admin.visit_disputes.escalate'];
+        }
         if (preg_match('#^visit-disputes(?:/.*)?$#', $path)) {
             if (preg_match('#^visit-disputes/\\d+/assignment$#', $path)) return ['admin.visit_disputes.assign'];
             if (preg_match('#^visit-disputes/\\d+/requests(?:/evidence)?$#', $path)) return ['admin.visit_disputes.request_information'];
