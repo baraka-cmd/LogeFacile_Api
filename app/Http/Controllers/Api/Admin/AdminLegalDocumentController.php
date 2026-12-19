@@ -113,11 +113,8 @@ class AdminLegalDocumentController extends Controller
     {
         $document = LegalDocument::query()->findOrFail($id);
         $data = $this->validateDocument($request, $document);
-        if ($document->is_active && (
-            $data['audience'] !== ($document->audience ?? 'all')
-            || $data['requires_acceptance'] !== (bool) $document->requires_acceptance
-        )) {
-            abort(409, 'L’audience et l’exigence d’acceptation d’un document publié ne peuvent pas être modifiées sans dépublier le document.');
+        if ($document->is_active && $data['audience'] !== ($document->audience ?? 'all')) {
+            abort(409, 'L’audience d’un document publié ne peut pas être modifiée sans dépublier le document.');
         }
         $versionAlreadyInWorkflow = $document->versions()
             ->where('version', $data['version'])
@@ -166,7 +163,7 @@ class AdminLegalDocumentController extends Controller
                     'published_at' => null,
                     'reviewed_by' => null,
                     'reviewed_at' => null,
-                'review_note' => null,
+                    'review_note' => null,
                     'is_active' => false,
                 ]);
             } else {
