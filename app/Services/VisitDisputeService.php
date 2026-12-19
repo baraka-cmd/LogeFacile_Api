@@ -90,7 +90,15 @@ class VisitDisputeService
             $old = ['assigned_to' => $locked->assigned_to];
             $locked->assigned_to = $assignee?->id;
             $locked->save();
-            $this->event($locked, $actor, 'assigned', $old, ['assigned_to' => $locked->assigned_to]);
+            $assignmentEvent = $this->event($locked, $actor, 'assigned', $old, ['assigned_to' => $locked->assigned_to]);
+            if ($assignee && $assignee->id !== $actor->id) {
+                $this->notifications->notifyVisitDisputeUpdate(
+                    $locked, (int) $assignee->id, 'assigned',
+                    'Nouveau dossier de contestation attribué',
+                    'Un dossier de contestation de visite vous a été attribué.',
+                    ['event_id' => $assignmentEvent->id],
+                );
+            }
             return $locked->fresh(['assignee', 'visit']);
         });
     }
@@ -275,7 +283,15 @@ class VisitDisputeService
             }
             $old = ['status' => $locked->status, 'escalated_to' => $locked->escalated_to];
             $locked->forceFill(['status' => 'escalated', 'escalated_to' => $recipient?->id])->save();
-            $this->event($locked, $actor, 'escalated', $old, ['status' => 'escalated', 'escalated_to' => $locked->escalated_to], $reason);
+            $escalationEvent = $this->event($locked, $actor, 'escalated', $old, ['status' => 'escalated', 'escalated_to' => $locked->escalated_to], $reason);
+            if ($recipient && $recipient->id !== $actor->id) {
+                $this->notifications->notifyVisitDisputeUpdate(
+                    $locked, (int) $recipient->id, 'escalated_assignment',
+                    'Dossier de contestation transmis',
+                    'Un dossier de contestation de visite vous a été transmis pour examen.',
+                    ['event_id' => $escalationEvent->id],
+                );
+            }
             foreach ([$locked->visit->tenant_id, $locked->visit->owner_id] as $recipientId) {
                 $this->notifications->notifyVisitDisputeUpdate(
                     $locked, (int) $recipientId, 'escalated',
@@ -298,9 +314,9 @@ class VisitDisputeService
         abort_if(in_array($dispute->status, ['resolved', 'dismissed'], true), 409, 'Ce dossier est déjà clôturé.');
     }
 
-    private function event(VisitDispute $dispute, ?User $actor, string $type, ?array $old, ?array $new, ?string $reason = null): void
+    private function event(VisitDispute $dispute, ?User $actor, string $type, ?array $old, ?array $new, ?string $reason = null): VisitDisputeEvent
     {
-        VisitDisputeEvent::create([
+        return VisitDisputeEvent::create([
             'dispute_id' => $dispute->id, 'actor_id' => $actor?->id,
             'event_type' => $type, 'old_values' => $old, 'new_values' => $new,
             'reason' => $reason, 'created_at' => now(),
