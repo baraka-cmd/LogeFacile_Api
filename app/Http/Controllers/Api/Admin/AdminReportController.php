@@ -179,7 +179,7 @@ class AdminReportController extends Controller
             return $value;
         }
 
-        return preg_match('/^[=+@\\-\\t\\r]/u', $value) === 1
+        return preg_match('/^\\s*[=+@\\-]/u', $value) === 1
             ? "'" . $value
             : $value;
     }
