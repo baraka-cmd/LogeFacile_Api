@@ -304,7 +304,7 @@ class AdminListingReviewService
             ];
         });
 
-        if (in_array($decision, ['hide', 'keep'], true)) {
+        if ($decision === 'keep' || ($decision === 'hide' && $result['old_review_status'] !== 'hidden')) {
             $this->notifications->notifyListingReviewModerated(
                 $result['review'],
                 $result['review']->status,
