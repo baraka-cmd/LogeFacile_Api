@@ -41,11 +41,9 @@ class AdminAccessController extends Controller
                 'name' => $role->name,
                 'display_name' => $role->display_name,
                 'permissions' => $role->permissions()
-                    ->whereIn('permissions.name', AdminPermissionCatalog::assignableNames())
-                    ->where('permissions.is_active', true)
                     ->orderBy('permissions.group')
                     ->orderBy('permissions.name')
-                    ->get(['permissions.name', 'permissions.display_name', 'permissions.group', 'permissions.action'])
+                    ->get(['permissions.name', 'permissions.display_name', 'permissions.group', 'permissions.action', 'permissions.is_active'])
                     ->map(fn (Permission $permission) => $this->permissionPayload($permission))
                     ->values(),
                 'assigned_users_count' => $role->users()->count(),
@@ -75,8 +73,18 @@ class AdminAccessController extends Controller
         }
 
         $oldNames = $role->permissions()->pluck('permissions.name')->all();
-        DB::transaction(function () use ($role, $permissionIds, $oldNames, $data, $request) {
-            $role->permissions()->sync($permissionIds);
+        $preservedPermissionIds = $role->permissions()
+            ->whereNotIn('permissions.name', AdminPermissionCatalog::assignableNames())
+            ->pluck('permissions.id');
+
+        DB::transaction(function () use ($role, $permissionIds, $preservedPermissionIds, $oldNames, $request) {
+            $syncPermissionIds = $permissionIds
+                ->merge($preservedPermissionIds)
+                ->unique()
+                ->values();
+            $role->permissions()->sync($syncPermissionIds);
+            $newNames = $role->permissions()->pluck('permissions.name')->all();
+
             AdminLog::create([
                 'user_id' => $request->user()->id,
                 'action' => 'update_staff_permissions',
@@ -85,7 +93,7 @@ class AdminAccessController extends Controller
                 'target_type' => Role::class,
                 'target_id' => (string) $role->id,
                 'old_data' => ['permission_names' => $oldNames],
-                'new_data' => ['permission_names' => $data['permission_names']],
+                'new_data' => ['permission_names' => $newNames],
                 'ip_address' => $request->ip(),
                 'user_agent' => $request->userAgent(),
                 'url' => $request->fullUrl(),
@@ -106,9 +114,7 @@ class AdminAccessController extends Controller
             })
             ->withCount('users')
             ->with(['permissions' => function ($query) {
-                $query->whereIn('permissions.name', AdminPermissionCatalog::assignableNames())
-                    ->where('permissions.is_active', true)
-                    ->orderBy('permissions.group')
+                $query->orderBy('permissions.group')
                     ->orderBy('permissions.name');
             }])
             ->orderByRaw("CASE WHEN name = 'admin_staff' THEN 0 ELSE 1 END")
@@ -180,17 +186,27 @@ class AdminAccessController extends Controller
         ];
 
         DB::transaction(function () use ($role, $data, $permissions, $request, $oldData) {
+            $preservedPermissionIds = $role->permissions()
+                ->whereNotIn('permissions.name', AdminPermissionCatalog::assignableNames())
+                ->pluck('permissions.id');
+
             $role->update([
                 'display_name' => $data['display_name'],
                 'description' => $data['description'] ?? null,
                 'is_active' => $data['is_active'],
             ]);
-            $role->permissions()->sync($permissions);
+            $syncPermissionIds = collect($permissions)
+                ->merge($preservedPermissionIds)
+                ->unique()
+                ->values();
+            $role->permissions()->sync($syncPermissionIds);
+            $newPermissionNames = $role->permissions()->pluck('permissions.name')->all();
+
             $this->logAccessChange($request, 'update_admin_role', $role, $oldData, [
                 'display_name' => $data['display_name'],
                 'description' => $data['description'] ?? null,
                 'is_active' => $data['is_active'],
-                'permission_names' => $data['permission_names'],
+                'permission_names' => $newPermissionNames,
             ]);
         });
 
@@ -339,16 +355,19 @@ class AdminAccessController extends Controller
     private function permissionPayload(Permission $permission): array
     {
         $definition = AdminPermissionCatalog::all()[$permission->name] ?? [];
+        $known = $definition !== [];
 
         return [
             'name' => $permission->name,
             'display_name' => $permission->display_name,
-            'label' => $definition['label'] ?? $permission->display_name,
+            'label' => $definition['label'] ?? "Permission non cataloguée : {$permission->name}",
             'group' => $permission->group,
             'action' => $permission->action,
-            'sensitivity' => $definition['sensitivity'] ?? 'normal',
+            'sensitivity' => $definition['sensitivity'] ?? 'critical',
             'assignable' => (bool) ($definition['assignable'] ?? false),
-            'legacy' => (bool) ($definition['legacy'] ?? false),
+            'legacy' => (bool) ($definition['legacy'] ?? !$known),
+            'known' => $known,
+            'is_active' => (bool) $permission->is_active,
         ];
     }
 
@@ -412,15 +431,9 @@ class AdminAccessController extends Controller
             'is_active' => (bool) $role->is_active,
             'is_system' => (bool) $role->is_system,
             'assigned_users_count' => $role->users_count ?? $role->users()->count(),
-            'permissions' => $role->permissions->map(fn (Permission $permission) => [
-                'name' => $permission->name,
-                'display_name' => $permission->display_name,
-                'group' => $permission->group,
-                'action' => $permission->action,
-                'sensitivity' => AdminPermissionCatalog::all()[$permission->name]['sensitivity'] ?? 'normal',
-                'assignable' => (bool) (AdminPermissionCatalog::all()[$permission->name]['assignable'] ?? false),
-                'legacy' => (bool) (AdminPermissionCatalog::all()[$permission->name]['legacy'] ?? false),
-            ])->values(),
+            'permissions' => $role->permissions
+                ->map(fn (Permission $permission) => $this->permissionPayload($permission))
+                ->values(),
         ];
     }
 
