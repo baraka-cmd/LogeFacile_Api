@@ -528,6 +528,7 @@ class ListingReviewTest extends TestCase
             ->assertOk()
             ->assertJsonPath('pagination.total', 1)
             ->assertJsonPath('statistics.open_reports', 0)
+            ->assertJsonPath('statistics.new_reports', 0)
             ->assertJsonPath('statistics.resolved_reports', 1);
     }
 
@@ -621,6 +622,8 @@ class ListingReviewTest extends TestCase
             ->assertOk()
             ->assertJsonPath('pagination.total', 1)
             ->assertJsonPath('statistics.open_reports', 1)
+            ->assertJsonPath('statistics.new_reports', 1)
+            ->assertJsonPath('statistics.under_review_reports', 0)
             ->assertJsonPath('statistics.resolved_reports', 0);
 
         // A negative but factual review is not automatically hidden.
