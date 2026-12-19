@@ -2,6 +2,9 @@ name: Laravel quality checks
 
 on:
   pull_request:
+  push:
+    branches:
+      - feat/phase-6-owner-verification
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
