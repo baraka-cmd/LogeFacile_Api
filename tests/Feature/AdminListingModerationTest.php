@@ -1,16 +1,18 @@
 <?php
 
-namespace Tests\\Feature;
+namespace Tests\Feature;
 
-use App\\Models\\Listing;
-use App\\Models\\ListingModerationEvent;
-use App\\Models\\ListingReport;\nuse App\\Models\\Visit;\nuse App\\Services\\ListingService;
-use App\\Models\\User;
-use App\\Models\\User\\Permission;
-use App\\Models\\User\\Role;
-use Illuminate\\Foundation\\Testing\\RefreshDatabase;
-use Laravel\\Sanctum\\Sanctum;
-use Tests\\TestCase;
+use App\Models\Listing;
+use App\Models\ListingModerationEvent;
+use App\Models\ListingReport;
+use App\Models\Visit;
+use App\Services\ListingService;
+use App\Models\User;
+use App\Models\User\Permission;
+use App\Models\User\Role;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Laravel\Sanctum\Sanctum;
+use Tests\TestCase;
 
 class AdminListingModerationTest extends TestCase
 {
