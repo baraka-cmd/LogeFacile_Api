@@ -26,6 +26,11 @@ Artisan::command('inspire', function () {
 // SCHEDULER — TÂCHES PLANIFIÉES
 // ============================================
 
+Schedule::command('notifications:dispatch-scheduled-campaigns')
+    ->everyMinute()
+    ->withoutOverlapping()
+    ->onOneServer();
+
 // --------------------------------------------------
 // PAYOUTS MENSUELS VENDEURS
 // --------------------------------------------------
