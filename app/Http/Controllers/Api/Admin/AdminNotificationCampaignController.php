@@ -23,7 +23,7 @@ class AdminNotificationCampaignController extends Controller
         $this->requireCampaignView($request);
         $filters = $request->validate([
             'status' => ['nullable', 'in:draft,review_pending,scheduled,processing,sending,sent,partially_sent,partial,failed,cancelled'],
-            'audience' => ['nullable', 'in:all,tenant,owner,client,seller'],
+            'audience' => ['nullable', 'in:all,tenant,owner'],
             'search' => ['nullable', 'string', 'max:120'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
             'page' => ['nullable', 'integer', 'min:1'],
@@ -144,8 +144,8 @@ class AdminNotificationCampaignController extends Controller
 
     public function preview(Request $request, int $id): JsonResponse
     {
-        $this->requireCampaignManage($request);
         $campaign = NotificationCampaign::query()->findOrFail($id);
+        Gate::forUser($request->user())->authorize('preview', $campaign);
         abort_unless($campaign->status === 'draft', Response::HTTP_CONFLICT,
             'La prévisualisation est réservée aux brouillons.');
         $preview = $this->campaignService->preview($campaign->audience);
