@@ -41,7 +41,13 @@ class AdminListingService
             });
         }
 
-        if (($filters['lifecycle_status'] ?? null) === 'active') {\n            $query->whereNull('deleted_at');\n        } elseif (($filters['lifecycle_status'] ?? null) === 'archived') {\n            $query->whereNotNull('deleted_at');\n        }\n\n        if (! empty($filters['publication_status'])) {
+        if (($filters['lifecycle_status'] ?? null) === 'active') {
+            $query->whereNull('deleted_at');
+        } elseif (($filters['lifecycle_status'] ?? null) === 'archived') {
+            $query->whereNotNull('deleted_at');
+        }
+
+        if (! empty($filters['publication_status'])) {
             $query->where('status', $filters['publication_status']);
         } elseif (! empty($filters['status'])) {
             if ($filters['status'] === 'rented') {
@@ -93,7 +99,9 @@ class AdminListingService
         $listings = Listing::withTrashed();
 
         return [
-            'total' => (clone $listings)->count(),\n            'active' => (clone $listings)->whereNull('deleted_at')->count(),\n            'archived' => (clone $listings)->whereNotNull('deleted_at')->count(),
+            'total' => (clone $listings)->count(),
+            'active' => (clone $listings)->whereNull('deleted_at')->count(),
+            'archived' => (clone $listings)->whereNotNull('deleted_at')->count(),
             'drafts' => (clone $listings)->where('status', 'draft')->count(),
             'published' => (clone $listings)->where('status', 'published')->count(),
             'available' => (clone $listings)->where('availability_status', 'available')->count(),
@@ -120,7 +128,7 @@ class AdminListingService
 
     public function detail(Listing $listing): Listing
     {
-        return Listing::query()
+        return Listing::withTrashed()
             ->with([
                 'owner.profile',
                 'owner.latestOwnerVerificationCase',
