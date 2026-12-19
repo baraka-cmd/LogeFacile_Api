@@ -104,7 +104,11 @@ class Listing extends Model
                 })
                 ->whereHas('roles', fn (Builder $roleQuery) => $roleQuery
                     ->where('roles.name', 'owner')
-                    ->where('roles.is_active', true)));
+                    ->where('roles.is_active', true))
+                ->whereHas('latestOwnerVerificationCase', fn (Builder $cases) => $cases
+                    ->where('status', 'approved')
+                    ->where('identity_status', 'verified')
+                    ->where('authority_status', 'verified')));
     }
 
     public function scopeVisibleInCatalog(Builder $query): Builder
