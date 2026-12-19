@@ -3,6 +3,7 @@
 namespace App\Http\Requests\Api\Listing;
 
 use App\Models\Listing;
+use App\Models\Admin\Setting;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
