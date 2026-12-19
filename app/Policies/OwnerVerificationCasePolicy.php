@@ -22,6 +22,15 @@ class OwnerVerificationCasePolicy
         return $user->hasPermission('admin.owners.verification.view');
     }
 
+    public function viewHistory(User $user, OwnerVerificationCase $case): bool
+    {
+        return $user->isAdmin()
+            || (
+                $user->hasPermission('admin.owners.verification.view')
+                && $user->hasPermission('admin.owners.verification.history.view')
+            );
+    }
+
     public function assign(User $user, ?OwnerVerificationCase $case = null): bool
     {
         return $user->isAdmin() || $user->hasPermission('admin.owners.verification.assign');
