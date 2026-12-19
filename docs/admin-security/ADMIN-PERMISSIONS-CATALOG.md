@@ -34,6 +34,8 @@ Chaque entrée contient :
 
 La migration `2026_12_19_124200_add_canonical_admin_permissions.php` ajoute les six permissions sans réécrire les affectations existantes. Les middlewares acceptent les anciens droits comme fallback pendant la transition. Le rollback supprime uniquement les permissions créées par cette migration et leurs pivots, identifiés par une marque de migration ; les permissions préexistantes ne sont pas supprimées.
 
+La migration `2026_12_19_124300_add_admin_role_lock_version.php` ajoute `roles.lock_version` (défaut 1). Les mises à jour du rôle `admin_staff` et des rôles personnalisés exigent `expected_version`, verrouillent la ligne avec `lockForUpdate()`, incrémentent la version et retournent `409 STALE_ROLE_VERSION` si l'éditeur travaille sur une version périmée.
+
 ## Permissions non attribuables depuis l'éditeur
 
 - `admin.users.delete`
