@@ -16,7 +16,7 @@ class FaqCategoryController extends Controller
      */
     public function index(Request $request, FaqAudienceResolver $audienceResolver): JsonResponse
     {
-        $audiences = $audienceResolver->forUser($request->user());
+        $audiences = $audienceResolver->forUser(Auth::guard('sanctum')->user());
         $categories = FaqCategory::active()
             ->ordered()
             ->whereHas('faqs', function ($query) use ($audiences) {
