@@ -93,6 +93,7 @@ class AdminVisitDisputeController extends Controller
 
     public function open(Request $request, Visit $visit): JsonResponse
     {
+        Gate::authorize('adminView', $visit);
         Gate::authorize('open', VisitDispute::class);
         $data = $request->validate([
             'category' => ['required', Rule::in(VisitDispute::CATEGORIES)],
