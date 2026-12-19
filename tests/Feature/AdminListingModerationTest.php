@@ -108,7 +108,7 @@ class AdminListingModerationTest extends TestCase
             'display_name' => 'Locataire',
             'is_active' => true,
         ]);
-        $tenant = User::factory()->create();
+        $tenant = User::factory()->create(['is_active' => true]);
         $tenant->roles()->attach($tenantRole);
         $listing = $this->createListing($owner, 'published', 'available', 'normal');
 
@@ -171,9 +171,9 @@ class AdminListingModerationTest extends TestCase
             'display_name' => 'Propriétaire',
             'is_active' => true,
         ]);
-        $staff = User::factory()->create();
+        $staff = User::factory()->create(['is_active' => true]);
         $staff->roles()->attach($staffRole);
-        $owner = User::factory()->create();
+        $owner = User::factory()->create(['is_active' => true]);
         $owner->roles()->attach($ownerRole);
         $listing = $this->createListing($owner, 'published', 'available', 'normal');
 
@@ -310,7 +310,7 @@ class AdminListingModerationTest extends TestCase
             'is_active' => true,
         ]);
 
-        $admin = User::factory()->create();
+        $admin = User::factory()->create(['is_active' => true]);
         $admin->roles()->attach($adminRole);
         $owner = User::factory()->create();
         $owner->roles()->attach($ownerRole);
