@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\Admin;
 use App\Http\Controllers\Controller;
 use App\Exports\Admin\AdminReportDataExport;
 use App\Models\Admin\Setting;
+use App\Models\Admin\AdminLog;
 use App\Http\Requests\Api\Admin\AdminReportRequest;
 use App\Services\Admin\AdminReportService;
 use Illuminate\Http\Request;
@@ -35,6 +36,11 @@ class AdminReportController extends Controller
                 $reports[$domain] = $this->reportService->generate($domain, $request->validated(), false, false)['summary'];
             }
         }
+
+        AdminLog::log($actor, 'view_report_overview', 'reports', 'Consultation de la vue générale des rapports immobiliers.', null, [
+            'domains' => array_keys($reports),
+            'period' => $request->validated()['period'],
+        ]);
 
         return response()->json([
             'success' => true,
@@ -180,6 +186,11 @@ class AdminReportController extends Controller
 
     private function reportResponseForDomain(string $domain, AdminReportRequest $request)
     {
+        AdminLog::log($request->user(), 'view_report', 'reports', 'Consultation du rapport immobilier ' . $domain . '.', null, [
+            'domain' => $domain,
+            'period' => $request->validated()['period'],
+        ]);
+
         return response()->json([
             'success' => true,
             'data' => $this->reportService->generate($domain, $request->validated()),
