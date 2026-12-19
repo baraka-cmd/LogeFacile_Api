@@ -495,6 +495,7 @@ class ListingReviewTest extends TestCase
 
         $this->postJson("/api/v1/admin/listing-review-reports/{$report->id}/resolve", [
             'decision' => 'hide',
+            'reason_code' => 'insulting_content',
             'admin_note' => 'Le contenu ne respecte pas les règles.',
         ])->assertOk()->assertJsonPath('data.review_status', 'hidden');
 
@@ -537,6 +538,133 @@ class ListingReviewTest extends TestCase
             ->assertJsonPath('data.hidden_reviews', 1)
             ->assertJsonPath('data.average_rating', 5)
             ->assertJsonPath('data.rating_distribution.5', 1);
+    }
+
+    public function test_admin_can_list_filter_hide_and_audit_listing_reviews(): void
+    {
+        $visit = $this->completedVisit($this->tenant, $this->listing);
+        $review = ListingReview::create([
+            'listing_id' => $this->listing->id,
+            'tenant_id' => $this->tenant->id,
+            'owner_id' => $this->owner->id,
+            'visit_id' => $visit->id,
+            'rating' => 2,
+            'content' => 'Le logement était sale, mais cette critique reste factuelle.',
+            'status' => 'published',
+        ]);
+        $report = ListingReviewReport::create([
+            'listing_review_id' => $review->id,
+            'owner_id' => $this->owner->id,
+            'reason' => 'misleading_information',
+            'details' => 'Le propriétaire conteste cette expérience.',
+            'status' => 'open',
+        ]);
+
+        $staffRole = Role::firstOrCreate(
+            ['name' => 'admin_staff'],
+            ['display_name' => 'Personnel administratif', 'level' => 80, 'is_system' => true],
+        );
+        foreach ([
+            'admin.listing_reviews.view',
+            'admin.listing_reviews.view_details',
+            'admin.listing_reviews.view_reports',
+            'admin.listing_reviews.view_history',
+            'admin.listing_reviews.moderate',
+            'admin.listing_reviews.hide',
+            'admin.listing_reviews.restore',
+        ] as $permissionName) {
+            $permission = Permission::firstOrCreate(
+                ['name' => $permissionName],
+                ['display_name' => $permissionName, 'group' => 'listing_reviews', 'action' => 'manage'],
+            );
+            $staffRole->givePermissionTo($permission->name);
+        }
+        $staff = User::factory()->create(['is_active' => true]);
+        $staff->roles()->attach($staffRole);
+
+        Sanctum::actingAs($staff);
+        $this->getJson('/api/v1/admin/listing-reviews?publication_status=published&rating_bucket=negative&reported=1')
+            ->assertOk()
+            ->assertJsonPath('pagination.total', 1)
+            ->assertJsonPath('data.0.id', $review->id)
+            ->assertJsonPath('data.0.listing.id', $this->listing->id)
+            ->assertJsonPath('data.0.owner.id', $this->owner->id)
+            ->assertJsonPath('data.0.reports_count', 1)
+            ->assertJsonPath('statistics.total_reviews', 1)
+            ->assertJsonPath('statistics.reported_reviews', 1);
+
+        // A negative but factual review is not automatically hidden.
+        $this->getJson('/api/v1/admin/listing-reviews/'.$review->id)
+            ->assertOk()
+            ->assertJsonPath('data.publication_status', 'published');
+
+        $this->patchJson('/api/v1/admin/listing-reviews/'.$review->id.'/moderation', [
+            'action' => 'hide',
+            'reason_code' => 'insulting_content',
+            'admin_note' => 'Décision de test avec justification explicite.',
+        ])->assertOk()->assertJsonPath('data.publication_status', 'hidden');
+
+        $this->assertDatabaseHas('listing_review_reports', [
+            'id' => $report->id,
+            'status' => 'resolved',
+        ]);
+        $this->assertDatabaseHas('listing_review_moderation_events', [
+            'listing_review_id' => $review->id,
+            'actor_id' => $staff->id,
+            'action' => 'hide',
+            'old_status' => 'published',
+            'new_status' => 'hidden',
+        ]);
+
+        $this->getJson('/api/v1/admin/listing-reviews/'.$review->id.'/history')
+            ->assertOk()
+            ->assertJsonCount(2, 'data');
+    }
+
+    public function test_admin_review_moderation_rejects_repeated_hide_and_missing_reason(): void
+    {
+        $visit = $this->completedVisit($this->tenant, $this->listing);
+        $review = ListingReview::create([
+            'listing_id' => $this->listing->id,
+            'tenant_id' => $this->tenant->id,
+            'owner_id' => $this->owner->id,
+            'visit_id' => $visit->id,
+            'rating' => 5,
+            'content' => 'Avis positif.',
+            'status' => 'published',
+        ]);
+
+        $role = Role::firstOrCreate(
+            ['name' => 'admin_staff'],
+            ['display_name' => 'Personnel administratif', 'level' => 80, 'is_system' => true],
+        );
+        foreach (['admin.listing_reviews.moderate', 'admin.listing_reviews.hide'] as $name) {
+            $permission = Permission::firstOrCreate(
+                ['name' => $name],
+                ['display_name' => $name, 'group' => 'listing_reviews', 'action' => 'manage'],
+            );
+            $role->givePermissionTo($permission->name);
+        }
+        $staff = User::factory()->create(['is_active' => true]);
+        $staff->roles()->attach($role);
+
+        Sanctum::actingAs($staff);
+        $this->patchJson('/api/v1/admin/listing-reviews/'.$review->id.'/moderation', [
+            'action' => 'hide',
+            'reason_code' => 'insulting_content',
+            'admin_note' => 'Masquage justifié.',
+        ])->assertOk();
+
+        $this->patchJson('/api/v1/admin/listing-reviews/'.$review->id.'/moderation', [
+            'action' => 'hide',
+            'reason_code' => 'insulting_content',
+            'admin_note' => 'Tentative répétée.',
+        ])->assertStatus(409);
+
+        $this->patchJson('/api/v1/admin/listing-reviews/'.$review->id.'/moderation', [
+            'action' => 'restore',
+            'reason_code' => 'previous_decision_reversed',
+        ])->assertUnprocessable();
     }
 
     private function makeListing(User $owner, string $title): Listing
