@@ -557,7 +557,7 @@ class AdminReportService
         if (($f['status'] ?? null) === 'suspended') $query->where(fn (Builder $q) => $q->where('account_status', 'suspended')->orWhereNotNull('suspended_at'));
         if (($f['status'] ?? null) === 'banned') $query->where(fn (Builder $q) => $q->where('account_status', 'banned')->orWhereNotNull('banned_at'));
 
-        return $query->orderByDesc('created_at')->paginate($perPage, ['*'], 'page', $page)
+        return $query->orderByDesc('created_at')->orderByDesc('id')->paginate($perPage, ['*'], 'page', $page)
             ->through(fn (User $user) => [
                 'id' => $user->id,
                 'roles' => $user->roles->pluck('name')->values()->all(),
@@ -579,7 +579,7 @@ class AdminReportService
             if (!empty($f[$filter])) $query->where($filter, $f[$filter]);
         }
 
-        return $query->orderByDesc('created_at')->paginate($perPage, ['*'], 'page', $page)
+        return $query->orderByDesc('created_at')->orderByDesc('id')->paginate($perPage, ['*'], 'page', $page)
             ->through(fn (Listing $listing) => [
                 'id' => $listing->id,
                 'title' => $listing->title,
@@ -600,7 +600,7 @@ class AdminReportService
         if (!empty($f['status'])) $query->where('status', $f['status']);
         if (!empty($f['listing_id'])) $query->where('listing_id', (int) $f['listing_id']);
 
-        return $query->orderByDesc('created_at')->paginate($perPage, ['*'], 'page', $page)
+        return $query->orderByDesc('created_at')->orderByDesc('id')->paginate($perPage, ['*'], 'page', $page)
             ->through(fn (Visit $visit) => [
                 'reference' => $visit->reference,
                 'listing_title' => $visit->listing?->title,
@@ -620,7 +620,7 @@ class AdminReportService
         if (!empty($f['status'])) $query->where('status', $f['status']);
         if (!empty($f['listing_id'])) $query->where('listing_id', (int) $f['listing_id']);
 
-        return $query->orderByDesc('created_at')->paginate($perPage, ['*'], 'page', $page)
+        return $query->orderByDesc('created_at')->orderByDesc('id')->paginate($perPage, ['*'], 'page', $page)
             ->through(fn (ListingReview $review) => [
                 'listing_title' => $review->listing?->title,
                 'rating' => $review->rating,
@@ -638,7 +638,7 @@ class AdminReportService
             if (!empty($f[$filter])) $query->where($filter, $f[$filter]);
         }
 
-        return $query->orderByDesc('created_at')->paginate($perPage, ['*'], 'page', $page)
+        return $query->orderByDesc('created_at')->orderByDesc('id')->paginate($perPage, ['*'], 'page', $page)
             ->through(fn (SupportTicket $ticket) => [
                 'ticket_number' => $ticket->ticket_number,
                 'category' => $ticket->category,
