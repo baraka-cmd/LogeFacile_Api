@@ -260,9 +260,13 @@ class AdminListingReviewModerationTest extends TestCase
 
     private function staffWith(array $permissions): User
     {
-        $role = Role::firstOrCreate(
-            ['name' => 'admin_staff_'.substr(sha1(implode('|', $permissions)), 0, 8)],
+        $staffRole = Role::firstOrCreate(
+            ['name' => 'admin_staff'],
             ['display_name' => 'Personnel administratif', 'level' => 80, 'is_system' => true],
+        );
+        $permissionRole = Role::firstOrCreate(
+            ['name' => 'admin_review_test_'.substr(sha1(implode('|', $permissions)), 0, 8)],
+            ['display_name' => 'Permissions de test avis', 'level' => 50, 'is_system' => false],
         );
 
         foreach ($permissions as $name) {
@@ -270,11 +274,11 @@ class AdminListingReviewModerationTest extends TestCase
                 ['name' => $name],
                 ['display_name' => $name, 'group' => 'listing_reviews', 'action' => 'manage'],
             );
-            $role->givePermissionTo($permission->name);
+            $permissionRole->givePermissionTo($permission->name);
         }
 
         $staff = User::factory()->create(['is_active' => true]);
-        $staff->roles()->attach($role);
+        $staff->roles()->attach([$staffRole->id, $permissionRole->id]);
 
         return $staff;
     }
