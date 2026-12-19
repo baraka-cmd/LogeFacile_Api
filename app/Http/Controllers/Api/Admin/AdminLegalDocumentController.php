@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Admin\AdminLog;
 use App\Models\Legal\LegalDocument;
 use App\Models\Legal\LegalDocumentVersion;
+use App\Services\Content\LegalDocumentPublicationService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -260,16 +261,17 @@ class AdminLegalDocumentController extends Controller
         ]);
     }
 
-    public function publish(Request $request, int $id)
+    public function publish(Request $request, int $id, LegalDocumentPublicationService $publicationService)
     {
         $data = $request->validate([
             'effective_at' => ['nullable', 'date'],
         ]);
 
-        return DB::transaction(function () use ($request, $id, $data) {
+        return DB::transaction(function () use ($request, $id, $data, $publicationService) {
             // Le verrou empêche deux publications concurrentes de remplacer
             // simultanément la version officielle du même document.
             $document = LegalDocument::query()->lockForUpdate()->findOrFail($id);
+            $document = $publicationService->activateDueVersion($document);
             $draft = $document->versions()
                 ->whereIn('status', ['approved', 'scheduled'])
                 ->lockForUpdate()
