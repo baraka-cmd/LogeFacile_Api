@@ -196,6 +196,50 @@ class AdminGovernanceWorkflowTest extends TestCase
         ]);
     }
 
+    public function test_legal_publication_time_is_distinct_from_effective_time(): void
+    {
+        Sanctum::actingAs($this->createAdmin());
+        $document = $this->postJson('/api/v1/admin/legal-documents', [
+            'title' => 'Règles relatives aux visites',
+            'slug' => 'regles-visites',
+            'type' => 'visit_rules',
+            'content' => '<p>Les demandes de visite suivent le parcours prévu.</p>',
+            'version' => '1.0',
+            'audience' => 'all',
+        ])->assertCreated()->json('data');
+
+        $this->postJson("/api/v1/admin/legal-documents/{$document['id']}/submit-review")
+            ->assertOk();
+        $reviewer = $this->createStaff(['admin.legal.approve', 'admin.legal.publish']);
+        Sanctum::actingAs($reviewer);
+        $this->postJson("/api/v1/admin/legal-documents/{$document['id']}/approve")
+            ->assertOk();
+
+        $effectiveAt = now()->addDays(3)->startOfDay();
+        $this->postJson("/api/v1/admin/legal-documents/{$document['id']}/publish", [
+            'effective_at' => $effectiveAt->toIso8601String(),
+        ])->assertAccepted();
+
+        $version = DB::table('legal_document_versions')
+            ->where('legal_document_id', $document['id'])
+            ->where('version', '1.0')
+            ->first();
+        $this->assertNotNull($version->published_at);
+        $this->assertNotNull($version->effective_at);
+        $this->assertTrue(
+            now()->lt(\\Illuminate\\Support\\Carbon::parse($version->effective_at))
+        );
+
+        auth()->forgetGuards();
+        $this->getJson('/api/v1/legal/document/type/visit_rules')->assertNotFound();
+
+        $this->travelTo($effectiveAt->copy()->addMinute());
+        $this->getJson('/api/v1/legal/document/type/visit_rules')
+            ->assertOk()
+            ->assertJsonPath('data.version', '1.0');
+        $this->travelBack();
+    }
+
     public function test_public_legal_documents_are_filtered_by_authenticated_audience(): void
     {
         Sanctum::actingAs($this->createAdmin());
