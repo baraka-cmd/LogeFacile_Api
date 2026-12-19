@@ -16,6 +16,8 @@ class LegalDocumentResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
+        $user = Auth::guard('sanctum')->user();
+
         return [
             'id' => $this->id,
             'title' => $this->title,
@@ -25,12 +27,13 @@ class LegalDocumentResource extends JsonResource
             'type_label' => $this->type_label,
             'content' => $this->content,
             'version' => $this->version,
-            'is_accepted' => $request->user() !== null && DB::table('legal_document_acceptances')
-                ->where('user_id', $request->user()->id)
+            'is_accepted' => $user !== null && DB::table('legal_document_acceptances')
+                ->where('user_id', $user->id)
                 ->where('legal_document_id', $this->id)
                 ->where('version', $this->version)
                 ->exists(),
             'published_at' => $this->published_at?->format('Y-m-d H:i:s'),
+            'effective_at' => $this->effective_at?->format('Y-m-d H:i:s'),
             'is_active' => $this->is_active,
             'created_at' => $this->created_at?->format('Y-m-d H:i:s'),
             'updated_at' => $this->updated_at?->format('Y-m-d H:i:s'),
