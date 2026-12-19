@@ -20,6 +20,7 @@ Les permissions ajoutées sont :
 - `admin.owners.view`
 - `admin.owners.view` (données de contact du propriétaire)
 - `admin.owners.verification.view`
+- `admin.owners.verification.history.view`
 - `admin.owners.verification.assign`
 - `admin.owners.verification.review`
 - `admin.owners.verification.correct`
