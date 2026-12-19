@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Models\User\UserProfile;
 use App\Models\User\Role;
 use App\Models\Admin\AdminLog;
+use App\Services\Admin\AdminUserService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -26,98 +27,39 @@ class AdminUserController extends Controller
      */
     public function index(Request $request)
     {
-        try {
-            $filters = $request->validate([
-                'per_page' => ['nullable', 'integer', 'min:1', 'max:50'],
-                'page' => ['nullable', 'integer', 'min:1'],
-                'search' => ['nullable', 'string', 'max:120'],
-                'role' => ['nullable', 'string', 'in:admin,admin_staff,seller,owner,client,tenant,delivery_driver'],
-                'status' => ['nullable', 'string', 'in:active,inactive,deactivated,suspended,banned'],
-                'sort_by' => ['nullable', 'string', 'in:created_at,name,email,last_login_at'],
-                'sort_direction' => ['nullable', 'string', 'in:asc,desc'],
-            ]);
+        $filters = $request->validate([
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:50'],
+            'page' => ['nullable', 'integer', 'min:1'],
+            'search' => ['nullable', 'string', 'max:120'],
+            'role' => ['nullable', 'string', 'in:admin,admin_staff,seller,owner,client,tenant,delivery_driver'],
+            'profile_type' => ['nullable', 'string', 'in:owner,tenant'],
+            'status' => ['nullable', 'string', 'in:active,inactive,deactivated,suspended,banned'],
+            'needs_attention' => ['nullable', 'boolean'],
+            'sort_by' => ['nullable', 'string', 'in:id,created_at,name,email,last_login_at'],
+            'sort_direction' => ['nullable', 'string', 'in:asc,desc'],
+        ]);
 
-            $query = User::with(['roles', 'profile'])
-                ->withCount([
-                    'orders as total_orders',
-                    'favorites as favorites_count',
-                    'reviews as reviews_count',
-                ])
-                ->withSum([
-                    'orders as total_spent' => fn ($orders) => $orders->where('payment_status', 'paid'),
-                ], 'total');
+        $users = app(AdminUserService::class)->paginate($filters);
+        $data = $users->getCollection()->map(fn (User $user) => $this->formatUser($user));
 
-            // Filtre recherche (nom ou email)
-            if (!empty($filters['search'])) {
-                $search = trim($filters['search']);
-                $query->where(function ($q) use ($search) {
-                    $q->where('name', 'LIKE', "%{$search}%")
-                      ->orWhere('email', 'LIKE', "%{$search}%")
-                      ->orWhereHas('profile', fn ($profile) => $profile->where('phone', 'LIKE', "%{$search}%"));
-                });
-            }
-
-            // Filtre rôle
-            if (!empty($filters['role'])) {
-                $role = $filters['role'];
-                $query->whereHas('roles', function ($q) use ($role) {
-                    $q->where('name', $role);
-                });
-            }
-
-            // Filtre statut
-            if (!empty($filters['status'])) {
-                $status = $filters['status'];
-                if ($status === 'active') {
-                    $query->where('is_active', true);
-                    $query->where('account_status', 'active');
-                } elseif ($status === 'inactive' || $status === 'deactivated') {
-                    $query->where('account_status', 'deactivated');
-                } else {
-                    $query->where('account_status', $status);
-                }
-            }
-
-            $sortBy = $filters['sort_by'] ?? 'created_at';
-            $sortDirection = $filters['sort_direction'] ?? 'desc';
-            $query->orderBy($sortBy, $sortDirection);
-
-            $users = $query->paginate(
-                $filters['per_page'] ?? 20,
-                ['*'],
-                'page',
-                $filters['page'] ?? 1
-            );
-
-            $data = $users->map(function ($user) {
-                return $this->formatUser($user);
-            });
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Utilisateurs récupérés avec succès',
-                'data' => $data,
-                'pagination' => [
-                    'total' => $users->total(),
-                    'count' => $users->count(),
-                    'per_page' => $users->perPage(),
-                    'current_page' => $users->currentPage(),
-                    'last_page' => $users->lastPage(),
-                    'has_more' => $users->hasMorePages(),
-                ],
-            ], 200);
-
-        } catch (\Illuminate\Validation\ValidationException $e) {
-            throw $e;
-        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
-            throw $e;
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors de la récupération des utilisateurs',
-            ], 500);
-        }
+        return response()->json([
+            'success' => true,
+            'message' => 'Utilisateurs récupérés avec succès',
+            'data' => $data,
+            'pagination' => [
+                'total' => $users->total(),
+                'count' => $users->count(),
+                'per_page' => $users->perPage(),
+                'current_page' => $users->currentPage(),
+                'last_page' => $users->lastPage(),
+                'has_more' => $users->hasMorePages(),
+            ],
+        ]);
     }
+
+    // ============================================
+    // DÉTAILS
+    // ============================================
 
     // ============================================
     // DÉTAILS
@@ -130,39 +72,30 @@ class AdminUserController extends Controller
      */
     public function show($id)
     {
-        try {
-            $user = User::with(['roles', 'profile', 'addresses'])
-                ->withCount([
-                    'orders as total_orders',
-                    'favorites as favorites_count',
-                    'reviews as reviews_count',
-                ])
-                ->withSum([
-                    'orders as total_spent' => fn ($orders) => $orders->where('payment_status', 'paid'),
-                ], 'total')
-                ->find($id);
+        $user = User::query()
+            ->with(['roles', 'profile', 'addresses'])
+            ->withCount([
+                'listings as listings_count',
+                'listingFavorites as listing_favorites_count',
+                'listingReviews as listing_reviews_count',
+                'visitsAsTenant as visits_requested_count',
+                'visitsAsOwner as visits_received_count',
+                'supportTickets as support_tickets_count',
+            ])
+            ->find($id);
 
-            if (!$user) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Utilisateur introuvable',
-                ], 404);
-            }
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Utilisateur récupéré avec succès',
-                'data' => $this->formatUserDetailed($user),
-            ], 200);
-
-        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
-            throw $e;
-        } catch (\Exception $e) {
+        if (!$user) {
             return response()->json([
                 'success' => false,
-                'message' => 'Erreur lors de la récupération de l\'utilisateur',
-            ], 500);
+                'message' => 'Utilisateur introuvable',
+            ], 404);
         }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Utilisateur récupéré avec succès',
+            'data' => $this->formatUserDetailed($user),
+        ]);
     }
 
     /**
@@ -208,41 +141,21 @@ class AdminUserController extends Controller
      */
     public function recent(Request $request)
     {
-        try {
-            $limit = $request->validate([
-                'limit' => ['nullable', 'integer', 'min:1', 'max:50'],
-            ])['limit'] ?? 10;
+        $limit = $request->validate([
+            'limit' => ['nullable', 'integer', 'min:1', 'max:50'],
+        ])['limit'] ?? 10;
 
-            $users = User::with(['roles', 'profile'])
-                ->withCount([
-                    'orders as total_orders',
-                    'favorites as favorites_count',
-                    'reviews as reviews_count',
-                ])
-                ->withSum([
-                    'orders as total_spent' => fn ($orders) => $orders->where('payment_status', 'paid'),
-                ], 'total')
-                ->orderByDesc('created_at')
-                ->limit($limit)
-                ->get();
+        $users = User::query()
+            ->with(['roles', 'profile'])
+            ->latest('created_at')
+            ->limit($limit)
+            ->get();
 
-            return response()->json([
-                'success' => true,
-                'message' => 'Utilisateurs récents récupérés',
-                'data' => $users->map(function ($user) {
-                    return $this->formatUser($user);
-                }),
-            ], 200);
-
-        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
-            throw $e;
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors de la récupération des utilisateurs récents',
-                'error' => $e->getMessage(),
-            ], 500);
-        }
+        return response()->json([
+            'success' => true,
+            'message' => 'Utilisateurs récents récupérés',
+            'data' => $users->map(fn (User $user) => $this->formatUser($user)),
+        ]);
     }
 
     // ============================================
@@ -1164,59 +1077,60 @@ class AdminUserController extends Controller
     /**
  * Formater un utilisateur (version simple — pour la liste).
  */
-private function formatUser(User $user): array
-{
-    // Charger le profil si pas déjà chargé
-    if (!$user->relationLoaded('profile')) {
-        $user->load('profile');
-    }
+    private function formatUser(User $user): array
+    {
+        if (!$user->relationLoaded('profile')) {
+            $user->load('profile');
+        }
+        if (!$user->relationLoaded('roles')) {
+            $user->load('roles');
+        }
 
-    $ordersCount = $user->getAttribute('total_orders')
-        ?? $user->orders()->count();
-    $totalSpent = $user->getAttribute('total_spent') ?? 0;
+        $roleNames = $user->roles->pluck('name')->all();
+        $profileTypes = [];
+        if (in_array('owner', $roleNames, true)) {
+            $profileTypes[] = 'owner';
+        }
+        if (array_intersect(['tenant', 'client'], $roleNames)) {
+            $profileTypes[] = 'tenant';
+        }
 
-    return [
-        'id' => $user->id,
-        'name' => $user->name,
-        'email' => $user->email,
-        'avatar' => $this->resolveAvatarUrl($user),
-        'email_verified_at' => $user->email_verified_at
-            ? $user->email_verified_at->toIso8601String()
-            : null,
-        'roles' => $user->roles->map(function ($role) {
-            return [
+        return [
+            'id' => $user->id,
+            'name' => $user->name,
+            'email' => $user->email,
+            'avatar' => $this->resolveAvatarUrl($user),
+            'phone' => $user->profile?->phone,
+            'city' => $user->profile?->city,
+            'country' => $user->profile?->country,
+            'email_verified_at' => $user->email_verified_at?->toIso8601String(),
+            'roles' => $user->roles->map(fn ($role) => [
                 'id' => $role->id,
                 'name' => $role->name,
                 'display_name' => $role->display_name ?? $role->name,
-            ];
-        })->toArray(),
-        'is_active' => (bool) ($user->is_active ?? true),
-        'account_status' => $user->account_status ?? (($user->is_active ?? true) ? 'active' : 'deactivated'),
-        'suspension_ends_at' => $user->suspension_ends_at?->toIso8601String(),
-        'suspension_reason' => $user->suspension_reason,
-        'ban_reason' => $user->ban_reason,
-
-        'total_orders' => (int) $ordersCount,
-        'total_spent' => (float) $totalSpent,
-        'favorites_count' => (int) ($user->getAttribute('favorites_count') ?? $user->favorites()->count()),
-        'reviews_count' => (int) ($user->getAttribute('reviews_count') ?? $user->reviews()->count()),
-
-        // ✅ CORRECTION : lire la vraie valeur depuis la DB
-        'last_login_at' => $user->last_login_at
-            ? $user->last_login_at->toIso8601String()
-            : null,
-        'last_activity_at' => $user->updated_at
-            ? $user->updated_at->toIso8601String()
-            : null,
-
-        'created_at' => $user->created_at
-            ? $user->created_at->toIso8601String()
-            : null,
-        'updated_at' => $user->updated_at
-            ? $user->updated_at->toIso8601String()
-            : null,
-    ];
-}
+            ])->values()->all(),
+            'profile_types' => $profileTypes,
+            'profile_type' => $profileTypes[0] ?? null,
+            'is_active' => (bool) ($user->is_active ?? true),
+            'account_status' => $user->account_status ?? (($user->is_active ?? true) ? 'active' : 'deactivated'),
+            'suspended_at' => $user->suspended_at?->toIso8601String(),
+            'suspension_ends_at' => $user->suspension_ends_at?->toIso8601String(),
+            'suspension_reason' => $user->suspension_reason,
+            'banned_at' => $user->banned_at?->toIso8601String(),
+            'ban_reason' => $user->ban_reason,
+            'listings_count' => (int) ($user->getAttribute('listings_count') ?? 0),
+            'listing_favorites_count' => (int) ($user->getAttribute('listing_favorites_count') ?? 0),
+            'listing_reviews_count' => (int) ($user->getAttribute('listing_reviews_count') ?? 0),
+            'visits_requested_count' => (int) ($user->getAttribute('visits_requested_count') ?? 0),
+            'visits_received_count' => (int) ($user->getAttribute('visits_received_count') ?? 0),
+            'support_tickets_count' => (int) ($user->getAttribute('support_tickets_count') ?? 0),
+            'last_login_at' => $user->last_login_at?->toIso8601String(),
+            // Aucune date d'activité métier fiable n'est enregistrée actuellement.
+            'last_activity_at' => null,
+            'created_at' => $user->created_at?->toIso8601String(),
+            'updated_at' => $user->updated_at?->toIso8601String(),
+        ];
+    }
 
     /**
      * Formater un utilisateur détaillé (avec profil).
@@ -1224,66 +1138,31 @@ private function formatUser(User $user): array
     /**
  * Formater un utilisateur détaillé (avec profil et stats).
  */
-private function formatUserDetailed(User $user): array
-{
-    // Charger les relations
-    $user->load(['profile', 'roles', 'addresses']);
+    private function formatUserDetailed(User $user): array
+    {
+        $user->loadMissing(['profile', 'roles', 'addresses']);
+        $data = $this->formatUser($user);
 
-    if (!array_key_exists('total_orders', $user->getAttributes())) {
-        $user->loadCount([
-            'orders as total_orders',
-            'favorites as favorites_count',
-            'reviews as reviews_count',
-        ]);
-    }
-    if (!array_key_exists('total_spent', $user->getAttributes())) {
-        $user->loadSum([
-            'orders as total_spent' => fn ($orders) => $orders->where('payment_status', 'paid'),
-        ], 'total');
-    }
-    $lastOrder = $user->orders()->latest()->first();
+        if ($user->profile) {
+            $data['profile'] = [
+                'first_name' => $user->profile->first_name,
+                'last_name' => $user->profile->last_name,
+                'phone' => $user->profile->phone,
+                'birth_date' => $user->profile->birth_date?->toDateString(),
+                'gender' => $user->profile->gender,
+                'country' => $user->profile->country,
+                'city' => $user->profile->city,
+                'address' => $user->profile->address,
+                'language' => $user->profile->language ?? 'fr',
+                'currency' => $user->profile->currency ?? 'FCFA',
+            ];
+        }
 
-    $data = $this->formatUser($user);
-
-    $data['last_order_at'] = $lastOrder?->created_at?->toIso8601String();
-
-    // ✅ Profil détaillé
-    if ($user->profile) {
-        $data['profile'] = [
-            'first_name' => $user->profile->first_name,
-            'last_name' => $user->profile->last_name,
-            'phone' => $user->profile->phone,
-            'birth_date' => $user->profile->birth_date
-                ? $user->profile->birth_date->toDateString()
-                : null,
-            'gender' => $user->profile->gender,
-            'country' => $user->profile->country,
-            'city' => $user->profile->city,
-            'address' => $user->profile->address,
-            'language' => $user->profile->language ?? 'fr',
-            'currency' => $user->profile->currency ?? 'FCFA',
-        ];
-
-        // Champs à la racine (pour le Flutter)
-        $data['first_name'] = $user->profile->first_name;
-        $data['last_name'] = $user->profile->last_name;
-        $data['phone'] = $user->profile->phone;
-        $data['country'] = $user->profile->country;
-        $data['city'] = $user->profile->city;
-        $data['address'] = $user->profile->address;
-        $data['language'] = $user->profile->language ?? 'fr';
-        $data['currency'] = $user->profile->currency ?? 'FCFA';
-    }
-
-    // ✅ Adresses
-    if ($user->addresses) {
         $data['addresses_count'] = $user->addresses->count();
+        $data['activity'] = app(AdminUserService::class)->activityFor($user);
+
+        return $data;
     }
-
-    return $data;
-}
-
-    
 
     /**
      * Résoudre l'URL de l'avatar (depuis user_profiles).
