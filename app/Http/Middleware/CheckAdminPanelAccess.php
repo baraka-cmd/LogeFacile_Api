@@ -131,6 +131,19 @@ class CheckAdminPanelAccess
     {
         $path = trim($path, '/');
 
+        if (preg_match('#^visits/\\d+/history$#', $path)) return ['admin.visits.view_history'];
+        if (preg_match('#^visits/\\d+/disputes$#', $path)) return ['admin.visit_disputes.view'];
+        if (preg_match('#^visits/\\d+$#', $path)) return ['admin.visits.view_details'];
+        if ($path === 'visits') return ['admin.visits.view'];
+        if (preg_match('#^visit-disputes(?:/.*)?$#', $path)) {
+            if (preg_match('#^visit-disputes/\\d+/assignment$#', $path)) return ['admin.visit_disputes.assign'];
+            if (preg_match('#^visit-disputes/\\d+/requests$#', $path)) return ['admin.visit_disputes.request_information'];
+            if (preg_match('#^visit-disputes/\\d+/resolve$#', $path)) return ['admin.visit_disputes.resolve'];
+            if (preg_match('#^visit-disputes/\\d+/escalate$#', $path)) return ['admin.visit_disputes.escalate'];
+            if (preg_match('#^visit-disputes/\\d+/evidences/\\d+/download$#', $path)) return ['admin.visit_disputes.view_evidence'];
+            return ['admin.visit_disputes.view'];
+        }
+
         if (preg_match('#^listing-review-reports(?:/.*)?$#', $path)) {
             return in_array($method, ['GET', 'HEAD'], true)
                 ? ['admin.listing_reviews.view', 'moderate-review']
