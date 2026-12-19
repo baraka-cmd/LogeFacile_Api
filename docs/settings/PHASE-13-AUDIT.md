@@ -136,3 +136,7 @@ Les workflows GitHub Actions exécutent les migrations MariaDB 10.4, PHPUnit, `f
 - La validation de `about_features` respecte désormais la structure réellement utilisée par le seeder (`key`, `title`, `description`, `icon`) et refuse les contenus HTML/scripts.
 - Les tests couvrent ces deux cas, en plus des scénarios de permissions, concurrence, historique, cache, API publique, annonces et échéances des visites.
 - Les routes et permissions de révision des documents légaux ainsi que le réordonnancement des FAQ de la Phase 12 sont conservés dans la branche de Phase 13.
+
+- Toute écriture administrative exige désormais un jeton de concurrence (`expected_version` ou `expected_updated_at`) ; les mises à jour groupées Flutter transmettent également ces références.
+- L’API administrative fournit une URL publique contrôlée pour l’aperçu du logo ; les secrets techniques ne sont pas concernés.
+- L’écran Flutter utilise une sélection multiple pour les devises et affiche l’aperçu du logo après chargement ou remplacement.
