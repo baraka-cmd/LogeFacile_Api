@@ -83,7 +83,9 @@ class BannerController extends Controller
     public function adminIndex(Request $request): JsonResponse
     {
         $filters = $request->validate([
-            'position' => ['nullable', 'string', 'max:50'],
+            'position' => ['nullable', 'string', Rule::in(['home_top', 'home_middle', 'home_bottom'])],
+            'audience' => ['nullable', 'string', Rule::in(['all', 'tenant', 'owner'])],
+            'status' => ['nullable', 'string', Rule::in(['active', 'inactive'])],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:50'],
             'sort_by' => ['nullable', 'string', Rule::in(['sort_order', 'created_at', 'title'])],
             'sort_direction' => ['nullable', 'string', Rule::in(['asc', 'desc'])],
@@ -92,6 +94,14 @@ class BannerController extends Controller
         $query = Banner::query();
         if (! empty($filters['position'])) {
             $query->where('position', $filters['position']);
+        }
+        if (! empty($filters['audience'])) {
+            $query->where('audience', $filters['audience']);
+        }
+        if (($filters['status'] ?? null) === 'active') {
+            $query->where('is_active', true);
+        } elseif (($filters['status'] ?? null) === 'inactive') {
+            $query->where('is_active', false);
         }
 
         $banners = $query
