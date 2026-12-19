@@ -9,6 +9,7 @@ use App\Services\OwnerVerification\OwnerVerificationService;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
@@ -18,6 +19,7 @@ class AdminOwnerVerificationController extends Controller
 
     public function index(Request $request)
     {
+        Gate::authorize('viewAny', OwnerVerificationCase::class);
         $filters = $request->validate([
             'search' => ['nullable', 'string', 'max:120'],
             'status' => ['nullable', Rule::in(OwnerVerificationCase::STATUSES)],
@@ -76,6 +78,7 @@ class AdminOwnerVerificationController extends Controller
 
     public function agents()
     {
+        Gate::authorize('assign', OwnerVerificationCase::class);
         $agents = User::query()
             ->where('is_active', true)
             ->whereHas('roles', fn ($q) => $q
@@ -111,6 +114,7 @@ class AdminOwnerVerificationController extends Controller
     public function show(Request $request, OwnerVerificationCase $case)
     {
         $this->assertCaseVisible($request->user(), $case);
+        Gate::authorize('view', $case);
         $case->load(['owner.profile', 'assignedAgent', 'documents.reviewer', 'requests.requester', 'requests.document']);
 
         return response()->json(['success' => true, 'data' => $this->formatCase($case, true)]);
@@ -119,6 +123,7 @@ class AdminOwnerVerificationController extends Controller
     public function history(Request $request, OwnerVerificationCase $case)
     {
         $this->assertCaseVisible($request->user(), $case);
+        Gate::authorize('view', $case);
         $events = $case->events()->with('actor:id,name')->oldest('id')->paginate(50);
 
         return response()->json([
@@ -143,6 +148,7 @@ class AdminOwnerVerificationController extends Controller
 
     public function assign(Request $request, OwnerVerificationCase $case)
     {
+        Gate::authorize('assign', $case);
         $data = $request->validate(['assigned_to' => ['nullable', 'integer', 'min:1']]);
         $case = $this->service->assign($case, $request->user(), $data['assigned_to'] ?? null);
 
@@ -151,6 +157,7 @@ class AdminOwnerVerificationController extends Controller
 
     public function startReview(Request $request, OwnerVerificationCase $case)
     {
+        Gate::authorize('review', $case);
         $case = $this->service->startReview($case, $request->user());
 
         return response()->json(['success' => true, 'data' => $this->formatCase($case, true)]);
@@ -159,8 +166,10 @@ class AdminOwnerVerificationController extends Controller
     public function reviewDocument(Request $request, OwnerVerificationCase $case, OwnerVerificationDocument $document)
     {
         $this->assertCaseVisible($request->user(), $case);
+        Gate::authorize('review', $case);
+        Gate::authorize('viewDocument', [$case, $document]);
         $data = $request->validate([
-            'review_status' => ['required', Rule::in(['accepted', 'insufficient', 'replacement_required'])],
+            'review_status => ['required', Rule::in(['accepted', 'insufficient', 'replacement_required'])],
             'reason' => ['nullable', 'string', 'min:5', 'max:1000'],
         ]);
         $case = $this->service->reviewDocument($case, $document, $request->user(), $data['review_status'], $data['reason'] ?? null);
@@ -170,6 +179,7 @@ class AdminOwnerVerificationController extends Controller
 
     public function requestCorrection(Request $request, OwnerVerificationCase $case)
     {
+        Gate::authorize('correct', $case);
         $data = $request->validate([
             'category' => ['required', 'string', 'max:40'],
             'reason' => ['required', 'string', 'min:5', 'max:1500'],
@@ -177,6 +187,10 @@ class AdminOwnerVerificationController extends Controller
             'document_id' => ['nullable', 'integer', 'min:1'],
             'due_at' => ['nullable', 'date', 'after:today'],
         ]);
+        if (!empty($data['document_id'])) {
+            $document = $case->documents()->findOrFail((int) $data['document_id']);
+            Gate::authorize('viewDocument', [$case, $document]);
+        }
         $case = $this->service->requestCorrection(
             $case,
             $request->user(),
@@ -192,6 +206,7 @@ class AdminOwnerVerificationController extends Controller
 
     public function approve(Request $request, OwnerVerificationCase $case)
     {
+        Gate::authorize('approve', $case);
         $case = $this->service->approve($case, $request->user());
 
         return response()->json(['success' => true, 'message' => 'Dossier immobilier approuvé.', 'data' => $this->formatCase($case, true)]);
@@ -199,6 +214,7 @@ class AdminOwnerVerificationController extends Controller
 
     public function reject(Request $request, OwnerVerificationCase $case)
     {
+        Gate::authorize('reject', $case);
         $data = $request->validate(['reason' => ['required', 'string', 'min:5', 'max:1500']]);
         $case = $this->service->reject($case, $request->user(), trim($data['reason']));
 
@@ -209,6 +225,7 @@ class AdminOwnerVerificationController extends Controller
     {
         $actor = $request->user();
         $this->assertCaseVisible($actor, $case);
+        Gate::authorize('viewDocument', [$case, $document]);
         if (!$actor->isAdmin() && (int) $case->assigned_to !== (int) $actor->id) {
             throw new NotFoundHttpException('Document introuvable.');
         }
