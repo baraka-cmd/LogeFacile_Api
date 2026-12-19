@@ -6,8 +6,11 @@ use Illuminate\Support\Facades\DB;
 return new class extends Migration
 {
     private const PERMISSIONS = [
+        ['admin.settings.general.view', 'Consulter les paramètres généraux', 'settings', 'general_read'],
         ['admin.settings.general.update', 'Modifier les paramètres généraux', 'settings', 'general_update'],
+        ['admin.settings.real_estate.view', 'Consulter les paramètres immobiliers', 'settings', 'real_estate_read'],
         ['admin.settings.real_estate.update', 'Modifier les paramètres immobiliers', 'settings', 'real_estate_update'],
+        ['admin.settings.communication.view', 'Consulter les paramètres de communication', 'settings', 'communication_read'],
         ['admin.settings.communication.update', 'Modifier les paramètres de communication', 'settings', 'communication_update'],
         ['admin.settings.security.view', 'Consulter les politiques de sécurité', 'settings', 'security_view'],
         ['admin.settings.security.update', 'Modifier les réglages de sécurité autorisés', 'settings', 'security_update'],
