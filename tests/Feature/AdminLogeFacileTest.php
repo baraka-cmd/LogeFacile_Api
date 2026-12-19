@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Listing;
 use App\Models\User;
+use App\Models\User\Permission;
 use App\Models\User\Role;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
@@ -83,6 +84,97 @@ class AdminLogeFacileTest extends TestCase
 
         $this->getJson("/api/v1/annonces/{$visible->id}")
             ->assertNotFound();
+    }
+
+    public function test_custom_staff_role_can_read_listings_but_not_dashboard_or_moderate_them(): void
+    {
+        $staffRole = Role::create([
+            'name' => 'admin_custom_property_moderator',
+            'display_name' => 'Modérateur immobilier',
+            'is_active' => true,
+        ]);
+        $staffBaseRole = Role::firstOrCreate(
+            ['name' => 'admin_staff'],
+            [
+                'display_name' => 'Personnel administratif',
+                'is_active' => true,
+                'level' => 80,
+                'is_system' => true,
+            ]
+        );
+        $ownerRole = Role::create([
+            'name' => 'owner',
+            'display_name' => 'Propriétaire',
+            'is_active' => true,
+        ]);
+        $listingPermission = Permission::create([
+            'name' => 'admin.listings.view',
+            'display_name' => 'Consulter les annonces immobilières',
+            'group' => 'listings',
+            'action' => 'read',
+            'is_active' => true,
+        ]);
+        $staffRole->permissions()->attach($listingPermission->id);
+
+        $staff = User::factory()->create();
+        $staff->roles()->attach([$staffBaseRole->id, $staffRole->id]);
+        $owner = User::factory()->create();
+        $owner->roles()->attach($ownerRole);
+        $listing = $this->createListing($owner, 'published', 'available', 'normal');
+
+        Sanctum::actingAs($staff);
+
+        $this->getJson('/api/v1/admin/annonces')
+            ->assertOk()
+            ->assertJsonFragment(['id' => $listing->id]);
+
+        $this->getJson('/api/v1/admin/dashboard')->assertForbidden();
+
+        $this->patchJson("/api/v1/admin/annonces/{$listing->id}/moderation", [
+            'moderation_status' => 'removed',
+            'reason' => 'Motif de test pour refus de permission.',
+        ])->assertForbidden();
+
+        $this->assertDatabaseHas('annonces', [
+            'id' => $listing->id,
+            'moderation_status' => 'normal',
+        ]);
+
+        $unassigned = User::factory()->create();
+        $unassigned->roles()->attach($staffRole->id);
+        Sanctum::actingAs($unassigned);
+        $this->getJson('/api/v1/admin/annonces')->assertForbidden();
+    }
+
+    public function test_dashboard_read_permission_is_independent_from_listing_read_permission(): void
+    {
+        $staffRole = Role::firstOrCreate(
+            ['name' => 'admin_staff'],
+            [
+                'display_name' => 'Personnel administratif',
+                'level' => 80,
+                'is_active' => true,
+                'is_system' => true,
+            ]
+        );
+        $dashboardPermission = Permission::firstOrCreate(
+            ['name' => 'admin.dashboard.view'],
+            [
+                'display_name' => 'Consulter le tableau de bord LogeFacile',
+                'group' => 'dashboard',
+                'action' => 'read',
+                'is_active' => true,
+                'is_system' => true,
+            ]
+        );
+        $staffRole->permissions()->sync([$dashboardPermission->id]);
+        $staff = User::factory()->create(['is_active' => true, 'account_status' => 'active']);
+        $staff->roles()->attach($staffRole);
+
+        Sanctum::actingAs($staff);
+
+        $this->getJson('/api/v1/admin/dashboard')->assertOk();
+        $this->getJson('/api/v1/admin/annonces')->assertForbidden();
     }
 
     private function createListing(

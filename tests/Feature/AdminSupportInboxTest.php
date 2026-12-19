@@ -1,0 +1,179 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Admin\AdminLog;
+use App\Models\Support\SupportTicket;
+use App\Models\Support\TicketMessage;
+use App\Models\User;
+use App\Models\User\Permission;
+use App\Models\User\Role;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Laravel\Sanctum\Sanctum;
+use Tests\TestCase;
+
+class AdminSupportInboxTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private User $staff;
+    private User $tenant;
+    private SupportTicket $ticket;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $baseRole = Role::firstOrCreate(
+            ['name' => 'admin_staff'],
+            ['display_name' => 'Personnel administratif', 'is_active' => true, 'level' => 80, 'is_system' => true],
+        );
+        $agentRole = Role::firstOrCreate(
+            ['name' => 'admin_custom_support_agent'],
+            ['display_name' => 'Agent support', 'is_active' => true, 'level' => 80, 'is_system' => false],
+        );
+        $permissionIds = Permission::query()
+            ->whereIn('name', ['admin.support.view', 'admin.support.reply', 'admin.support.manage'])
+            ->pluck('id');
+        $agentRole->permissions()->sync($permissionIds);
+
+        $this->staff = User::factory()->create(['is_active' => true]);
+        $this->staff->roles()->attach([$baseRole->id, $agentRole->id]);
+
+        $tenantRole = Role::firstOrCreate(
+            ['name' => 'tenant'],
+            ['display_name' => 'Locataire', 'is_active' => true],
+        );
+        $this->tenant = User::factory()->create(['is_active' => true]);
+        $this->tenant->roles()->attach($tenantRole);
+
+        $this->ticket = SupportTicket::create([
+            'user_id' => $this->tenant->id,
+            'subject' => 'Problème pendant une visite',
+            'description' => 'Le propriétaire ne s’est pas présenté au rendez-vous.',
+            'category' => 'visit_problem',
+            'status' => 'open',
+            'priority' => 'urgent',
+        ]);
+
+        Storage::fake('local');
+    }
+
+    public function test_support_agent_can_filter_urgent_tickets_and_open_private_conversation(): void
+    {
+        TicketMessage::create([
+            'ticket_id' => $this->ticket->id,
+            'user_id' => $this->tenant->id,
+            'message' => 'Je signale un problème de visite.',
+            'sender_type' => 'user',
+            'is_read' => false,
+        ]);
+
+        Sanctum::actingAs($this->staff);
+
+        $this->getJson('/api/v1/admin/support/tickets?urgent_only=1')
+            ->assertOk()
+            ->assertJsonPath('data.0.ticket_number', $this->ticket->ticket_number)
+            ->assertJsonPath('data.0.unread_user_messages_count', 1)
+            ->assertJsonPath('data.0.priority', 'urgent');
+
+        $this->getJson('/api/v1/admin/support/tickets/'.$this->ticket->id)
+            ->assertOk()
+            ->assertJsonPath('data.messages.0.sender_type', 'user')
+            ->assertJsonPath('data.messages.0.is_read', true);
+
+        $this->assertDatabaseHas('ticket_messages', [
+            'ticket_id' => $this->ticket->id,
+            'sender_type' => 'user',
+            'is_read' => true,
+        ]);
+    }
+
+    public function test_support_agent_can_reply_and_requester_reply_reopens_the_work_queue(): void
+    {
+        Sanctum::actingAs($this->staff);
+
+        $response = $this->postJson('/api/v1/admin/support/tickets/'.$this->ticket->id.'/messages', [
+            'message' => 'Nous avons bien reçu votre signalement et nous allons vérifier.',
+        ])->assertCreated()
+            ->assertJsonPath('data.sender_type', 'admin');
+
+        $this->assertDatabaseHas('support_tickets', [
+            'id' => $this->ticket->id,
+            'status' => 'pending',
+        ]);
+
+        Sanctum::actingAs($this->tenant);
+        $this->postJson('/api/v1/support/tickets/'.$this->ticket->id.'/messages', [
+            'message' => 'Merci, voici une précision sur le rendez-vous.',
+        ])->assertCreated();
+
+        $this->assertDatabaseHas('support_tickets', [
+            'id' => $this->ticket->id,
+            'status' => 'open',
+        ]);
+        $this->assertDatabaseHas('ticket_messages', [
+            'id' => $response->json('data.id'),
+            'sender_type' => 'admin',
+        ]);
+    }
+
+    public function test_support_agent_can_resolve_and_reopen_ticket_with_audit_log(): void
+    {
+        Sanctum::actingAs($this->staff);
+
+        $this->patchJson('/api/v1/admin/support/tickets/'.$this->ticket->id.'/status', [
+            'status' => 'resolved',
+            'note' => 'Le dossier a été traité.',
+        ])->assertOk()->assertJsonPath('data.status', 'resolved');
+
+        $this->patchJson('/api/v1/admin/support/tickets/'.$this->ticket->id.'/status', [
+            'status' => 'reopened',
+            'note' => 'Le demandeur a apporté de nouveaux éléments.',
+        ])->assertOk()->assertJsonPath('data.status', 'reopened');
+
+        $this->assertDatabaseHas('admin_logs', [
+            'user_id' => $this->staff->id,
+            'action' => 'change_support_ticket_status',
+            'module' => 'support',
+        ]);
+    }
+
+    public function test_closed_ticket_cannot_be_resolved_without_reopening_first(): void
+    {
+        $this->ticket->update(['status' => 'closed']);
+        Sanctum::actingAs($this->staff);
+
+        $this->patchJson('/api/v1/admin/support/tickets/'.$this->ticket->id.'/status', [
+            'status' => 'resolved',
+        ])->assertStatus(409);
+    }
+
+    public function test_support_attachment_is_available_only_through_admin_permission(): void
+    {
+        $path = 'support/tickets/private-proof.jpg';
+        Storage::disk('local')->put($path, 'private attachment');
+        $this->ticket->update(['attachment' => $path]);
+
+        Sanctum::actingAs($this->staff);
+        $this->get('/api/v1/admin/support/tickets/'.$this->ticket->id.'/attachment')
+            ->assertOk();
+
+        $ordinary = User::factory()->create(['is_active' => true]);
+        Sanctum::actingAs($ordinary);
+        $this->getJson('/api/v1/admin/support/tickets/'.$this->ticket->id)
+            ->assertForbidden();
+    }
+
+    public function test_permission_without_admin_staff_role_does_not_open_support_inbox(): void
+    {
+        $agentRole = Role::query()->where('name', 'admin_custom_support_agent')->firstOrFail();
+        $ordinary = User::factory()->create(['is_active' => true]);
+        $ordinary->roles()->attach($agentRole);
+        Sanctum::actingAs($ordinary);
+
+        $this->getJson('/api/v1/admin/support/tickets')->assertForbidden();
+    }
+}

@@ -13,6 +13,64 @@ class AdminGovernanceWorkflowTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_staff_permission_catalog_includes_current_real_estate_navigation_capabilities(): void
+    {
+        foreach ([
+            'admin.listings.view',
+            'admin.listings.manage',
+            'admin.banners.view',
+            'admin.banners.manage',
+            'admin.legal.approve',
+        ] as $name) {
+            Permission::firstOrCreate(
+                ['name' => $name],
+                [
+                    'display_name' => $name,
+                    'group' => 'admin',
+                    'action' => 'manage',
+                    'is_active' => true,
+                ]
+            );
+        }
+
+        Sanctum::actingAs($this->createAdmin());
+
+        $response = $this->getJson('/api/v1/admin/access/permissions')
+            ->assertOk();
+
+        foreach ([
+            'admin.listings.view',
+            'admin.listings.manage',
+            'admin.banners.view',
+            'admin.banners.manage',
+            'admin.legal.approve',
+        ] as $name) {
+            $response->assertJsonFragment(['name' => $name]);
+        }
+    }
+
+    public function test_content_reader_can_view_faq_and_legal_documents_without_mutation_rights(): void
+    {
+        Sanctum::actingAs($this->createStaff(['admin.content.view']));
+
+        $this->getJson('/api/v1/admin/faqs')->assertOk();
+        $this->getJson('/api/v1/admin/faq-categories')->assertOk();
+        $this->getJson('/api/v1/admin/legal-documents')->assertOk();
+
+        $this->postJson('/api/v1/admin/faq-categories', [
+            'name' => 'Lecture seule',
+            'slug' => 'lecture-seule',
+        ])->assertForbidden();
+
+        $this->postJson('/api/v1/admin/legal-documents', [
+            'title' => 'Document en lecture seule',
+            'slug' => 'document-lecture-seule',
+            'type' => 'terms_conditions',
+            'content' => '<p>Contenu de test.</p>',
+            'version' => '1.0',
+        ])->assertForbidden();
+    }
+
     public function test_legal_draft_keeps_public_version_until_publish_and_acceptance_is_versioned(): void
     {
         $admin = $this->createAdmin();

@@ -6,6 +6,7 @@ use App\Models\Listing;
 use App\Models\ListingReview;
 use App\Models\ListingReviewImage;
 use App\Models\ListingReviewReport;
+use App\Models\Admin\AdminLog;
 use App\Models\User;
 use App\Models\User\Role;
 use App\Models\User\Permission;
@@ -506,6 +507,13 @@ class ListingReviewTest extends TestCase
             'id' => $report->id,
             'status' => 'resolved',
         ]);
+
+        $audit = AdminLog::query()
+            ->where('action', 'resolve_listing_review_report')
+            ->latest('id')
+            ->firstOrFail();
+        $this->assertSame('published', $audit->old_data['review_status']);
+        $this->assertSame('hidden', $audit->new_data['review_status']);
     }
 
     public function test_owner_summary_distinguishes_all_persisted_and_public_reviews(): void
