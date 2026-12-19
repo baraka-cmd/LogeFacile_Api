@@ -870,6 +870,7 @@ Route::prefix('users')->group(function () {
             Route::post('/{id}/preview', [AdminNotificationCampaignController::class, 'preview'])->whereNumber('id');
             Route::post('/{id}/submit-review', [AdminNotificationCampaignController::class, 'submitReview'])->whereNumber('id');
             Route::post('/{id}/approve', [AdminNotificationCampaignController::class, 'approve'])->whereNumber('id');
+            Route::post('/{id}/reject-review', [AdminNotificationCampaignController::class, 'rejectReview'])->whereNumber('id');
             Route::get('/{id}/recipients', [AdminNotificationCampaignController::class, 'recipients'])->whereNumber('id');
             Route::get('/{id}/statistics', [AdminNotificationCampaignController::class, 'statistics'])->whereNumber('id');
             Route::post('/{id}/schedule', [AdminNotificationCampaignController::class, 'schedule'])->whereNumber('id');
