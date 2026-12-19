@@ -293,4 +293,59 @@ class AdminUserManagementTest extends TestCase
             ->assertJsonMissingPath('data.activity.admin_history');
     }
 
+    public function test_contact_fields_are_hidden_until_the_actor_has_contact_permission(): void
+    {
+        $view = Permission::firstOrCreate(
+            ['name' => 'admin.users.view'],
+            [
+                'display_name' => 'Consulter les utilisateurs',
+                'group' => 'users',
+                'action' => 'read',
+                'is_active' => true,
+                'is_system' => true,
+            ]
+        );
+        $contact = Permission::firstOrCreate(
+            ['name' => 'admin.users.view_contact'],
+            [
+                'display_name' => 'Consulter les coordonnées',
+                'group' => 'users',
+                'action' => 'view_contact',
+                'is_active' => true,
+                'is_system' => true,
+            ]
+        );
+        $staffRole = Role::firstOrCreate(
+            ['name' => 'admin_staff'],
+            [
+                'display_name' => 'Personnel administratif',
+                'level' => 80,
+                'is_active' => true,
+                'is_system' => true,
+            ]
+        );
+        $staffRole->permissions()->sync([$view->id]);
+
+        $staff = $this->createUser('contact-reader');
+        $staff->roles()->syncWithoutDetaching([$staffRole->id]);
+        $tenant = $this->createUser('contact-target');
+        $this->attachRole($tenant, 'tenant');
+        UserProfile::create([
+            'user_id' => $tenant->id,
+            'phone' => '+243990009999',
+        ]);
+
+        Sanctum::actingAs($staff);
+        $this->getJson('/api/v1/admin/users/'.$tenant->id)
+            ->assertOk()
+            ->assertJsonPath('data.email', null)
+            ->assertJsonPath('data.phone', null);
+
+        $staffRole->permissions()->syncWithoutDetaching([$contact->id]);
+        $this->getJson('/api/v1/admin/users/'.$tenant->id)
+            ->assertOk()
+            ->assertJsonPath('data.email', $tenant->email)
+            ->assertJsonPath('data.phone', '+243990009999');
+    }
+
 }
