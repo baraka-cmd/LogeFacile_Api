@@ -1,0 +1,186 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Support\Notification;
+use App\Models\User;
+use App\Models\Visit;
+use App\Models\VisitDispute;
+use App\Models\VisitDisputeEvent;
+use App\Models\VisitDisputeMessage;
+use App\Models\VisitDisputeEvidence;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
+
+class VisitDisputeService
+{
+    public function open(Visit $visit, User $actor, array $data): VisitDispute
+    {
+        abort_unless(in_array($actor->id, [$visit->tenant_id, $visit->owner_id], true), 403);
+        $eventIds = $data['contested_event_ids'] ?? [];
+        if ($eventIds && $visit->histories()->whereIn('id', $eventIds)->count() !== count(array_unique($eventIds))) {
+            throw ValidationException::withMessages(['contested_event_ids' => 'Un événement ne correspond pas à cette visite.']);
+        }
+
+        return DB::transaction(function () use ($visit, $actor, $data, $eventIds) {
+            $dispute = VisitDispute::create([
+                'visit_id' => $visit->id,
+                'opened_by' => $actor->id,
+                'subject_type' => 'participant',
+                'subject_user_id' => $actor->id === $visit->tenant_id ? $visit->owner_id : $visit->tenant_id,
+                'category' => $data['category'],
+                'description' => $data['description'],
+                'status' => 'open',
+                'contested_event_ids' => $eventIds,
+            ]);
+            $this->event($dispute, $actor, 'opened', null, ['status' => 'open'], $data['description']);
+            $recipientId = $dispute->subject_user_id;
+            Notification::create([
+                'user_id' => $recipientId, 'title' => 'Contestation liée à une visite',
+                'body' => 'Une contestation a été ouverte au sujet d’une visite à laquelle vous participez.',
+                'data' => ['visit_dispute_id' => $dispute->id], 'type' => 'system',
+                'target_type' => 'visit_dispute', 'target_id' => (string) $dispute->id,
+                'is_read' => false, 'is_active' => true, 'received_at' => now(),
+            ]);
+            return $dispute->fresh(['visit', 'messages', 'events']);
+        });
+    }
+
+    public function assign(VisitDispute $dispute, User $actor, ?User $assignee): VisitDispute
+    {
+        return DB::transaction(function () use ($dispute, $actor, $assignee) {
+            $locked = VisitDispute::query()->lockForUpdate()->findOrFail($dispute->id);
+            $this->ensureOpen($locked);
+            $old = ['assigned_to' => $locked->assigned_to];
+            $locked->assigned_to = $assignee?->id;
+            $locked->save();
+            $this->event($locked, $actor, 'assigned', $old, ['assigned_to' => $locked->assigned_to]);
+            return $locked->fresh(['assignee', 'visit']);
+        });
+    }
+
+    public function requestExplanation(VisitDispute $dispute, User $actor, User $recipient, string $body, ?int $hours): VisitDisputeMessage
+    {
+        return DB::transaction(function () use ($dispute, $actor, $recipient, $body, $hours) {
+            $locked = VisitDispute::query()->lockForUpdate()->findOrFail($dispute->id);
+            $visit = $locked->visit;
+            abort_unless(in_array($recipient->id, [$visit->tenant_id, $visit->owner_id], true), 422);
+            $message = VisitDisputeMessage::create([
+                'dispute_id' => $locked->id, 'sender_id' => $actor->id, 'recipient_id' => $recipient->id,
+                'message_type' => 'request', 'visibility' => 'recipient', 'body' => $body,
+                'response_due_at' => $hours ? now()->addHours($hours) : null, 'created_at' => now(),
+            ]);
+            $old = ['status' => $locked->status];
+            $locked->status = 'awaiting_response';
+            $locked->save();
+            $this->event($locked, $actor, 'explanation_requested', $old, ['status' => $locked->status, 'message_id' => $message->id]);
+            Notification::create([
+                'user_id' => $recipient->id, 'title' => 'Explications demandées',
+                'body' => 'L’administration demande des précisions au sujet d’une visite.',
+                'data' => ['visit_dispute_id' => $locked->id, 'message_id' => $message->id],
+                'type' => 'system', 'target_type' => 'visit_dispute', 'target_id' => (string) $locked->id,
+                'is_read' => false, 'is_active' => true, 'received_at' => now(),
+            ]);
+            return $message->fresh(['sender', 'recipient']);
+        });
+    }
+
+    public function respond(VisitDisputeMessage $requestMessage, User $actor, string $body): VisitDisputeMessage
+    {
+        return DB::transaction(function () use ($requestMessage, $actor, $body) {
+            $locked = VisitDisputeMessage::query()->lockForUpdate()->findOrFail($requestMessage->id);
+            abort_unless($locked->message_type === 'request' && $locked->recipient_id === $actor->id && $locked->responded_at === null, 403);
+            $response = VisitDisputeMessage::create([
+                'dispute_id' => $locked->dispute_id, 'sender_id' => $actor->id,
+                'recipient_id' => $locked->sender_id, 'response_to_message_id' => $locked->id,
+                'message_type' => 'response', 'visibility' => 'recipient', 'body' => $body, 'created_at' => now(),
+            ]);
+            $locked->responded_at = now();
+            $locked->save();
+            $dispute = VisitDispute::query()->findOrFail($locked->dispute_id);
+            if (!$dispute->messages()->where('message_type', 'request')->whereNull('responded_at')->exists()) {
+                $dispute->status = 'under_review';
+                $dispute->save();
+            }
+            $this->event($dispute, $actor, 'explanation_received', null, ['message_id' => $response->id]);
+            return $response->fresh(['sender', 'recipient']);
+        });
+    }
+
+    public function addEvidence(VisitDispute $dispute, User $actor, UploadedFile $file): VisitDisputeEvidence
+    {
+        $path = $file->store('private/visit-disputes/'.$dispute->id, 'local');
+        if (!$path) throw new \RuntimeException('Le stockage de la preuve a échoué.');
+        $evidence = VisitDisputeEvidence::create([
+            'dispute_id' => $dispute->id, 'submitted_by' => $actor->id,
+            'storage_disk' => 'local', 'storage_path' => $path,
+            'original_name' => Str::limit(basename($file->getClientOriginalName()), 255, ''),
+            'mime_type' => (string) $file->getMimeType(), 'size' => (int) $file->getSize(),
+            'created_at' => now(),
+        ]);
+        $this->event($dispute, $actor, 'evidence_added', null, ['evidence_id' => $evidence->id]);
+        return $evidence;
+    }
+
+    public function resolve(VisitDispute $dispute, User $actor, string $resolution, string $reason): VisitDispute
+    {
+        return DB::transaction(function () use ($dispute, $actor, $resolution, $reason) {
+            $locked = VisitDispute::query()->lockForUpdate()->findOrFail($dispute->id);
+            $this->ensureOpen($locked);
+            $old = ['status' => $locked->status, 'resolution_type' => $locked->resolution_type];
+            $locked->forceFill([
+                'status' => 'resolved', 'resolution_type' => $resolution,
+                'resolution_reason' => $reason, 'resolved_by' => $actor->id, 'resolved_at' => now(),
+            ])->save();
+            $this->event($locked, $actor, 'resolved', $old, [
+                'status' => 'resolved', 'resolution_type' => $resolution,
+                'resolved_by' => $actor->id, 'resolved_at' => $locked->resolved_at?->toISOString(),
+            ], $reason);
+            foreach ([$locked->visit->tenant_id, $locked->visit->owner_id] as $recipientId) {
+                Notification::create([
+                    'user_id' => $recipientId, 'title' => 'Décision sur une contestation de visite',
+                    'body' => 'Une décision administrative a été enregistrée pour une visite.',
+                    'data' => ['visit_dispute_id' => $locked->id], 'type' => 'system',
+                    'target_type' => 'visit_dispute', 'target_id' => (string) $locked->id,
+                    'is_read' => false, 'is_active' => true, 'received_at' => now(),
+                ]);
+            }
+            return $locked->fresh(['visit', 'resolver', 'events']);
+        });
+    }
+
+    public function escalate(VisitDispute $dispute, User $actor, ?User $recipient, string $reason): VisitDispute
+    {
+        return DB::transaction(function () use ($dispute, $actor, $recipient, $reason) {
+            $locked = VisitDispute::query()->lockForUpdate()->findOrFail($dispute->id);
+            $this->ensureOpen($locked);
+            $old = ['status' => $locked->status, 'escalated_to' => $locked->escalated_to];
+            $locked->forceFill(['status' => 'escalated', 'escalated_to' => $recipient?->id])->save();
+            $this->event($locked, $actor, 'escalated', $old, ['status' => 'escalated', 'escalated_to' => $locked->escalated_to], $reason);
+            return $locked->fresh(['visit', 'assignee']);
+        });
+    }
+
+    public function download(VisitDisputeEvidence $evidence)
+    {
+        abort_unless(Storage::disk($evidence->storage_disk)->exists($evidence->storage_path), 404);
+        return Storage::disk($evidence->storage_disk)->download($evidence->storage_path, $evidence->original_name);
+    }
+
+    private function ensureOpen(VisitDispute $dispute): void
+    {
+        abort_if(in_array($dispute->status, ['resolved', 'dismissed'], true), 409, 'Ce dossier est déjà clôturé.');
+    }
+
+    private function event(VisitDispute $dispute, ?User $actor, string $type, ?array $old, ?array $new, ?string $reason = null): void
+    {
+        VisitDisputeEvent::create([
+            'dispute_id' => $dispute->id, 'actor_id' => $actor?->id,
+            'event_type' => $type, 'old_values' => $old, 'new_values' => $new,
+            'reason' => $reason, 'created_at' => now(),
+        ]);
+    }
+}

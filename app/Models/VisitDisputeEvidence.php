@@ -1,0 +1,21 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
+class VisitDisputeEvidence extends Model
+{
+    public $timestamps = false;
+
+    protected $fillable = [
+        'dispute_id', 'submitted_by', 'storage_disk', 'storage_path',
+        'original_name', 'mime_type', 'size', 'created_at',
+    ];
+
+    protected $casts = ['size' => 'integer', 'created_at' => 'datetime'];
+
+    public function dispute(): BelongsTo { return $this->belongsTo(VisitDispute::class, 'dispute_id'); }
+    public function submitter(): BelongsTo { return $this->belongsTo(User::class, 'submitted_by'); }
+}
