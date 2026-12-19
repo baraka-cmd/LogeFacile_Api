@@ -230,11 +230,11 @@ class AdminReportService
             $ownerResponseMinutes += max(0, CarbonImmutable::parse($response->request_created_at)
                 ->diffInMinutes(CarbonImmutable::parse($response->first_response_at), false));
         }
-        $withoutOwnerResponse = (clone $created)->whereDoesntHave('statusHistories', fn (Builder $q) => $q
+        $withoutOwnerResponse = (clone $created)->whereDoesntHave('histories', fn (Builder $q) => $q
             ->whereColumn('visit_status_histories.changed_by', 'visits.owner_id')
             ->whereColumn('visit_status_histories.created_at', '>=', 'visits.created_at'));
         $eligibleRequests = (clone $created)->whereNotIn('status', ['pending', 'awaiting_tenant_confirmation', 'reschedule_pending'])->count();
-        $confirmedRequests = (clone $created)->whereHas('statusHistories', fn (Builder $q) => $q->where('new_status', 'confirmed'))->count();
+        $confirmedRequests = (clone $created)->whereHas('histories', fn (Builder $q) => $q->where('new_status', 'confirmed'))->count();
 
         return [
             'summary' => [
@@ -461,11 +461,11 @@ class AdminReportService
                 ->when(!empty($f['listing_id']), fn ($q) => $q->where('visits.listing_id', (int) $f['listing_id']))
                 ->when(!empty($f['status']), fn ($q) => $q->where('visits.status', $f['status']))
                 ->distinct()->count('visits.id');
-            $withoutOwnerResponse = (clone $created)->whereDoesntHave('statusHistories', fn (Builder $q) => $q
+            $withoutOwnerResponse = (clone $created)->whereDoesntHave('histories', fn (Builder $q) => $q
                 ->whereColumn('visit_status_histories.changed_by', 'visits.owner_id')
                 ->whereColumn('visit_status_histories.created_at', '>=', 'visits.created_at'));
             $eligibleRequests = (clone $created)->whereNotIn('status', ['pending', 'awaiting_tenant_confirmation', 'reschedule_pending'])->count();
-            $confirmedRequests = (clone $created)->whereHas('statusHistories', fn (Builder $q) => $q->where('new_status', 'confirmed'))->count();
+            $confirmedRequests = (clone $created)->whereHas('histories', fn (Builder $q) => $q->where('new_status', 'confirmed'))->count();
             return [
                 'requests_received' => $created->count(),
                 'eligible_for_decision' => $eligibleRequests,
