@@ -32,7 +32,19 @@ class SettingManagementService
             abort(409, 'Ce paramètre a été modifié par un autre administrateur. Rechargez sa valeur avant de réessayer.');
         }
 
-        PlatformSettingRegistry::validate($setting, $value);
+        try {
+            PlatformSettingRegistry::validate($setting, $value);
+        } catch (ValidationException $exception) {
+            AdminLog::log(
+                $request->user(),
+                'reject_setting_update',
+                'settings',
+                'Modification refusée par la validation du paramètre '.$setting->key,
+                null,
+                ['key' => $setting->key, 'error_fields' => array_keys($exception->errors())],
+            );
+            throw $exception;
+        }
 
         $serializedValue = is_array($value) || is_object($value)
             ? json_encode($value, JSON_THROW_ON_ERROR)
