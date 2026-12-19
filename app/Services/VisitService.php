@@ -149,7 +149,7 @@ class VisitService
             );
             $this->notify(
                 $visit,
-                [$actor->id === $visit->tenant_id ? $visit->owner_id : $visit->tenant_id],
+                [$visit->tenant_id, $visit->owner_id],
                 'Visite confirmée',
                 'Les deux parties ont confirmé le créneau de la visite.',
                 'confirmed',
