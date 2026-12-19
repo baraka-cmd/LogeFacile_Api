@@ -338,6 +338,9 @@ class CheckAdminPanelAccess
             return 'admin.notifications.manage';
         }
 
+        if (preg_match('#^reports/(?:users|listings|visits|reviews|support)/export$#', $path)) {
+            return 'admin.reports.export';
+        }
         if ($path === 'reports/overview') {
             return 'admin.dashboard.view';
         }
