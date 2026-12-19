@@ -250,7 +250,10 @@ class OwnerVerificationDocumentService
 
     public function assertRequiredDocuments(OwnerVerificationCase $case, bool $mustBeReviewed): void
     {
-        if ($case->documents()->where('scan_status', '!=', 'clean')->exists()) {
+        if ($case->documents()
+            ->where('scan_status', '!=', 'clean')
+            ->where('review_status', '!=', 'superseded')
+            ->exists()) {
             throw new ConflictHttpException('Tous les justificatifs du dossier doivent passer l’analyse antivirus avant la soumission ou la décision.');
         }
 
