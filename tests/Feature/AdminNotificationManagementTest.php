@@ -28,7 +28,7 @@ class AdminNotificationManagementTest extends TestCase
         $response = $this->postJson('/api/v1/admin/notifications/campaigns', [
             'title' => 'Maintenance planifiée',
             'body' => 'Le service sera momentanément indisponible.',
-            'audience' => 'all',
+            'audience' => 'tenant',
             'channels' => ['in_app'],
         ])->assertCreated();
 
@@ -115,6 +115,126 @@ class AdminNotificationManagementTest extends TestCase
             ->where('target_id', (string) $campaign->id)
             ->where('user_id', $owner->id)
             ->count());
+    }
+
+
+    public function test_all_audience_requires_a_distinct_approver_before_dispatch(): void
+    {
+        Queue::fake();
+        config(['queue.default' => 'database']);
+        $creator = $this->createStaff(['admin.notifications.manage', 'admin.notifications.broadcast']);
+        Sanctum::actingAs($creator);
+
+        $campaignId = $this->postJson('/api/v1/admin/notifications/campaigns', [
+            'title' => 'Information générale',
+            'body' => 'Une information importante pour les membres.',
+            'audience' => 'all',
+            'channels' => ['in_app'],
+        ])->assertCreated()->assertJsonPath('data.requires_approval', true)->json('data.id');
+
+        $this->postJson("/api/v1/admin/notifications/campaigns/{$campaignId}/send")
+            ->assertForbidden();
+
+        $this->postJson("/api/v1/admin/notifications/campaigns/{$campaignId}/preview")
+            ->assertOk()
+            ->assertJsonPath('data.requires_approval', true);
+
+        $this->postJson("/api/v1/admin/notifications/campaigns/{$campaignId}/submit-review")
+            ->assertAccepted()
+            ->assertJsonPath('data.status', 'review_pending');
+
+        $this->postJson("/api/v1/admin/notifications/campaigns/{$campaignId}/approve")
+            ->assertForbidden();
+
+        Sanctum::actingAs($this->createStaff(['admin.notifications.manage', 'admin.notifications.broadcast']));
+        $this->postJson("/api/v1/admin/notifications/campaigns/{$campaignId}/approve")
+            ->assertOk()
+            ->assertJsonPath('data.status', 'draft');
+
+        $this->postJson("/api/v1/admin/notifications/campaigns/{$campaignId}/send")
+            ->assertAccepted()
+            ->assertJsonPath('data.status', 'processing');
+        Queue::assertPushed(SendNotificationCampaignJob::class);
+    }
+
+    public function test_campaign_audience_is_frozen_before_new_users_register(): void
+    {
+        $role = Role::create([
+            'name' => 'tenant',
+            'display_name' => 'Locataire',
+            'level' => 10,
+            'is_active' => true,
+            'is_system' => true,
+        ]);
+        $first = User::create([
+            'name' => 'Premier locataire',
+            'email' => 'snapshot-first@logefacile.test',
+            'password' => 'password',
+            'is_active' => true,
+            'account_status' => 'active',
+        ]);
+        $first->roles()->attach($role->id);
+        $campaign = NotificationCampaign::create([
+            'title' => 'Audience figée',
+            'body' => 'Contenu de test.',
+            'audience' => 'tenant',
+            'channels' => ['in_app'],
+            'status' => 'processing',
+        ]);
+
+        app(AdminNotificationCampaignService::class)->snapshot($campaign);
+
+        $second = User::create([
+            'name' => 'Deuxième locataire',
+            'email' => 'snapshot-second@logefacile.test',
+            'password' => 'password',
+            'is_active' => true,
+            'account_status' => 'active',
+        ]);
+        $second->roles()->attach($role->id);
+
+        (new SendNotificationCampaignJob($campaign->id))
+            ->handle(app(\\App\\Services\\Notification\\CampaignAudienceService::class));
+
+        $this->assertDatabaseHas('notification_campaign_deliveries', [
+            'campaign_id' => $campaign->id,
+            'user_id' => $first->id,
+            'status' => 'sent',
+        ]);
+        $this->assertDatabaseMissing('notification_campaign_deliveries', [
+            'campaign_id' => $campaign->id,
+            'user_id' => $second->id,
+        ]);
+    }
+
+    public function test_admin_notification_queries_cannot_read_another_staff_members_notifications(): void
+    {
+        $firstStaff = $this->createStaff(['admin.notifications.manage']);
+        $secondStaff = $this->createStaff(['admin.notifications.manage']);
+        $own = Notification::create([
+            'user_id' => $firstStaff->id,
+            'title' => 'Alerte interne',
+            'body' => 'Alerte attribuée à cet agent.',
+            'type' => 'system',
+            'is_read' => false,
+            'is_active' => true,
+        ]);
+        $other = Notification::create([
+            'user_id' => $secondStaff->id,
+            'title' => 'Alerte privée',
+            'body' => 'Ne doit pas être visible par le premier agent.',
+            'type' => 'system',
+            'is_read' => false,
+            'is_active' => true,
+        ]);
+
+        Sanctum::actingAs($firstStaff);
+        $this->getJson('/api/v1/admin/notifications')
+            ->assertOk()
+            ->assertJsonFragment(['id' => $own->id])
+            ->assertJsonMissing(['id' => $other->id]);
+        $this->getJson("/api/v1/admin/notifications/{$other->id}")->assertNotFound();
+        $this->postJson("/api/v1/admin/notifications/{$other->id}/read")->assertNotFound();
     }
 
     private function createStaff(array $permissionNames): User
