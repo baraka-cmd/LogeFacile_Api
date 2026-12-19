@@ -241,7 +241,7 @@ class ListingController extends Controller
     public function destroy(Request $request, Listing $listing): JsonResponse
     {
         Gate::authorize('delete', $listing);
-        $listing->delete();
+        $this->service->archive($listing);
 
         return response()->json([
             'success' => true,
@@ -254,7 +254,7 @@ class ListingController extends Controller
     {
         Gate::authorize('restore', $listing);
         abort_unless($listing->trashed(), Response::HTTP_NOT_FOUND);
-        $listing->restore();
+        $this->service->restore($listing);
 
         return response()->json([
             'success' => true,
