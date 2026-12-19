@@ -84,6 +84,49 @@ class ListingService
         });
     }
 
+    public function archive(Listing $listing): Listing
+    {
+        return DB::transaction(function () use ($listing): Listing {
+            $locked = Listing::query()->whereKey($listing->id)->lockForUpdate()->firstOrFail();
+            if (! $locked->trashed()) {
+                $this->recordOwnerEvent(
+                    $locked,
+                    'owner_archived',
+                    ['lifecycle_status' => 'active'],
+                    ['lifecycle_status' => 'archived'],
+                    'owner_archived',
+                    'Le propriétaire a archivé son annonce.',
+                );
+                $locked->delete();
+            }
+
+            return $locked->fresh();
+        });
+    }
+
+    public function restore(Listing $listing): Listing
+    {
+        return DB::transaction(function () use ($listing): Listing {
+            $locked = Listing::withTrashed()
+                ->whereKey($listing->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+            if ($locked->trashed()) {
+                $locked->restore();
+                $this->recordOwnerEvent(
+                    $locked,
+                    'owner_restored',
+                    ['lifecycle_status' => 'archived'],
+                    ['lifecycle_status' => 'active'],
+                    'owner_restored',
+                    'Le propriétaire a restauré son annonce archivée.',
+                );
+            }
+
+            return $locked->fresh();
+        });
+    }
+
     public function updateAvailability(Listing $listing, string $availabilityStatus): Listing
     {
         return DB::transaction(function () use ($listing, $availabilityStatus): Listing {
