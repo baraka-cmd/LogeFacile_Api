@@ -410,14 +410,14 @@ class AdminVisitSupervisionTest extends TestCase
         try {
             $message->update(['body' => 'Contenu remplacé.']);
             $this->fail('Le contenu d’un message ne doit pas être modifiable.');
-        } catch (\\LogicException) {
+        } catch (\LogicException) {
             $this->assertDatabaseHas('visit_dispute_messages', [
                 'id' => $message->id,
                 'body' => 'Description initiale non modifiable.',
             ]);
         }
 
-        $this->expectException(\\LogicException::class);
+        $this->expectException(\LogicException::class);
         $message->delete();
     }
 
@@ -432,7 +432,7 @@ class AdminVisitSupervisionTest extends TestCase
             'description' => 'Une preuve est conservée.',
             'status' => 'open',
         ]);
-        $evidence = \\App\\Models\\VisitDisputeEvidence::create([
+        $evidence = \App\Models\VisitDisputeEvidence::create([
             'dispute_id' => $dispute->id,
             'submitted_by' => $this->tenant->id,
             'storage_disk' => 'local',
@@ -443,7 +443,7 @@ class AdminVisitSupervisionTest extends TestCase
             'created_at' => now(),
         ]);
 
-        $this->expectException(\\LogicException::class);
+        $this->expectException(\LogicException::class);
         $evidence->delete();
     }
 
