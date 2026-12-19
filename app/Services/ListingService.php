@@ -100,7 +100,7 @@ class ListingService
                 $locked->delete();
             }
 
-            return $locked->fresh();
+            return $locked;
         });
     }
 
