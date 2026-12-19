@@ -7,6 +7,7 @@ use App\Models\OwnerVerification\OwnerVerificationDocument;
 use App\Models\OwnerVerification\OwnerVerificationEvent;
 use App\Models\OwnerVerification\OwnerVerificationRequest;
 use App\Models\Support\Notification;
+use App\Models\Admin\SecurityEvent;
 use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
@@ -528,13 +529,35 @@ class OwnerVerificationService
     public function streamDocument(OwnerVerificationCase $case, OwnerVerificationDocument $document, User $actor)
     {
         if ((int) $document->verification_case_id !== (int) $case->id) {
+            $this->recordSecurityEvent($actor, 'owner_verification_document_access_denied', [
+                'case_id' => $case->id,
+                'document_id' => $document->id,
+                'reason' => 'document_case_mismatch',
+            ]);
             throw new NotFoundHttpException('Document introuvable dans ce dossier.');
         }
         if ($document->scan_status !== 'clean') {
+            $this->record($case, $actor, 'document_access_denied', $case->status, $case->status, 'security_scan_not_clean', [
+                'document_id' => $document->id,
+                'scan_status' => $document->scan_status,
+            ]);
+            $this->recordSecurityEvent($actor, 'owner_verification_document_access_denied', [
+                'case_id' => $case->id,
+                'document_id' => $document->id,
+                'reason' => 'security_scan_not_clean',
+            ]);
             throw new ConflictHttpException('Ce document n’est pas disponible : son analyse de sécurité n’est pas terminée ou a échoué.');
         }
         $disk = Storage::disk($document->storage_disk);
         if (!$disk->exists($document->storage_key)) {
+            $this->record($case, $actor, 'document_access_denied', $case->status, $case->status, 'file_missing', [
+                'document_id' => $document->id,
+            ]);
+            $this->recordSecurityEvent($actor, 'owner_verification_document_access_denied', [
+                'case_id' => $case->id,
+                'document_id' => $document->id,
+                'reason' => 'file_missing',
+            ]);
             throw new NotFoundHttpException('Fichier documentaire introuvable.');
         }
 
@@ -588,6 +611,10 @@ class OwnerVerificationService
     private function assertOwner(OwnerVerificationCase $case, User $owner): void
     {
         if ((int) $case->owner_id !== (int) $owner->id || !$owner->hasRole('owner')) {
+            $this->recordSecurityEvent($owner, 'owner_verification_case_access_denied', [
+                'case_id' => $case->id,
+                'reason' => 'owner_mismatch',
+            ]);
             throw new NotFoundHttpException('Dossier de vérification introuvable.');
         }
     }
@@ -611,6 +638,22 @@ class OwnerVerificationService
             'metadata' => $metadata ?: null,
             'ip_address' => request()->ip(),
             'user_agent' => request()->userAgent(),
+            'created_at' => now(),
+        ]);
+    }
+
+    private function recordSecurityEvent(User $actor, string $eventType, array $metadata): void
+    {
+        SecurityEvent::create([
+            'user_id' => $actor->id,
+            'event_type' => $eventType,
+            'severity' => 'warning',
+            'description' => 'Tentative d’accès refusée à un dossier de vérification immobilière.',
+            'ip_address' => request()->ip(),
+            'user_agent' => request()->userAgent(),
+            'url' => request()->fullUrl(),
+            'method' => request()->method(),
+            'metadata' => $metadata,
             'created_at' => now(),
         ]);
     }
