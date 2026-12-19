@@ -212,6 +212,31 @@ class AdminDashboardPhaseFourTest extends TestCase
             ->assertJsonMissingPath('data.unavailable_metrics.admin_notifications_pending');
     }
 
+    public function test_dashboard_aggregate_query_count_remains_bounded(): void
+    {
+        $admin = $this->createUserWithRole('admin');
+
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        try {
+            app(AdminDashboardService::class)->dashboard([
+                'period' => '30d',
+                'timezone' => 'Africa/Kinshasa',
+                'activity_page' => 1,
+                'activity_per_page' => 10,
+            ], $admin);
+            $queryCount = count(DB::getQueryLog());
+        } finally {
+            DB::disableQueryLog();
+        }
+
+        $this->assertLessThanOrEqual(
+            60,
+            $queryCount,
+            'Le dashboard doit conserver un nombre borné de requêtes agrégées.',
+        );
+    }
+
     private function createUserWithRole(string $roleName): User
     {
         $role = Role::query()->firstOrCreate(
