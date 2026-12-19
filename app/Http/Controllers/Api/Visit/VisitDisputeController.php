@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Visit;
 use App\Models\VisitDispute;
 use App\Models\VisitDisputeMessage;
+use App\Models\VisitDisputeEvidence;
 use App\Services\VisitDisputeService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
