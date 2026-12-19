@@ -272,6 +272,35 @@ class ListingApiTest extends TestCase
         $this->assertDatabaseMissing('annonce_images', ['annonce_id' => $listing->id]);
     }
 
+    public function test_unverified_owner_cannot_publish_even_a_complete_listing(): void
+    {
+        $listing = Listing::create([
+            'owner_id' => $this->ownerB->id,
+            'title' => 'Maison non vérifiée',
+            'property_type' => 'house',
+            'neighborhood' => 'Himbi',
+            'monthly_rent' => 150,
+            'currency' => 'USD',
+            'bedrooms' => 3,
+            'description' => 'Maison complète mais propriétaire non vérifié.',
+            'status' => 'draft',
+        ]);
+
+        Sanctum::actingAs($this->ownerB);
+        $this->post('/api/v1/owner/listings/' . $listing->id . '/photo', [
+            'photo' => UploadedFile::fake()->image('house.jpg', 800, 600),
+        ])->assertCreated();
+
+        $this->postJson('/api/v1/owner/listings/' . $listing->id . '/publish')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['owner_verification']);
+
+        $this->assertDatabaseHas('annonces', [
+            'id' => $listing->id,
+            'status' => 'draft',
+        ]);
+    }
+
     public function test_owner_must_add_photo_before_publishing(): void
     {
         Sanctum::actingAs($this->ownerA);
