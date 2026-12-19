@@ -10,7 +10,9 @@ class StoreNotificationCampaignRequest extends FormRequest
     public function authorize(): bool
     {
         $user = $this->user();
-        return $user && ($user->isAdmin() || $user->hasPermission('admin.notifications.manage'));
+        return $user && ($user->isAdmin()
+            || $user->hasPermission('admin.notifications.campaigns.manage')
+            || $user->hasPermission('admin.notifications.manage'));
     }
 
     public function rules(): array
