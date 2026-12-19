@@ -223,6 +223,11 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'user.active'])->group(function
             Route::post('/{visit}/cancel', [VisitController::class, 'cancel'])->whereNumber('visit');
         });
 
+    // ============ SIGNALEMENTS D’ANNONCES PAR LES LOCATAIRES ============
+    Route::post('/annonces/{listing}/reports', [ListingReportController::class, 'store'])
+        ->whereNumber('listing')
+        ->middleware(['role:tenant,client', 'throttle:5,1']);
+
     // ============ AVIS LOCATAIRE SUR LES LOGEMENTS ============
     Route::prefix('me/annonces/{listing}/reviews')
         ->middleware('role:tenant,client')
@@ -417,7 +422,13 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'user.active'])->group(function
 // ============================================
 Route::prefix('v1/admin')->middleware(['auth:sanctum', 'user.active', 'admin.panel'])->group(function () {
 
-    Route::prefix('listing-reports')->group(function () {\n        Route::get('/', [AdminListingReportController::class, 'index']);\n        Route::get('/{report}', [AdminListingReportController::class, 'show'])->whereNumber('report');\n        Route::post('/{report}/assign', [AdminListingReportController::class, 'assign'])->whereNumber('report');\n        Route::post('/{report}/resolve', [AdminListingReportController::class, 'resolve'])->whereNumber('report');\n        Route::post('/{report}/dismiss', [AdminListingReportController::class, 'dismiss'])->whereNumber('report');\n    });\n\n    Route::prefix('listing-review-reports')->group(function () {
+    Route::prefix('listing-reports')->group(function () {
+        Route::get('/', [AdminListingReportController::class, 'index']);
+        Route::get('/{report}', [AdminListingReportController::class, 'show'])->whereNumber('report');
+        Route::post('/{report}/assign', [AdminListingReportController::class, 'assign'])->whereNumber('report');
+        Route::post('/{report}/resolve', [AdminListingReportController::class, 'resolve'])->whereNumber('report');
+        Route::post('/{report}/dismiss', [AdminListingReportController::class, 'dismiss'])->whereNumber('report');
+    });\n\n    Route::prefix('listing-review-reports')->group(function () {
         Route::get('/', [AdminListingReviewController::class, 'reports']);
         Route::post('/{report}/resolve', [AdminListingReviewController::class, 'resolve'])
             ->whereNumber('report');
@@ -443,9 +454,12 @@ Route::prefix('v1/admin')->middleware(['auth:sanctum', 'user.active', 'admin.pan
     });
 
     Route::prefix('annonces')->group(function () {
+        Route::get('/stats', [AdminListingController::class, 'stats']);
         Route::get('/', [AdminListingController::class, 'index']);
-        Route::get('/{listing}', [AdminListingController::class, 'show']);
-        Route::patch('/{listing}/moderation', [AdminListingController::class, 'moderate']);
+        Route::get('/{listing}/history', [AdminListingController::class, 'history'])->whereNumber('listing');
+        Route::get('/{listing}/reports', [AdminListingController::class, 'reports'])->whereNumber('listing');
+        Route::get('/{listing}', [AdminListingController::class, 'show'])->whereNumber('listing');
+        Route::patch('/{listing}/moderation', [AdminListingController::class, 'moderate'])->whereNumber('listing');
     });
 
 if (config('legacy.commerce_enabled', false)) {
