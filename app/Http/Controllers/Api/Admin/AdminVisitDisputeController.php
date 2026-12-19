@@ -157,7 +157,6 @@ class AdminVisitDisputeController extends Controller
             'resolution_reason' => $dispute->resolution_reason,
             'resolved_by' => $dispute->resolved_by, 'resolved_at' => $dispute->resolved_at?->toISOString(),
             'visit' => $visitData,
-            'evidence_access' => request()->user()?->isAdmin() || request()->user()?->hasAnyPermission(['admin.visit_disputes.view_evidence']),
             'messages' => $dispute->messages->map(fn ($m) => [
                 'id' => $m->id, 'sender_id' => $m->sender_id, 'recipient_id' => $m->recipient_id,
                 'sender_name' => $m->sender?->name, 'recipient_name' => $m->recipient?->name,
