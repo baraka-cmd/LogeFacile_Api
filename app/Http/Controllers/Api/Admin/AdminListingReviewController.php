@@ -153,6 +153,7 @@ class AdminListingReviewController extends Controller
                 'Ce signalement a déjà été traité.',
             );
             $review = $lockedReport->review()->lockForUpdate()->firstOrFail();
+            $oldReviewStatus = $review->status;
 
             if ($request->validated('decision') === 'hide') {
                 $review->update(['status' => 'hidden']);
@@ -161,7 +162,6 @@ class AdminListingReviewController extends Controller
             }
 
             $oldReport = $lockedReport->only(['status', 'admin_note', 'resolved_at']);
-            $oldReviewStatus = $review->status;
             $lockedReport->update([
                 'status' => 'resolved',
                 'admin_note' => $request->validated('admin_note'),
