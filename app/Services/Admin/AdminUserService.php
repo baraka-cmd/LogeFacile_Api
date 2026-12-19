@@ -2,7 +2,9 @@
 
 namespace App\\Services\\Admin;
 
+use App\\Models\\ListingFavorite;
 use App\\Models\\ListingReview;
+use App\\Models\\Visit;
 use App\\Models\\ListingReviewReport;
 use App\\Models\\Support\\SupportTicket;
 use App\\Models\\User;
@@ -100,6 +102,103 @@ class AdminUserService
                 $filters['page'] ?? 1
             )
             ->withQueryString();
+    }
+
+    /**
+     * Listes métier individuelles, paginées et limitées au compte ciblé.
+     */
+    public function paginateActivity(User $user, string $section, int $perPage): LengthAwarePaginator
+    {
+        $query = match ($section) {
+            'visits' => Visit::query()
+                ->with('listing:id,title,neighborhood,monthly_rent,currency')
+                ->where(fn (Builder $visits) => $visits
+                    ->where('tenant_id', $user->id)
+                    ->orWhere('owner_id', $user->id))
+                ->latest('created_at'),
+            'reviews' => ListingReview::query()
+                ->with('listing:id,title,neighborhood')
+                ->withCount('reports')
+                ->where(fn (Builder $reviews) => $reviews
+                    ->where('tenant_id', $user->id)
+                    ->orWhereHas('listing', fn (Builder $listing) => $listing->where('owner_id', $user->id)))
+                ->latest('created_at'),
+            'favorites' => ListingFavorite::query()
+                ->with('listing:id,title,neighborhood,monthly_rent,currency,availability_status')
+                ->where('user_id', $user->id)
+                ->latest('created_at'),
+            'support' => SupportTicket::query()
+                ->with('listing:id,title,neighborhood')
+                ->withCount('messages')
+                ->where('user_id', $user->id)
+                ->latest('created_at'),
+            default => throw new \InvalidArgumentException('Section d’activité non prise en charge.'),
+        };
+
+        $paginator = $query->paginate($perPage);
+
+        $paginator->getCollection()->transform(function ($item) use ($section): array {
+            return match ($section) {
+                'visits' => [
+                    'id' => $item->id,
+                    'reference' => $item->reference,
+                    'status' => $item->status,
+                    'requested_for' => $item->requested_for?->toIso8601String(),
+                    'proposed_for' => $item->proposed_for?->toIso8601String(),
+                    'scheduled_at' => $item->scheduled_at?->toIso8601String(),
+                    'created_at' => $item->created_at?->toIso8601String(),
+                    'listing' => $item->listing ? [
+                        'id' => $item->listing->id,
+                        'title' => $item->listing->title,
+                        'neighborhood' => $item->listing->neighborhood,
+                    ] : null,
+                ],
+                'reviews' => [
+                    'id' => $item->id,
+                    'rating' => $item->rating,
+                    'title' => $item->title,
+                    'content' => $item->content,
+                    'status' => $item->status,
+                    'reports_count' => (int) ($item->reports_count ?? 0),
+                    'created_at' => $item->created_at?->toIso8601String(),
+                    'listing' => $item->listing ? [
+                        'id' => $item->listing->id,
+                        'title' => $item->listing->title,
+                        'neighborhood' => $item->listing->neighborhood,
+                    ] : null,
+                ],
+                'favorites' => [
+                    'id' => $item->id,
+                    'created_at' => $item->created_at?->toIso8601String(),
+                    'listing' => $item->listing ? [
+                        'id' => $item->listing->id,
+                        'title' => $item->listing->title,
+                        'neighborhood' => $item->listing->neighborhood,
+                        'monthly_rent' => (float) $item->listing->monthly_rent,
+                        'currency' => $item->listing->currency,
+                        'availability_status' => $item->listing->availability_status,
+                    ] : null,
+                ],
+                'support' => [
+                    'id' => $item->id,
+                    'ticket_number' => $item->ticket_number,
+                    'subject' => $item->subject,
+                    'category' => $item->category,
+                    'status' => $item->status,
+                    'priority' => $item->priority,
+                    'messages_count' => (int) ($item->messages_count ?? 0),
+                    'last_reply_at' => $item->last_reply_at?->toIso8601String(),
+                    'created_at' => $item->created_at?->toIso8601String(),
+                    'listing' => $item->listing ? [
+                        'id' => $item->listing->id,
+                        'title' => $item->listing->title,
+                        'neighborhood' => $item->listing->neighborhood,
+                    ] : null,
+                ],
+            };
+        });
+
+        return $paginator;
     }
 
     /**
