@@ -273,7 +273,7 @@ class AdminReportService
                 'period_average_rating' => round((float) (ListingReview::query()->where('status', 'published')->when(!empty($f['listing_id']), fn ($q) => $q->where('listing_id', (int) $f['listing_id']))->when(!empty($f['rating']), fn ($q) => $q->where('rating', (int) $f['rating']))->where('created_at', '>=', $from)->where('created_at', '<', $to)->avg('rating') ?? 0), 2),
                 'reviews_with_reports_in_period' => (clone $reports)->distinct('listing_review_id')->count('listing_review_id'),
                 'reports_received_in_period' => (clone $reports)->count(),
-                'reports_open_now' => ListingReviewReport::query()->where('status', 'open')->when(!empty($f['listing_id']), fn ($q) => $q->whereHas('review', fn (Builder $review) => $review->where('listing_id', (int) $f['listing_id'])))->count(),
+                'reports_open_now' => ListingReviewReport::query()->where('status', 'open')->when(!empty($f['listing_id']) || !empty($f['rating']) || !empty($f['status']), function ($q) use ($f): void { $q->whereHas('review', function (Builder $review) use ($f): void { if (!empty($f['listing_id'])) $review->where('listing_id', (int) $f['listing_id']); if (!empty($f['rating'])) $review->where('rating', (int) $f['rating']); if (!empty($f['status'])) $review->where('status', $f['status']); }); })->count(),
                 'owner_responses_in_period' => $responseCount,
                 'average_owner_response_minutes' => $responseCount === 0 ? null : round($responseDelayTotal / $responseCount, 2),
             ],
