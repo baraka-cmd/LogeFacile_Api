@@ -314,7 +314,7 @@ class AdminNotificationManagementTest extends TestCase
     {
         Queue::fake();
         config(['queue.default' => 'database', 'notifications.campaigns_enabled' => false]);
-        $staff = $this->createStaff(['admin.notifications.campaigns.manage']);
+        $staff = $this->createStaff(['admin.notifications.campaigns.manage', 'admin.notifications.broadcast']);
         Sanctum::actingAs($staff);
         $campaign = NotificationCampaign::create([
             'name' => 'Campagne stoppée',
