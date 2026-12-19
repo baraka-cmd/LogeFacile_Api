@@ -11,7 +11,7 @@ return new class extends Migration
     {
         Schema::table('listing_reviews', function (Blueprint $table): void {
             $table->foreignId('owner_id')->nullable()->after('tenant_id')
-                ->constrained('users')->nullOnDelete();
+                ->constrained('users')->restrictOnDelete();
             $table->index(['owner_id', 'status', 'created_at'], 'listing_reviews_owner_status_created_idx');
         });
 
@@ -40,9 +40,9 @@ return new class extends Migration
             $table->foreignId('listing_review_id')
                 ->constrained('listing_reviews', 'lr_events_review_fk')->restrictOnDelete();
             $table->foreignId('listing_review_report_id')->nullable()
-                ->constrained('listing_review_reports', 'lr_events_report_fk')->nullOnDelete();
+                ->constrained('listing_review_reports', 'lr_events_report_fk')->restrictOnDelete();
             $table->foreignId('actor_id')->nullable()
-                ->constrained('users', 'lr_events_actor_fk')->nullOnDelete();
+                ->constrained('users', 'lr_events_actor_fk')->restrictOnDelete();
             $table->string('action', 40);
             $table->string('old_status', 20)->nullable();
             $table->string('new_status', 20)->nullable();
