@@ -57,11 +57,11 @@ class AdminReportService
 
     private function users(array $f, CarbonImmutable $start, CarbonImmutable $end, string $from, string $to, string $tz, string $group): array
     {
-        $owners = fn () => User::query()->whereHas('roles', fn (Builder $q) => $q->where('roles.name', 'owner'));
-        $tenants = fn () => User::query()->whereHas('roles', fn (Builder $q) => $q->where('roles.name', 'tenant'));
+        $owners = fn () => User::query()->whereHas('roles', fn (Builder $q) => $q->where('roles.name', 'owner')->where('roles.is_active', true));
+        $tenants = fn () => User::query()->whereHas('roles', fn (Builder $q) => $q->where('roles.name', 'tenant')->where('roles.is_active', true));
         $registrations = User::query()->where('created_at', '>=', $from)->where('created_at', '<', $to);
-        if (($f['role'] ?? null) === 'owner') $registrations->whereHas('roles', fn (Builder $q) => $q->where('roles.name', 'owner'));
-        if (($f['role'] ?? null) === 'tenant') $registrations->whereHas('roles', fn (Builder $q) => $q->where('roles.name', 'tenant'));
+        if (($f['role'] ?? null) === 'owner') $registrations->whereHas('roles', fn (Builder $q) => $q->where('roles.name', 'owner')->where('roles.is_active', true));
+        if (($f['role'] ?? null) === 'tenant') $registrations->whereHas('roles', fn (Builder $q) => $q->where('roles.name', 'tenant')->where('roles.is_active', true));
 
         return [
             'summary' => [
@@ -331,8 +331,8 @@ class AdminReportService
         $query = User::query()->with('roles:id,name')
             ->select(['id', 'account_status', 'is_active', 'created_at'])
             ->where('created_at', '>=', $from)->where('created_at', '<', $to);
-        if (($f['role'] ?? null) === 'owner') $query->whereHas('roles', fn (Builder $q) => $q->where('roles.name', 'owner'));
-        if (($f['role'] ?? null) === 'tenant') $query->whereHas('roles', fn (Builder $q) => $q->where('roles.name', 'tenant'));
+        if (($f['role'] ?? null) === 'owner') $query->whereHas('roles', fn (Builder $q) => $q->where('roles.name', 'owner')->where('roles.is_active', true));
+        if (($f['role'] ?? null) === 'tenant') $query->whereHas('roles', fn (Builder $q) => $q->where('roles.name', 'tenant')->where('roles.is_active', true));
 
         return $query->orderByDesc('created_at')->paginate($perPage, ['*'], 'page', $page)
             ->through(fn (User $user) => [
