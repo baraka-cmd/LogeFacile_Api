@@ -45,6 +45,9 @@ class AdminNotificationManagementTest extends TestCase
         Sanctum::actingAs($this->createStaff(['admin.notifications.manage']));
         $this->postJson("/api/v1/admin/notifications/campaigns/{$campaignId}/send")
             ->assertForbidden();
+        Sanctum::actingAs($this->createStaff(['admin.notifications.campaigns.manage']));
+        $this->postJson("/api/v1/admin/notifications/campaigns/{$campaignId}/send")
+            ->assertForbidden();
     }
 
     public function test_campaign_audience_excludes_legacy_commerce_accounts(): void
