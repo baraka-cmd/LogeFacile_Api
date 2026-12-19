@@ -62,6 +62,7 @@ class SettingManagementService
             'status' => $isScheduled ? 'scheduled' : 'applied',
             'changed_by' => $request->user()->id,
             'reason' => $reason,
+            'change_type' => 'value',
             'created_at' => now(),
         ]);
 
@@ -114,6 +115,7 @@ class SettingManagementService
                 'status' => 'applied',
                 'changed_by' => $request->user()->id,
                 'reason' => null,
+                'change_type' => 'activation',
                 'created_at' => now(),
             ]);
 
