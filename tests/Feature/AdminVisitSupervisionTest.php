@@ -220,6 +220,11 @@ class AdminVisitSupervisionTest extends TestCase
         $evidence = $dispute->evidences()->findOrFail($evidenceId);
         Storage::disk('local')->assertExists($evidence->storage_path);
 
+        Sanctum::actingAs($this->owner);
+        $this->get('/api/v1/visit-disputes/'.$dispute->id.'/evidences/'.$evidenceId.'/download')->assertNotFound();
+        Sanctum::actingAs($this->tenant);
+        $this->get('/api/v1/visit-disputes/'.$dispute->id.'/evidences/'.$evidenceId.'/download')->assertOk();
+
         Sanctum::actingAs($this->staff(['admin.visit_disputes.view']));
         $this->get('/api/v1/admin/visit-disputes/'.$dispute->id.'/evidences/'.$evidenceId.'/download')
             ->assertForbidden();
