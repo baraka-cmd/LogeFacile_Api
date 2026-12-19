@@ -77,9 +77,14 @@ class LogeFacileBannerTest extends TestCase
             'name' => 'owner',
         ], [
             'display_name' => 'Propriétaire',
+            'level' => 20,
             'is_active' => true,
+            'is_system' => true,
         ]);
-        $owner = User::factory()->create();
+        $owner = User::factory()->create([
+            'is_active' => true,
+            'account_status' => 'active',
+        ]);
         $owner->roles()->attach($ownerRole);
         Sanctum::actingAs($owner);
 
