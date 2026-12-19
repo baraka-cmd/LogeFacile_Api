@@ -32,7 +32,7 @@ class AdminVisitDisputeController extends Controller
             'search' => ['nullable', 'string', 'max:120'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
         ]);
-        $query = VisitDispute::query()->with(['visit.listing', 'opener', 'assignee', 'subject', 'messages' => fn ($q) => $q->whereIn('message_type', ['request', 'evidence_request'])->whereNull('responded_at')->whereNotNull('response_due_at')->orderBy('response_due_at')])
+        $query = VisitDispute::query()->with(['visit.listing', 'visit.tenant.profile', 'visit.owner.profile', 'opener', 'assignee', 'subject', 'messages' => fn ($q) => $q->whereIn('message_type', ['request', 'evidence_request'])->whereNull('responded_at')->whereNotNull('response_due_at')->orderBy('response_due_at')])
             ->when($filters['status'] ?? null, fn ($q, $v) => $q->where('status', $v))
             ->when($filters['category'] ?? null, fn ($q, $v) => $q->where('category', $v))
             ->when($filters['assigned_to'] ?? null, fn ($q, $v) => $q->where('assigned_to', $v))
@@ -48,7 +48,9 @@ class AdminVisitDisputeController extends Controller
                             ->orWhereHas('owner', fn ($u) => $u->where('name', 'like', '%'.$term.'%')));
                 });
             });
-        $rows = $query->latest()->paginate($filters['per_page'] ?? 25);
+        $rows = $query
+            ->orderByRaw("CASE WHEN EXISTS (SELECT 1 FROM visit_dispute_messages pending_messages WHERE pending_messages.dispute_id = visit_disputes.id AND pending_messages.message_type IN ('request', 'evidence_request') AND pending_messages.responded_at IS NULL AND pending_messages.response_due_at < ?) THEN 0 ELSE 1 END", [now()])
+            ->latest()->paginate($filters['per_page'] ?? 25);
         $items = $rows->getCollection()->map(fn ($d) => [
             'id' => $d->id, 'visit_id' => $d->visit_id,
             'visit_reference' => $d->visit?->reference,
@@ -56,6 +58,8 @@ class AdminVisitDisputeController extends Controller
             'category' => $d->category, 'status' => $d->status,
             'description' => $d->description,
             'opener_name' => $d->opener?->name,
+            'tenant_name' => $d->visit?->tenant?->profile?->full_name ?: $d->visit?->tenant?->name,
+            'owner_name' => $d->visit?->owner?->profile?->full_name ?: $d->visit?->owner?->name,
             'assignee' => $d->assignee ? ['id' => $d->assignee->id, 'name' => $d->assignee->name] : null,
             'created_at' => $d->created_at?->toISOString(),
             'response_due_at' => $d->messages->first()?->response_due_at?->toISOString(),
