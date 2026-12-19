@@ -35,6 +35,7 @@ class AdminListingService
                 $builder->where('title', 'like', '%'.$search.'%')
                     ->orWhere('neighborhood', 'like', '%'.$search.'%')
                     ->orWhere('description', 'like', '%'.$search.'%')
+                    ->orWhere('property_type', 'like', '%'.$search.'%')
                     ->orWhereHas('owner', fn ($owner) => $owner
                         ->where('name', 'like', '%'.$search.'%')
                         ->orWhere('email', 'like', '%'.$search.'%'));
