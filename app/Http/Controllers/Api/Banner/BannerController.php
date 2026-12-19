@@ -36,7 +36,11 @@ class BannerController extends Controller
             ])],
         ]);
 
-        $query = Banner::query()->visible()->ordered();
+        $query = Banner::query()->visible()->ordered()
+            // Exclure les anciennes cibles et positions commerciales jusqu'à leur
+            // conversion explicite par un administrateur LogeFacile.
+            ->whereIn('position', ['home_top', 'home_middle', 'home_bottom'])
+            ->whereIn('target_type', ['none', 'internal_route', 'external_url']);
         $query->whereIn('audience', $this->allowedAudiences());
         if (! empty($filters['position'])) {
             $position = $filters['position'] === 'home'
@@ -65,6 +69,8 @@ class BannerController extends Controller
     {
         $banner = Banner::query()->visible()
             ->whereIn('audience', $this->allowedAudiences())
+            ->whereIn('position', ['home_top', 'home_middle', 'home_bottom'])
+            ->whereIn('target_type', ['none', 'internal_route', 'external_url'])
             ->findOrFail($id);
 
         return response()->json([
