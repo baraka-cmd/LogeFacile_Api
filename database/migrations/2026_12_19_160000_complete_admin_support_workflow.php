@@ -11,6 +11,7 @@ return new class extends Migration
         ['admin.support.assign', 'Affecter et réaffecter les tickets de support', 'support', 'assign'],
         ['admin.support.change_priority', 'Modifier la priorité des tickets de support', 'support', 'priority'],
         ['admin.support.view_sensitive_data', 'Consulter les coordonnées sensibles des demandeurs', 'support', 'view_sensitive'],
+        ['admin.support.view_attachments', 'Consulter les pièces jointes des tickets de support', 'support', 'view_attachments'],
     ];
 
     public function up(): void
