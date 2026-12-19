@@ -95,6 +95,8 @@ class AdminDashboardPhaseFourTest extends TestCase
             ->assertJsonPath('data.support.ouverts', 2)
             ->assertJsonPath('data.support.urgents', 2)
             ->assertJsonPath('data.period.timezone', 'Africa/Kinshasa')
+            ->assertJsonPath('data.distributions.visites_par_statut.0.label', 'En attente du propriétaire')
+            ->assertJsonPath('data.recent_activity.pagination.has_more', true)
             ->assertJsonStructure([
                 'data' => [
                     'period' => ['key', 'timezone', 'from', 'to', 'granularity'],
