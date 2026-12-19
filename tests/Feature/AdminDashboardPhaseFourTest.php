@@ -167,7 +167,13 @@ class AdminDashboardPhaseFourTest extends TestCase
             ->assertJsonPath('data.permissions.listings', false)
             ->assertJsonPath('data.permissions.visits', true)
             ->assertJsonPath('data.statistics.total_utilisateurs', null)
-            ->assertJsonPath('data.visits.created', 0);
+            ->assertJsonPath('data.visits.created', 0)
+            ->assertJsonPath(
+                'data.unavailable_metrics.visits_disputed',
+                'visit_dispute_workflow_not_available',
+            )
+            ->assertJsonMissingPath('data.unavailable_metrics.owners_pending_verification')
+            ->assertJsonMissingPath('data.unavailable_metrics.admin_notifications_pending');
     }
 
     private function createUserWithRole(string $roleName): User
