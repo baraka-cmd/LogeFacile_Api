@@ -196,6 +196,52 @@ class AdminGovernanceWorkflowTest extends TestCase
         ]);
     }
 
+    public function test_public_legal_documents_are_filtered_by_authenticated_audience(): void
+    {
+        Sanctum::actingAs($this->createAdmin());
+        $document = $this->postJson('/api/v1/admin/legal-documents', [
+            'title' => 'Politique de vérification des propriétaires',
+            'slug' => 'politique-verification-proprietaires',
+            'type' => 'owner_verification_policy',
+            'content' => '<p>Les propriétaires doivent fournir les informations demandées.</p>',
+            'version' => '1.0',
+            'audience' => 'owner',
+        ])->assertCreated()->json('data');
+
+        $this->postJson("/api/v1/admin/legal-documents/{$document['id']}/submit-review")
+            ->assertOk();
+        $reviewer = $this->createStaff(['admin.legal.approve', 'admin.legal.publish']);
+        Sanctum::actingAs($reviewer);
+        $this->postJson("/api/v1/admin/legal-documents/{$document['id']}/approve")
+            ->assertOk();
+        $this->postJson("/api/v1/admin/legal-documents/{$document['id']}/publish")
+            ->assertOk();
+
+        auth()->forgetGuards();
+        $this->getJson('/api/v1/legal/document/type/owner_verification_policy')
+            ->assertNotFound();
+
+        $ownerRole = Role::firstOrCreate(
+            ['name' => 'owner'],
+            [
+                'display_name' => 'Propriétaire',
+                'level' => 20,
+                'is_active' => true,
+                'is_system' => true,
+            ]
+        );
+        $owner = $this->createUser('legal-owner');
+        $owner->roles()->attach($ownerRole);
+        Sanctum::actingAs($owner);
+        $this->getJson('/api/v1/legal/document/type/owner_verification_policy')
+            ->assertOk()
+            ->assertJsonPath('data.audience', 'owner');
+
+        Sanctum::actingAs($this->createClient());
+        $this->getJson('/api/v1/legal/document/type/owner_verification_policy')
+            ->assertNotFound();
+    }
+
     public function test_faq_questions_can_be_reordered_with_audit_records(): void
     {
         Sanctum::actingAs($this->createAdmin());
