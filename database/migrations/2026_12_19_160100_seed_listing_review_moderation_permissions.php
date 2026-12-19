@@ -13,6 +13,7 @@ return new class extends Migration
         'admin.listing_reviews.view_history',
         'admin.listing_reviews.hide',
         'admin.listing_reviews.restore',
+        'admin.listing_reviews.view_sensitive_data',
     ];
 
     public function up(): void
