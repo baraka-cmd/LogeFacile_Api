@@ -20,6 +20,7 @@ class AdminListingIndexRequest extends FormRequest
             'status' => ['nullable', 'string', Rule::in(['draft', 'published', 'rented'])],
             'availability_status' => ['nullable', 'string', Rule::in(['available', 'rented'])],
             'moderation_status' => ['nullable', 'string', Rule::in(['normal', 'pending', 'compliant', 'flagged', 'under_review', 'removed', 'reinstated'])],
+            'lifecycle_status' => ['nullable', 'string', Rule::in(['active', 'archived'])],
             'owner_id' => ['nullable', 'integer', 'min:1'],
             'owner_search' => ['nullable', 'string', 'max:150'],
             'neighborhood' => ['nullable', 'string', 'max:120'],
