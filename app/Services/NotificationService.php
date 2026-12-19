@@ -88,6 +88,7 @@ class NotificationService
                 'support-ticket:'.$ticket->id.':requester-reply:'.$message->id.':user:'.$recipient->id,
                 'support_ticket',
                 (string) $ticket->id,
+                'urgent',
             );
         }
     }
@@ -328,6 +329,7 @@ class NotificationService
         string $deduplicationKey,
         string $targetType,
         string $targetId,
+        string $priority = 'normal',
     ): Notification {
         return DB::transaction(function () use (
             $userId,
@@ -338,6 +340,7 @@ class NotificationService
             $deduplicationKey,
             $targetType,
             $targetId,
+            $priority,
         ) {
             $existing = Notification::query()
                 ->where('user_id', $userId)
@@ -355,6 +358,7 @@ class NotificationService
                 'data' => $data,
                 'deduplication_key' => $deduplicationKey,
                 'type' => $type,
+                'priority' => $priority,
                 'target_type' => $targetType,
                 'target_id' => $targetId,
                 'is_read' => false,
