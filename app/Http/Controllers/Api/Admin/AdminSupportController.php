@@ -12,6 +12,7 @@ use App\Models\Support\SupportTicket;
 use App\Models\Support\TicketMessage;
 use App\Models\User;
 use App\Services\Support\SupportTicketWorkflowService;
+use App\Services\NotificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -256,6 +257,12 @@ class AdminSupportController extends Controller
 
                 return $message->load('user.profile');
             });
+
+            try {
+                app(NotificationService::class)->notifySupportTicketReply($message);
+            } catch (\\Throwable $notificationException) {
+                report($notificationException);
+            }
 
             return response()->json([
                 'success' => true,
