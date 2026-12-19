@@ -88,13 +88,13 @@ class Listing extends Model
     public function scopePublished(Builder $query): Builder
     {
         return $query->where('status', 'published')
-            ->where('moderation_status', 'normal');
+            ->whereIn('moderation_status', ['normal', 'compliant', 'reinstated']);
     }
 
     public function scopeVisibleToPublic(Builder $query): Builder
     {
         return $query->where('status', 'published')
-            ->where('moderation_status', 'normal')
+            ->whereIn('moderation_status', ['normal', 'compliant', 'reinstated'])
             ->whereHas('owner', fn (Builder $ownerQuery) => $ownerQuery
                 ->where('is_active', true)
                 ->where(function (Builder $accountQuery) {
@@ -129,5 +129,15 @@ class Listing extends Model
     public function reviews(): HasMany
     {
         return $this->hasMany(ListingReview::class, 'listing_id');
+    }
+
+    public function reports(): HasMany
+    {
+        return $this->hasMany(ListingReport::class, 'listing_id');
+    }
+
+    public function moderationEvents(): HasMany
+    {
+        return $this->hasMany(ListingModerationEvent::class, 'listing_id')->latest('id');
     }
 }
