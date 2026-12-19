@@ -15,13 +15,7 @@ class ResolveListingReportRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'resolution_code' => ['required', 'string', Rule::in([
-                'issue_confirmed',
-                'not_confirmed',
-                'duplicate',
-                'insufficient_information',
-                'moderation_applied',
-            ])],
+            'resolution_code' => ['required', 'string', Rule::in(ListingReport::RESOLUTIONS)],
             'resolution' => ['required', 'string', 'min:5', 'max:1000'],
         ];
     }
