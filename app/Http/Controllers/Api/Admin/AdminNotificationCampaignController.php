@@ -93,6 +93,23 @@ class AdminNotificationCampaignController extends Controller
                 'deliveries as skipped_deliveries_count' => fn ($q) => $q->where('status', 'skipped'),
             ])->findOrFail($id);
 
+        $campaign->setAttribute('history', AdminLog::query()
+            ->with('user:id,name')
+            ->where('target_type', NotificationCampaign::class)
+            ->where('target_id', (string) $campaign->id)
+            ->latest('id')
+            ->limit(50)
+            ->get(['id', 'user_id', 'action', 'description', 'old_data', 'new_data', 'created_at'])
+            ->map(fn ($log) => [
+                'id' => $log->id,
+                'actor' => $log->user?->name,
+                'action' => $log->action,
+                'description' => $log->description,
+                'old_data' => $log->old_data,
+                'new_data' => $log->new_data,
+                'created_at' => $log->created_at?->toIso8601String(),
+            ]));
+
         return response()->json(['success' => true, 'data' => $campaign]);
     }
 
