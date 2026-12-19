@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Models\User\Permission;
 use App\Models\User\Role;
 use App\Services\Notification\AdminNotificationCampaignService;
+use App\Services\Notification\CampaignAudienceService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
 use Laravel\Sanctum\Sanctum;
@@ -194,7 +195,7 @@ class AdminNotificationManagementTest extends TestCase
         $second->roles()->attach($role->id);
 
         (new SendNotificationCampaignJob($campaign->id))
-            ->handle(app(\\App\\Services\\Notification\\CampaignAudienceService::class));
+            ->handle(app(CampaignAudienceService::class));
 
         $this->assertDatabaseHas('notification_campaign_deliveries', [
             'campaign_id' => $campaign->id,
