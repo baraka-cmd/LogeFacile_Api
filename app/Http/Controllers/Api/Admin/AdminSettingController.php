@@ -451,7 +451,7 @@ class AdminSettingController extends Controller
                             'settings' => 'Une date d’effet est réservée aux paramètres financiers.',
                         ]);
                     }
-                    $this->applySettingUpdate($request, $setting, $item['value'], $effectiveAt, $item['reason'] ?? null, $item['expected_updated_at'] ?? null);
+                    $this->applySettingUpdate($request, $setting, $item['value'], $effectiveAt, $item['reason'] ?? null, $item['expected_updated_at'] ?? null, $item['expected_version'] ?? null);
                 }
 
                 return count($data['settings']);
