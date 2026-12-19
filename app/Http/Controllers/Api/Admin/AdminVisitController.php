@@ -21,7 +21,7 @@ class AdminVisitController extends Controller
         $result = $this->visits->paginate($request->validated(), $request->user());
         return response()->json([
             'success' => true,
-            'data' => AdminVisitResource::collection($result['visits']->items()),
+            'data' => AdminVisitResource::collection($result['visits']->items())->resolve($request),
             'summary' => $result['summary'],
             'pagination' => [
                 'total' => $result['visits']->total(),
@@ -45,7 +45,7 @@ class AdminVisitController extends Controller
         ]);
         return response()->json([
             'success' => true,
-            'data' => new AdminVisitResource($this->visits->find($visit)),
+            'data' => (new AdminVisitResource($this->visits->find($visit)))->resolve(request()),
         ]);
     }
 
