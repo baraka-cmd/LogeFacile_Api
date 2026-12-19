@@ -42,7 +42,7 @@ class SupportTicketController extends Controller
     public function index(Request $request): JsonResponse
     {
         $filters = $request->validate([
-                'status' => ['nullable', 'string', 'in:open,pending,in_progress,waiting_user,resolved,closed,reopened'],
+                'status' => ['nullable', 'string', 'in:open,pending,resolved,closed,reopened'],
                 'category' => ['nullable', 'string', 'in:listing_problem,fraud_suspicion,owner_problem,account_problem,favorite_problem,visit_problem,technical_problem,other'],
                 'per_page' => ['nullable', 'integer', 'min:1', 'max:50'],
             ]);
