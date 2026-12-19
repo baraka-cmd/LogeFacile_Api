@@ -364,6 +364,10 @@ class AdminVisitSupervisionTest extends TestCase
             ->assertJsonPath('data.escalated_to', $recipient->id);
 
         $this->assertDatabaseHas('visit_disputes', ['id' => $dispute->id, 'status' => 'escalated']);
+        $this->getJson('/api/v1/admin/visit-disputes/'.$dispute->id)
+            ->assertOk()
+            ->assertJsonPath('data.escalated_to', $recipient->id)
+            ->assertJsonPath('data.escalated_to_name', $recipient->name);
         $this->assertDatabaseHas('visits', ['id' => $this->visit->id, 'status' => 'completed']);
         $this->assertDatabaseHas('visit_dispute_events', [
             'dispute_id' => $dispute->id,
