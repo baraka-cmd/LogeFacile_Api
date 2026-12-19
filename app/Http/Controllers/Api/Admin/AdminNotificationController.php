@@ -25,7 +25,18 @@ class AdminNotificationController extends Controller
             'page' => ['nullable', 'integer', 'min:1'],
         ]);
         $query = $this->forActor($request);
-        if (isset($filters['type'])) $query->where('type', $filters['type']);
+        if (isset($filters['type'])) {
+            $targetType = match ($filters['type']) {
+                'visit' => 'visit',
+                'listing' => 'listing',
+                'support' => 'support_ticket',
+                'review_report' => 'listing_review_report',
+                default => null,
+            };
+            $targetType
+                ? $query->where('target_type', $targetType)
+                : $query->where('type', $filters['type']);
+        }
         if (array_key_exists('is_read', $filters)) $query->where('is_read', $filters['is_read']);
         if (array_key_exists('is_archived', $filters) && $this->hasColumn('is_archived')) {
             $query->where('is_archived', $filters['is_archived']);
