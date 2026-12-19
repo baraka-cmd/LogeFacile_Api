@@ -271,7 +271,7 @@ class AdminListingReviewModerationTest extends TestCase
         $this->get($url)->assertOk();
 
         $this->review->update(['status' => 'hidden']);
-        $this->get($url)->assertForbidden();
+        $this->get($url)->assertNotFound();
 
         $staff = $this->staffWith([
             'admin.listing_reviews.view',
