@@ -324,6 +324,55 @@ class AdminVisitSupervisionTest extends TestCase
             ->assertOk();
     }
 
+    public function test_escalation_records_the_administrative_handoff_without_changing_visit_status(): void
+    {
+        $dispute = VisitDispute::create([
+            'visit_id' => $this->visit->id,
+            'opened_by' => $this->tenant->id,
+            'subject_type' => 'participant',
+            'subject_user_id' => $this->owner->id,
+            'category' => 'abusive_behavior',
+            'description' => 'Un comportement inapproprié est signalé pendant la visite.',
+            'status' => 'under_review',
+        ]);
+        Sanctum::actingAs($this->staff(['admin.visit_disputes.view', 'admin.visit_disputes.escalate']));
+
+        $this->postJson('/api/v1/admin/visit-disputes/'.$dispute->id.'/escalate', [
+            'reason' => 'Une analyse par un responsable est nécessaire.',
+        ])->assertOk()->assertJsonPath('data.status', 'escalated');
+
+        $this->assertDatabaseHas('visit_disputes', ['id' => $dispute->id, 'status' => 'escalated']);
+        $this->assertDatabaseHas('visits', ['id' => $this->visit->id, 'status' => 'completed']);
+        $this->assertDatabaseHas('visit_dispute_events', [
+            'dispute_id' => $dispute->id,
+            'event_type' => 'escalated',
+        ]);
+    }
+
+    public function test_dismissal_closes_only_the_dispute_and_preserves_the_visit(): void
+    {
+        $dispute = VisitDispute::create([
+            'visit_id' => $this->visit->id,
+            'opened_by' => $this->tenant->id,
+            'subject_type' => 'participant',
+            'subject_user_id' => $this->owner->id,
+            'category' => 'other',
+            'description' => 'Un signalement doit être examiné sans présumer une faute.',
+            'status' => 'under_review',
+        ]);
+        Sanctum::actingAs($this->staff(['admin.visit_disputes.view', 'admin.visit_disputes.resolve']));
+
+        $this->postJson('/api/v1/admin/visit-disputes/'.$dispute->id.'/dismiss', [
+            'reason' => 'Les éléments ne démontrent pas un incident relevant de ce dossier.',
+        ])->assertOk()->assertJsonPath('data.status', 'dismissed');
+
+        $this->assertDatabaseHas('visits', ['id' => $this->visit->id, 'status' => 'completed']);
+        $this->assertDatabaseHas('visit_dispute_events', [
+            'dispute_id' => $dispute->id,
+            'event_type' => 'dismissed',
+        ]);
+    }
+
     public function test_dispute_event_history_is_append_only(): void
     {
         $dispute = VisitDispute::create([
