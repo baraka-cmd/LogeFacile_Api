@@ -523,6 +523,12 @@ class ListingReviewTest extends TestCase
             'id' => $report->id,
             'status' => 'resolved',
         ]);
+
+        $this->getJson('/api/v1/admin/listing-review-reports?status=resolved')
+            ->assertOk()
+            ->assertJsonPath('pagination.total', 1)
+            ->assertJsonPath('statistics.open_reports', 0)
+            ->assertJsonPath('statistics.resolved_reports', 1);
     }
 
     public function test_owner_summary_distinguishes_all_persisted_and_public_reviews(): void
@@ -610,6 +616,12 @@ class ListingReviewTest extends TestCase
             ->assertJsonPath('data.0.reports_count', 1)
             ->assertJsonPath('statistics.total_reviews', 1)
             ->assertJsonPath('statistics.reported_reviews', 1);
+
+        $this->getJson('/api/v1/admin/listing-review-reports?status=open')
+            ->assertOk()
+            ->assertJsonPath('pagination.total', 1)
+            ->assertJsonPath('statistics.open_reports', 1)
+            ->assertJsonPath('statistics.resolved_reports', 0);
 
         // A negative but factual review is not automatically hidden.
         $this->getJson('/api/v1/admin/listing-reviews/'.$review->id)
