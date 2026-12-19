@@ -36,7 +36,7 @@ class AdminReportRequest extends FormRequest
             'role' => ['sometimes', 'string', Rule::in(['tenant', 'owner'])],
             'status' => ['sometimes', 'string', Rule::in(['active', 'suspended', 'banned', 'pending', 'awaiting_tenant_confirmation', 'reschedule_pending', 'confirmed', 'rejected', 'cancelled', 'completed', 'no_show', 'expired', 'open', 'resolved', 'closed', 'reopened', 'published', 'hidden', 'removed'])],
             'listing_id' => ['sometimes', 'integer', 'min:1', 'exists:annonces,id'],
-            'moderation_status' => ['sometimes', 'string', Rule::in(['normal', 'pending', 'flagged', 'suspended', 'removed'])],
+            'moderation_status' => ['sometimes', 'string', Rule::in(['normal', 'pending', 'flagged', 'removed'])],
             'neighborhood' => ['sometimes', 'string', 'max:120'],
             'property_type' => ['sometimes', 'string', Rule::in(['apartment', 'house', 'studio', 'villa'])],
             'availability_status' => ['sometimes', 'string', Rule::in(['available', 'rented'])],
