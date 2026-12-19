@@ -79,11 +79,13 @@ class AdminGovernanceWorkflowTest extends TestCase
         Sanctum::actingAs($admin);
 
         $document = $this->postJson('/api/v1/admin/legal-documents', [
-            'title' => 'Conditions ShopPro',
-            'slug' => 'conditions-shoppro',
+            'title' => 'Conditions LogeFacile',
+            'slug' => 'conditions-logefacile',
             'type' => 'terms_conditions',
             'content' => '<p>Version initiale.</p>',
             'version' => '1.0',
+            'audience' => 'all',
+            'requires_acceptance' => true,
         ])->assertCreated()->json('data');
 
         $this->postJson("/api/v1/admin/legal-documents/{$document['id']}/submit-review")
@@ -97,8 +99,8 @@ class AdminGovernanceWorkflowTest extends TestCase
             ->assertJsonPath('data.version', '1.0');
 
         $this->putJson("/api/v1/admin/legal-documents/{$document['id']}", [
-            'title' => 'Conditions ShopPro',
-            'slug' => 'conditions-shoppro',
+            'title' => 'Conditions LogeFacile',
+            'slug' => 'conditions-logefacile',
             'type' => 'terms_conditions',
             'content' => '<script>alert(1)</script><p>Nouvelle version.</p>',
             'version' => '1.1',
@@ -108,7 +110,8 @@ class AdminGovernanceWorkflowTest extends TestCase
         $this->getJson('/api/v1/legal/document/type/terms_conditions')
             ->assertOk()
             ->assertJsonPath('data.version', '1.0')
-            ->assertJsonPath('data.content', '<p>Version initiale.</p>');
+            ->assertJsonPath('data.content', '<p>Version initiale.</p>')
+            ->assertJsonPath('data.requires_acceptance', true);
 
         $client = $this->createClient();
         Sanctum::actingAs($client);
@@ -116,6 +119,9 @@ class AdminGovernanceWorkflowTest extends TestCase
             'context' => 'checkout',
         ])->assertOk()
             ->assertJsonPath('data.version', '1.0');
+        $this->getJson('/api/v1/legal/document/type/terms_conditions')
+            ->assertOk()
+            ->assertJsonPath('data.is_accepted', true);
 
         Sanctum::actingAs($admin);
         $this->postJson("/api/v1/admin/legal-documents/{$document['id']}/submit-review")
