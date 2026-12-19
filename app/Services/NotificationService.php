@@ -155,7 +155,7 @@ class NotificationService
 
         $this->createOnce(
             $userId,
-            'visit_dispute_'.$event,
+            'system',
             $title,
             $body,
             ['visit_dispute_id' => $dispute->id, 'visit_id' => $dispute->visit_id] + $extraData,

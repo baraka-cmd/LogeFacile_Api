@@ -7,6 +7,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class VisitDisputeEvidence extends Model
 {
+    protected $table = 'visit_dispute_evidences';
+
     public $timestamps = false;
 
     protected $fillable = [
