@@ -38,11 +38,11 @@ return new class extends Migration
         Schema::create('listing_review_moderation_events', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('listing_review_id')
-                ->constrained('listing_reviews')->restrictOnDelete();
+                ->constrained('listing_reviews', 'lr_events_review_fk')->restrictOnDelete();
             $table->foreignId('listing_review_report_id')->nullable()
-                ->constrained('listing_review_reports')->nullOnDelete();
+                ->constrained('listing_review_reports', 'lr_events_report_fk')->nullOnDelete();
             $table->foreignId('actor_id')->nullable()
-                ->constrained('users')->nullOnDelete();
+                ->constrained('users', 'lr_events_actor_fk')->nullOnDelete();
             $table->string('action', 40);
             $table->string('old_status', 20)->nullable();
             $table->string('new_status', 20)->nullable();
