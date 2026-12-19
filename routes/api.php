@@ -35,6 +35,7 @@ use App\Http\Controllers\Api\Listing\ListingReviewController;
 use App\Http\Controllers\Api\Listing\PublicOwnerController;
 use App\Http\Controllers\Api\Admin\AdminDashboardController;
 use App\Http\Controllers\Api\Admin\AdminListingController;
+use App\Http\Controllers\Api\Admin\AdminListingReportController;
 use App\Http\Controllers\Api\Admin\AdminListingReviewController;
 use App\Http\Controllers\Api\Support\FaqController;
 use App\Http\Controllers\Api\Support\FaqCategoryController;
