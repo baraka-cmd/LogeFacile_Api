@@ -76,6 +76,9 @@ class OwnerVerificationDocumentService
         }
 
         $disk = (string) config('owner_verification.disk', 'local');
+        if ($disk === 'public') {
+            throw new \RuntimeException('Le stockage public est interdit pour les justificatifs de vérification.');
+        }
         $scanStatus = $this->scanner->scan($file->getRealPath());
         $key = 'owner-verifications/' . $case->id . '/' . Str::uuid()->toString();
         $extension = match ($mime) {
