@@ -64,7 +64,12 @@ class VisitDisputeController extends Controller
         abort_unless(in_array($request->user()->id, [$dispute->visit->tenant_id, $dispute->visit->owner_id], true), 403);
         $messages = $dispute->messages()->where(function ($q) use ($request) {
             $q->where('sender_id', $request->user()->id)->orWhere('recipient_id', $request->user()->id);
-        })->with(['sender', 'recipient'])->get();
+        })->get()->map(fn ($m) => [
+            'id' => $m->id, 'sender_id' => $m->sender_id, 'recipient_id' => $m->recipient_id,
+            'message_type' => $m->message_type, 'body' => $m->body,
+            'response_due_at' => $m->response_due_at?->toISOString(),
+            'responded_at' => $m->responded_at?->toISOString(), 'created_at' => $m->created_at?->toISOString(),
+        ])->values();
         return response()->json(['success' => true, 'data' => $messages]);
     }
 
@@ -82,6 +87,10 @@ class VisitDisputeController extends Controller
             'file' => ['required', 'file', 'max:10240', 'mimes:jpg,jpeg,png,pdf,txt'],
         ]);
         $evidence = $this->disputes->addEvidence($dispute, $request->user(), $data['file']);
-        return response()->json(['success' => true, 'data' => $evidence], 201);
+        return response()->json(['success' => true, 'data' => [
+            'id' => $evidence->id, 'original_name' => $evidence->original_name,
+            'mime_type' => $evidence->mime_type, 'size' => $evidence->size,
+            'created_at' => $evidence->created_at?->toISOString(),
+        ]], 201);
     }
 }
