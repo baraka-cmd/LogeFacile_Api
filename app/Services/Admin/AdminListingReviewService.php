@@ -303,7 +303,7 @@ class AdminListingReviewService
                 $this->notifications->notifyListingReviewModerated(
                     $result['review'],
                     $result['review']->status,
-                    $reportId,
+                    (int) $result['event']->id,
                 );
             } catch (\Throwable $exception) {
                 Log::warning('listing_review.report_moderation_notification_failed', [
