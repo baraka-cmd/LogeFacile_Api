@@ -88,6 +88,10 @@ class AdminGovernanceWorkflowTest extends TestCase
             'requires_acceptance' => true,
         ])->assertCreated()->json('data');
 
+        $this->getJson('/api/v1/admin/legal-documents')
+            ->assertOk()
+            ->assertJsonPath('data.data.0.requires_acceptance', true);
+
         $this->postJson("/api/v1/admin/legal-documents/{$document['id']}/submit-review")
             ->assertOk()
             ->assertJsonPath('data.status', 'in_review');
