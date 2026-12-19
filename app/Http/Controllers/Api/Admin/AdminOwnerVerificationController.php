@@ -421,8 +421,9 @@ class AdminOwnerVerificationController extends Controller
             'submitted_at' => $case->submitted_at?->toIso8601String(),
             'review_started_at' => $case->review_started_at?->toIso8601String(),
             'decided_at' => $case->decided_at?->toIso8601String(),
-            'last_activity_at' => $case->events_max_created_at?->toIso8601String()
-                ?? $case->updated_at?->toIso8601String(),
+            'last_activity_at' => $case->events_max_created_at
+                ? \Illuminate\Support\Carbon::parse($case->events_max_created_at)->toIso8601String()
+                : $case->updated_at?->toIso8601String(),
             'decision_reason' => $case->decision_reason,
             'assigned_agent' => $case->assignedAgent ? [
                 'id' => $case->assignedAgent->id,
