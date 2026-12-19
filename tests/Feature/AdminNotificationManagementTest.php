@@ -12,6 +12,7 @@ use App\Services\Notification\AdminNotificationCampaignService;
 use App\Services\Notification\CampaignAudienceService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Artisan;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
