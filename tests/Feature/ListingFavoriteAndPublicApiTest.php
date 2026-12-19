@@ -116,6 +116,53 @@ class ListingFavoriteAndPublicApiTest extends TestCase
             ->assertJsonPath('data.0.title', 'Maison propriétaire historique');
     }
 
+
+    public function test_admin_deactivation_hides_owner_listings_without_unpublishing_them(): void
+    {
+        $listing = Listing::create([
+            'owner_id' => $this->owner->id,
+            'title' => 'Maison du propriétaire',
+            'neighborhood' => 'Himbi',
+            'monthly_rent' => 180,
+            'currency' => 'USD',
+            'bedrooms' => 2,
+            'description' => 'Logement publié avant la désactivation.',
+            'status' => 'published',
+            'availability_status' => 'available',
+        ]);
+
+        $adminRole = Role::firstOrCreate(
+            ['name' => 'admin'],
+            ['display_name' => 'Administrateur', 'is_active' => true],
+        );
+        $admin = User::factory()->create(['is_active' => true, 'account_status' => 'active']);
+        $admin->roles()->attach($adminRole);
+
+        $this->getJson('/api/v1/annonces')
+            ->assertOk()
+            ->assertJsonCount(1, 'data');
+
+        Sanctum::actingAs($admin);
+        $this->postJson('/api/v1/admin/users/'.$this->owner->id.'/deactivate')
+            ->assertOk();
+
+        $this->getJson('/api/v1/annonces')
+            ->assertOk()
+            ->assertJsonCount(0, 'data');
+        $this->assertDatabaseHas('listings', [
+            'id' => $listing->id,
+            'status' => 'published',
+            'availability_status' => 'available',
+        ]);
+
+        $this->postJson('/api/v1/admin/users/'.$this->owner->id.'/activate')
+            ->assertOk();
+
+        $this->getJson('/api/v1/annonces')
+            ->assertOk()
+            ->assertJsonCount(1, 'data');
+    }
+
     public function test_public_owners_group_visible_homes_and_hide_owners_without_available_listings(): void
     {
         $ownerRole = Role::firstOrCreate(
