@@ -393,6 +393,49 @@ class AdminNotificationManagementTest extends TestCase
     }
 
 
+
+    public function test_campaign_recipient_data_requires_dedicated_permission(): void
+    {
+        $viewer = $this->createStaff(['admin.notifications.campaigns.view']);
+        $recipientViewer = $this->createStaff([
+            'admin.notifications.campaigns.view',
+            'admin.notifications.campaigns.view_recipients',
+        ]);
+        $tenant = User::create([
+            'name' => 'Locataire destinataire',
+            'email' => 'recipient-view@logefacile.test',
+            'password' => 'password',
+            'is_active' => true,
+            'account_status' => 'active',
+        ]);
+        $campaign = NotificationCampaign::create([
+            'name' => 'Campagne destinataires',
+            'title' => 'Information',
+            'body' => 'Message.',
+            'audience' => 'tenant',
+            'channels' => ['in_app'],
+            'status' => 'sent',
+        ]);
+        DB::table('notification_campaign_deliveries')->insert([
+            'campaign_id' => $campaign->id,
+            'user_id' => $tenant->id,
+            'status' => 'sent',
+            'attempts' => 1,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        Sanctum::actingAs($viewer);
+        $this->getJson("/api/v1/admin/notifications/campaigns/{$campaign->id}/recipients")
+            ->assertForbidden();
+
+        Sanctum::actingAs($recipientViewer);
+        $this->getJson("/api/v1/admin/notifications/campaigns/{$campaign->id}/recipients?channel=in_app")
+            ->assertOk()
+            ->assertJsonPath('data.data.0.channel', 'in_app')
+            ->assertJsonPath('data.data.0.user.name', 'Locataire destinataire');
+    }
+
     public function test_campaign_list_uses_server_side_pagination_and_search(): void
     {
         $viewer = $this->createStaff(['admin.notifications.campaigns.view']);
