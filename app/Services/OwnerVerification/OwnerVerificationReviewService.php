@@ -252,7 +252,7 @@ class OwnerVerificationReviewService
 
     private function assertOwner(OwnerVerificationCase $case, User $owner): void
     {
-        if ((int) $case->owner_id !== (int) $owner->id || !$owner->hasRole('owner')) {
+        if ((int) $case->owner_id !== (int) $owner->id || !$owner->hasRole(['owner', 'seller'])) {
             $this->recordSecurityEvent($owner, 'owner_verification_case_access_denied', [
                 'case_id' => $case->id,
                 'reason' => 'owner_mismatch',
