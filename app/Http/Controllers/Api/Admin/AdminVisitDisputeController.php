@@ -151,6 +151,8 @@ class AdminVisitDisputeController extends Controller
             'opened_by' => $dispute->opened_by, 'opener_name' => $dispute->opener?->name,
             'assigned_to' => $dispute->assigned_to,
             'assignee_name' => $dispute->assignee?->name,
+            'escalated_to' => $dispute->escalated_to,
+            'escalated_to_name' => $dispute->escalatedTo?->name,
             'resolution_type' => $dispute->resolution_type,
             'resolution_reason' => $dispute->resolution_reason,
             'resolved_by' => $dispute->resolved_by, 'resolved_at' => $dispute->resolved_at?->toISOString(),
@@ -290,6 +292,28 @@ class AdminVisitDisputeController extends Controller
         ]]);
     }
 
+    public function escalationRecipients(Request $request): JsonResponse
+    {
+        abort_unless(
+            $request->user()->isAdmin()
+                || $request->user()->hasAnyPermission(['admin.visit_disputes.escalate']),
+            403
+        );
+
+        $recipients = User::query()
+            ->whereKeyNot($request->user()->id)
+            ->where('is_active', true)
+            ->where('account_status', 'active')
+            ->whereHas('roles', fn ($query) => $query->where('name', 'admin'))
+            ->orderBy('name')
+            ->get(['id', 'name'])
+            ->filter(fn (User $user) => $user->isAdmin() && $user->canAccessApplication())
+            ->values()
+            ->map(fn (User $user) => ['id' => $user->id, 'name' => $user->name]);
+
+        return response()->json(['success' => true, 'data' => $recipients]);
+    }
+
     public function escalate(Request $request, VisitDispute $dispute): JsonResponse
     {
         Gate::authorize('escalate', $dispute);
@@ -300,7 +324,9 @@ class AdminVisitDisputeController extends Controller
         $recipient = User::findOrFail($data['recipient_id']);
         $result = $this->disputes->escalate($dispute, $request->user(), $recipient, $data['reason']);
         return response()->json(['success' => true, 'data' => [
-            'id' => $result->id, 'status' => $result->status, 'escalated_to' => $result->escalated_to,
+            'id' => $result->id, 'status' => $result->status,
+            'escalated_to' => $result->escalated_to,
+            'escalated_to_name' => $result->escalatedTo?->name,
         ]]);
     }
 
