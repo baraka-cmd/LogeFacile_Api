@@ -89,8 +89,9 @@ class AdminLogeFacileTest extends TestCase
 
     public function test_staff_with_listing_moderation_permission_can_moderate_without_admin_role(): void
     {
-        $ownerRole = Role::create([
-            'name' => 'owner',
+        $ownerRole = Role::firstOrCreate(
+            ['name' => 'owner'],
+            [
             'display_name' => 'Propriétaire',
             'is_active' => true,
         ]);
