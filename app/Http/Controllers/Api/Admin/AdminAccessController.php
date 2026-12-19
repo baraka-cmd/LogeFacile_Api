@@ -442,7 +442,7 @@ class AdminAccessController extends Controller
             $rules['slug'] = ['required', 'string', 'alpha_dash', 'max:40'];
         } else {
             $rules['is_active'] = ['required', 'boolean'];
-            $rules['expected_version'] = ['required', 'integer', 'min:1'];
+            $rules['expected_version'] = ['required', 'integer', 'min:0'];
         }
 
         return $request->validate($rules);
