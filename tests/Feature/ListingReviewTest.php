@@ -6,6 +6,7 @@ use App\Models\Listing;
 use App\Models\ListingReview;
 use App\Models\ListingReviewImage;
 use App\Models\ListingReviewReport;
+use App\Models\OwnerVerification\OwnerVerificationCase;
 use App\Models\Admin\AdminLog;
 use App\Models\User;
 use App\Models\User\Role;
@@ -47,6 +48,17 @@ class ListingReviewTest extends TestCase
         $this->tenant->roles()->attach($tenantRole);
         $this->otherTenant = User::factory()->create(['is_active' => true]);
         $this->otherTenant->roles()->attach($tenantRole);
+
+        foreach ([$this->owner, $this->otherOwner] as $verifiedOwner) {
+            OwnerVerificationCase::create([
+                'owner_id' => $verifiedOwner->id,
+                'reference' => 'OV-REVIEW-' . $verifiedOwner->id,
+                'representation_type' => 'owner',
+                'status' => 'approved',
+                'identity_status' => 'verified',
+                'authority_status' => 'verified',
+            ]);
+        }
 
         $this->listing = $this->makeListing($this->owner, 'Maison Himbi');
         $this->otherListing = $this->makeListing($this->otherOwner, 'Appartement Katindo');
