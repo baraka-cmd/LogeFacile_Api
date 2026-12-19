@@ -247,7 +247,7 @@ class AdminSettingsCenterTest extends TestCase
                 UploadedFile::fake()->create('extra.jpg', 20, 'image/jpeg'),
             );
             $this->fail('La limite configurée aurait dû refuser la deuxième photo.');
-        } catch (\\Illuminate\\Validation\\ValidationException $exception) {
+        } catch (\Illuminate\Validation\ValidationException $exception) {
             $this->assertArrayHasKey('photo', $exception->errors());
         }
 
