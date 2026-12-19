@@ -45,7 +45,7 @@ class AdminVisitController extends Controller
         ]);
         return response()->json([
             'success' => true,
-            'data' => (new AdminVisitResource($this->visits->find($visit)))->resolve(request()),
+            'data' => (new AdminVisitResource($this->visits->find($visit, request()->user())))->resolve(request()),
         ]);
     }
 
