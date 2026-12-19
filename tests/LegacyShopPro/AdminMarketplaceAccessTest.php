@@ -42,6 +42,15 @@ class AdminMarketplaceAccessTest extends TestCase
             'is_system' => true,
         ]);
 
+        $staffRole = Role::firstOrCreate(
+            ['name' => 'admin_staff'],
+            [
+                'display_name' => 'Personnel administratif',
+                'level' => 80,
+                'is_active' => true,
+                'is_system' => true,
+            ]
+        );
         Sanctum::actingAs($this->createAdmin());
 
         $this->getJson('/api/v1/admin/access/permissions')
@@ -58,6 +67,7 @@ class AdminMarketplaceAccessTest extends TestCase
 
         $this->putJson('/api/v1/admin/access/staff-role/permissions', [
             'permission_names' => ['admin.users.manage_permissions'],
+            'expected_version' => (int) $staffRole->lock_version,
         ])->assertUnprocessable()
             ->assertJsonValidationErrors('permission_names.0');
     }
@@ -407,6 +417,7 @@ class AdminMarketplaceAccessTest extends TestCase
             'description' => null,
             'permission_names' => ['admin.sellers.view'],
             'is_active' => false,
+            'expected_version' => (int) $role->lock_version,
         ])->assertOk();
 
         $this->assertFalse($staff->fresh()->hasPermission('admin.sellers.view'));
