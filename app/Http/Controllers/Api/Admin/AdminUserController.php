@@ -243,7 +243,7 @@ class AdminUserController extends Controller
 
                 return $user->load(['roles', 'profile']);
             });
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             if ($avatarPath) {
                 Storage::disk('public')->delete($avatarPath);
             }
@@ -253,7 +253,7 @@ class AdminUserController extends Controller
         $resetLinkStatus = 'not_sent';
         try {
             $resetLinkStatus = Password::sendResetLink(['email' => $user->email]);
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             report($exception);
         }
 
@@ -369,7 +369,7 @@ class AdminUserController extends Controller
                     'country' => $profile->country,
                 ]);
             });
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             if ($newAvatar) {
                 Storage::disk('public')->delete($newAvatar);
             }
