@@ -284,6 +284,11 @@ class AdminListingModerationTest extends TestCase
 
         $this->putJson("/api/v1/owner/listings/{$listing->id}", [
             'title' => 'Titre immobilier corrigé',
+            'property_type' => 'villa',
+            'neighborhood' => 'Himbi',
+            'monthly_rent' => 360,
+            'currency' => 'USD',
+            'bedrooms' => 3,
             'description' => 'Description corrigée après une modification du propriétaire.',
         ])->assertOk();
 
