@@ -36,9 +36,27 @@ class VisitDisputeController extends Controller
     public function participantShow(Request $request, VisitDispute $dispute): JsonResponse
     {
         abort_unless(in_array($request->user()->id, [$dispute->visit->tenant_id, $dispute->visit->owner_id], true), 403);
-        return response()->json(['success' => true, 'data' => $dispute->load(['visit.listing', 'messages' => fn ($q) => $q->where(function ($w) use ($request) {
-            $w->where('sender_id', $request->user()->id)->orWhere('recipient_id', $request->user()->id);
-        }), 'evidences'])]);
+        $messages = $dispute->messages()->where(function ($q) use ($request) {
+            $q->where('sender_id', $request->user()->id)->orWhere('recipient_id', $request->user()->id);
+        })->with(['sender', 'recipient'])->get();
+        return response()->json(['success' => true, 'data' => [
+            'id' => $dispute->id, 'visit_id' => $dispute->visit_id,
+            'category' => $dispute->category, 'description' => $dispute->description,
+            'status' => $dispute->status, 'resolution_type' => $dispute->resolution_type,
+            'resolution_reason' => $dispute->resolution_reason,
+            'created_at' => $dispute->created_at?->toISOString(),
+            'messages' => $messages->map(fn ($m) => [
+                'id' => $m->id, 'sender_id' => $m->sender_id, 'recipient_id' => $m->recipient_id,
+                'message_type' => $m->message_type, 'body' => $m->body,
+                'response_due_at' => $m->response_due_at?->toISOString(),
+                'responded_at' => $m->responded_at?->toISOString(), 'created_at' => $m->created_at?->toISOString(),
+            ])->values(),
+            'evidences' => $dispute->evidences()->get()->map(fn ($e) => [
+                'id' => $e->id, 'original_name' => $e->original_name,
+                'mime_type' => $e->mime_type, 'size' => $e->size,
+                'created_at' => $e->created_at?->toISOString(),
+            ])->values(),
+        ]]);
     }
 
     public function participantMessages(Request $request, VisitDispute $dispute): JsonResponse
