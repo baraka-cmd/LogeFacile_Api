@@ -65,6 +65,66 @@ class AdminPermissionCatalogTest extends TestCase
         $this->assertSame([], $missing, 'Le seeder ne crée pas toutes les permissions du catalogue.');
     }
 
+    public function test_last_active_administrator_and_configured_root_are_protected(): void
+    {
+        $actor = $this->createAdmin();
+        $lastOtherAdmin = $this->createAdmin();
+
+        Sanctum::actingAs($actor);
+
+        $this->deleteJson("/api/v1/admin/users/{$lastOtherAdmin->id}")
+            ->assertOk();
+        $this->assertSoftDeleted('users', ['id' => $lastOtherAdmin->id]);
+
+        $this->deleteJson("/api/v1/admin/users/{$actor->id}")
+            ->assertUnprocessable();
+
+        $activeAdminCount = User::query()
+            ->where('is_active', true)
+            ->where('account_status', 'active')
+            ->whereHas('roles', fn ($query) => $query
+                ->where('name', 'admin')
+                ->where('is_active', true))
+            ->count();
+        $this->assertSame(1, $activeAdminCount);
+
+        $anotherAdmin = $this->createAdmin();
+        $rootAdmin = $this->createAdmin();
+        config(['app.admin_root_user_id' => $rootAdmin->id]);
+        Sanctum::actingAs($anotherAdmin);
+
+        $this->deleteJson("/api/v1/admin/users/{$rootAdmin->id}")
+            ->assertForbidden();
+        $this->assertDatabaseHas('users', [
+            'id' => $rootAdmin->id,
+            'is_active' => true,
+            'account_status' => 'active',
+        ]);
+    }
+
+    public function test_active_admin_bypasses_known_permissions_but_not_unknown_routes(): void
+    {
+        $admin = $this->createAdmin();
+
+        $this->assertSame(200, $this->runPanelCheck(
+            $admin,
+            '/api/v1/admin/dashboard',
+        )->getStatusCode());
+        $this->assertSame(403, $this->runPanelCheck(
+            $admin,
+            '/api/v1/admin/unregistered-module',
+        )->getStatusCode());
+
+        $inactiveAdmin = $this->createAdmin([
+            'is_active' => false,
+            'account_status' => 'suspended',
+        ]);
+        $this->assertSame(403, $this->runPanelCheck(
+            $inactiveAdmin,
+            '/api/v1/admin/dashboard',
+        )->getStatusCode());
+    }
+
     public function test_dashboard_uses_canonical_permission_and_keeps_legacy_reports_fallback(): void
     {
         $canonical = $this->createStaffWithPermission('admin.dashboard.view');
@@ -406,7 +466,7 @@ class AdminPermissionCatalogTest extends TestCase
             'description' => 'Permissions historiques conservées',
             'is_active' => true,
             'permission_names' => ['admin.listings.view'],
-            'expected_version' => (int) $role->lock_version,
+            'expected_version' => (int) $role->fresh()->lock_version,
         ])->assertOk();
 
         $this->assertDatabaseHas('permission_role', [
