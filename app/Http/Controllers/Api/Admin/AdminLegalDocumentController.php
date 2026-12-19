@@ -205,6 +205,7 @@ class AdminLegalDocumentController extends Controller
                 'status' => 'in_review',
                 'reviewed_by' => null,
                 'reviewed_at' => null,
+                'review_note' => null,
             ]);
             $this->logChange($request, 'submit_legal_document_for_review', $document, [
                 'status' => 'draft',
