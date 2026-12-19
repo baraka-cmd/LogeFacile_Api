@@ -503,7 +503,7 @@ class AdminReportService
 
     private function userRows(array $f, string $from, string $to, int $page, int $perPage)
     {
-        $query = User::query()->with(['roles' => fn (Builder $q) => $q->where('roles.is_active', true)->select(['roles.id', 'roles.name'])])
+        $query = User::query()->with(['roles' => fn ($q) => $q->where('roles.is_active', true)->select(['roles.id', 'roles.name'])])
             ->select(['id', 'account_status', 'is_active', 'suspended_at', 'banned_at', 'created_at'])
             ->where('created_at', '>=', $from)->where('created_at', '<', $to);
         if (($f['role'] ?? null) === 'owner') $query->whereHas('roles', fn (Builder $q) => $q->where('roles.name', 'owner')->where('roles.is_active', true));
