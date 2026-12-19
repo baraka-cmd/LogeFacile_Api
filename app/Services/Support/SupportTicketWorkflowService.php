@@ -7,6 +7,7 @@ use App\Models\Support\SupportTicket;
 use App\Models\User;
 use App\Services\NotificationService;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Symfony\Component\HttpFoundation\Response;
 
 class SupportTicketWorkflowService
@@ -26,6 +27,7 @@ class SupportTicketWorkflowService
         $oldStatus = null;
         $ticket = DB::transaction(function () use ($actor, $ticketId, $agentId, &$oldStatus) {
             $ticket = SupportTicket::query()->lockForUpdate()->findOrFail($ticketId);
+            Gate::forUser($actor)->authorize('assign', $ticket);
             abort_if(in_array($ticket->status, ['resolved', 'closed'], true), Response::HTTP_CONFLICT, 'Un ticket résolu ou fermé doit être rouvert avant réaffectation.');
 
             $agent = $agentId === null ? null : User::query()->findOrFail($agentId);
@@ -79,6 +81,7 @@ class SupportTicketWorkflowService
     {
         return DB::transaction(function () use ($actor, $ticketId, $priority, $reason) {
             $ticket = SupportTicket::query()->lockForUpdate()->findOrFail($ticketId);
+            Gate::forUser($actor)->authorize('changePriority', $ticket);
             if ($ticket->category === 'fraud_suspicion' && $priority !== 'urgent') {
                 abort(Response::HTTP_UNPROCESSABLE_ENTITY, 'Un signalement de fraude doit conserver la priorité urgente.');
             }
@@ -104,6 +107,7 @@ class SupportTicketWorkflowService
         $oldStatus = null;
         $ticket = DB::transaction(function () use ($actor, $ticketId, $newStatus, $reason, &$oldStatus) {
             $ticket = SupportTicket::query()->lockForUpdate()->findOrFail($ticketId);
+            Gate::forUser($actor)->authorize('changeStatus', $ticket);
             $oldStatus = $ticket->status;
 
             if ($oldStatus === $newStatus) {
