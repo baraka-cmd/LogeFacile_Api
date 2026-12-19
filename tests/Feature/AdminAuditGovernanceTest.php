@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Admin\AdminLog;
+use App\Models\Admin\Setting;
 use App\Models\User;
 use App\Models\User\Role;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -220,6 +221,42 @@ class AdminAuditGovernanceTest extends TestCase
             'user_id' => $user->id,
             'event_type' => 'admin_access_denied',
         ]);
+    }
+
+    public function test_setting_changes_use_the_central_audit_service_with_actor_and_target_context(): void
+    {
+        $admin = $this->createAdmin();
+        $setting = Setting::query()->updateOrCreate(
+            ['key' => 'site_name'],
+            [
+                'value' => 'Ancien nom',
+                'group' => 'general',
+                'type' => 'string',
+                'is_public' => true,
+                'is_active' => true,
+            ],
+        );
+
+        Sanctum::actingAs($admin);
+
+        $this->putJson('/api/v1/admin/settings/site_name', [
+            'value' => 'LogeFacile',
+        ])->assertOk()
+            ->assertJsonPath('data.setting.value', 'LogeFacile');
+
+        $log = AdminLog::query()
+            ->where('action', 'update_setting')
+            ->where('target_id', (string) $setting->id)
+            ->latest('id')
+            ->firstOrFail();
+
+        $this->assertSame('settings', $log->module);
+        $this->assertSame(Setting::class, $log->target_type);
+        $this->assertSame('Ancien nom', $log->old_data['value']);
+        $this->assertSame('LogeFacile', $log->new_data['value']);
+        $this->assertSame($admin->name, $log->actor_name_snapshot);
+        $this->assertSame('admin', $log->actor_role_snapshot);
+        $this->assertNotEmpty($log->correlation_id);
     }
 
     private function createAdmin(): User
