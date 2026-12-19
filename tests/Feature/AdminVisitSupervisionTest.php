@@ -117,6 +117,43 @@ class AdminVisitSupervisionTest extends TestCase
         $this->getJson('/api/v1/visit-disputes/'.$disputeId)->assertForbidden();
     }
 
+    public function test_participant_cannot_read_private_messages_sent_to_the_other_participant(): void
+    {
+        $dispute = VisitDispute::create([
+            'visit_id' => $this->visit->id,
+            'opened_by' => $this->tenant->id,
+            'subject_type' => 'participant',
+            'subject_user_id' => $this->owner->id,
+            'category' => 'completion_contested',
+            'description' => 'Le locataire conteste la déclaration de fin de visite.',
+            'status' => 'awaiting_response',
+        ]);
+        $staff = $this->staff(['admin.visit_disputes.view']);
+        VisitDisputeMessage::create([
+            'dispute_id' => $dispute->id,
+            'sender_id' => $staff->id,
+            'recipient_id' => $this->tenant->id,
+            'message_type' => 'request',
+            'visibility' => 'recipient',
+            'body' => 'Veuillez expliquer les circonstances de cette visite.',
+            'created_at' => now(),
+        ]);
+        VisitDisputeMessage::create([
+            'dispute_id' => $dispute->id,
+            'sender_id' => $this->tenant->id,
+            'recipient_id' => $staff->id,
+            'message_type' => 'response',
+            'visibility' => 'recipient',
+            'body' => 'Je n’ai pas participé à cette visite.',
+            'created_at' => now(),
+        ]);
+
+        Sanctum::actingAs($this->owner);
+        $this->getJson('/api/v1/visit-disputes/'.$dispute->id)
+            ->assertOk()
+            ->assertJsonPath('data.messages', []);
+    }
+
     public function test_admin_dispute_messages_require_the_dispute_view_permission(): void
     {
         $dispute = VisitDispute::create([
