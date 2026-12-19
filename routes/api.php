@@ -409,6 +409,16 @@ Route::prefix('v1/admin')->middleware(['auth:sanctum', 'user.active', 'admin.pan
 
     Route::get('/dashboard', [AdminDashboardController::class, 'index']);
 
+    // Rapports immobiliers LogeFacile : séparés des anciennes routes commerciales.
+    Route::prefix('reports')->group(function () {
+        Route::get('/overview', [AdminReportController::class, 'overview']);
+        Route::get('/users', [AdminReportController::class, 'users']);
+        Route::get('/listings', [AdminReportController::class, 'listings']);
+        Route::get('/visits', [AdminReportController::class, 'visits']);
+        Route::get('/reviews', [AdminReportController::class, 'reviews']);
+        Route::get('/support', [AdminReportController::class, 'support']);
+    });
+
     Route::prefix('annonces')->group(function () {
         Route::get('/', [AdminListingController::class, 'index']);
         Route::get('/{listing}', [AdminListingController::class, 'show']);
