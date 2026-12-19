@@ -4,889 +4,328 @@ namespace App\Http\Controllers\Api\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\Support\Notification;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Symfony\Component\HttpFoundation\Response;
 
 class AdminNotificationController extends Controller
 {
-    /**
-     * Récupérer la liste paginée des notifications.
-     *
-     * Endpoint : GET /api/v1/admin/notifications
-     *
-     * @param Request $request
-     * @return \Illuminate\Http\JsonResponse
-     */
-    public function index(Request $request)
+    public function index(Request $request): JsonResponse
     {
-        try {
-            $perPage = $request->query('per_page', 20);
-            $page = $request->query('page', 1);
-
-            $query = Notification::orderByDesc('created_at');
-
-            // Filtres
-            if ($request->has('type') && !empty($request->query('type'))) {
-                $query->where('type', $request->query('type'));
-            }
-
-            if ($request->has('priority') && !empty($request->query('priority'))) {
-                $query->where('priority', $request->query('priority'));
-            }
-
-            if ($request->has('is_read')) {
-                $query->where('is_read', $request->query('is_read') == 'true');
-            }
-
-            if ($request->has('is_archived')) {
-                $query->where('is_archived', $request->query('is_archived') == 'true');
-            }
-
-            if ($request->has('search') && !empty($request->query('search'))) {
-                $search = $request->query('search');
-                $query->where(function ($q) use ($search) {
-                    $q->where('title', 'LIKE', "%{$search}%")
-                      ->orWhere('body', 'LIKE', "%{$search}%");
-                });
-            }
-
-            // Tri
-            $sortBy = $request->query('sort_by', 'created_at');
-            $sortDirection = $request->query('sort_direction', 'desc');
-            $query->orderBy($sortBy, $sortDirection);
-
-            $notifications = $query->paginate($perPage, ['*'], 'page', $page);
-
-            $data = $notifications->map(function ($notification) {
-                return $this->formatNotification($notification);
-            });
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Notifications récupérées avec succès',
-                'data' => $data,
-                'pagination' => [
-                    'total' => $notifications->total(),
-                    'count' => $notifications->count(),
-                    'per_page' => $notifications->perPage(),
-                    'current_page' => $notifications->currentPage(),
-                    'last_page' => $notifications->lastPage(),
-                    'has_more' => $notifications->hasMorePages(),
-                ],
-            ], 200);
-
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors de la récupération des notifications',
-                'error' => $e->getMessage(),
-            ], 500);
+        $this->authorizeNotifications($request);
+        $filters = $request->validate([
+            'type' => ['nullable', 'string', 'max:80'],
+            'priority' => ['nullable', Rule::in(['low', 'normal', 'medium', 'high', 'urgent'])],
+            'is_read' => ['nullable', 'boolean'],
+            'is_archived' => ['nullable', 'boolean'],
+            'search' => ['nullable', 'string', 'max:120'],
+            'sort_by' => ['nullable', Rule::in(['created_at', 'updated_at', 'read_at'])],
+            'sort_direction' => ['nullable', Rule::in(['asc', 'desc'])],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
+            'page' => ['nullable', 'integer', 'min:1'],
+        ]);
+        $query = $this->forActor($request);
+        if (isset($filters['priority'])) $query->where('priority', $filters['priority']);
+        if (isset($filters['type'])) {
+            $targetType = match ($filters['type']) {
+                'visit' => 'visit',
+                'listing' => 'listing',
+                'support' => 'support_ticket',
+                'review_report' => 'listing_review_report',
+                default => null,
+            };
+            $targetType
+                ? $query->where('target_type', $targetType)
+                : $query->where('type', $filters['type']);
         }
+        if (array_key_exists('is_read', $filters)) $query->where('is_read', $filters['is_read']);
+        if (array_key_exists('is_archived', $filters) && $this->hasColumn('is_archived')) {
+            $query->where('is_archived', $filters['is_archived']);
+        }
+        if (!empty($filters['search'])) {
+            $term = '%'.addcslashes($filters['search'], '%_\\').'%';
+            $query->where(fn ($q) => $q->where('title', 'like', $term)->orWhere('body', 'like', $term));
+        }
+        $sort = $filters['sort_by'] ?? 'created_at';
+        $direction = $filters['sort_direction'] ?? 'desc';
+        $page = $query->orderBy($sort, $direction)->paginate($filters['per_page'] ?? 20);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Notifications administratives récupérées.',
+            'data' => $page->getCollection()->map(fn ($notification) => $this->formatNotification($notification)),
+            'pagination' => [
+                'total' => $page->total(), 'count' => $page->count(),
+                'per_page' => $page->perPage(), 'current_page' => $page->currentPage(),
+                'last_page' => $page->lastPage(), 'has_more' => $page->hasMorePages(),
+            ],
+        ]);
     }
 
-    /**
-     * Récupérer les détails d'une notification.
-     *
-     * Endpoint : GET /api/v1/admin/notifications/{id}
-     */
-    public function show($id)
+    public function show(Request $request, int $id): JsonResponse
     {
-        try {
-            $notification = Notification::find($id);
-
-            if (!$notification) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Notification introuvable',
-                ], 404);
-            }
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Notification récupérée avec succès',
-                'data' => $this->formatNotification($notification),
-            ], 200);
-
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors de la récupération de la notification',
-                'error' => $e->getMessage(),
-            ], 500);
-        }
+        $this->authorizeNotifications($request);
+        $notification = $this->forActor($request)->whereKey($id)->firstOrFail();
+        return response()->json(['success' => true, 'data' => $this->formatNotification($notification)]);
     }
 
-    /**
-     * Récupérer les notifications non lues.
-     *
-     * Endpoint : GET /api/v1/admin/notifications/unread
-     */
-    public function unread(Request $request)
+    public function unread(Request $request): JsonResponse
     {
-        try {
-            $perPage = $request->query('per_page', 20);
-
-            $notifications = Notification::where('is_read', false)
-                ->where('is_archived', false)
-                ->orderByDesc('created_at')
-                ->paginate($perPage);
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Notifications non lues récupérées',
-                'data' => $notifications->items(),
-                'pagination' => [
-                    'total' => $notifications->total(),
-                    'count' => $notifications->count(),
-                    'per_page' => $notifications->perPage(),
-                    'current_page' => $notifications->currentPage(),
-                    'last_page' => $notifications->lastPage(),
-                    'has_more' => $notifications->hasMorePages(),
-                ],
-            ], 200);
-
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors de la récupération des notifications non lues',
-                'error' => $e->getMessage(),
-            ], 500);
-        }
+        $request->merge(['is_read' => false, 'is_archived' => false]);
+        return $this->index($request);
     }
 
-    /**
-     * Récupérer les notifications lues.
-     *
-     * Endpoint : GET /api/v1/admin/notifications/read
-     */
-    public function read(Request $request)
+    public function read(Request $request): JsonResponse
     {
-        try {
-            $perPage = $request->query('per_page', 20);
-
-            $notifications = Notification::where('is_read', true)
-                ->orderByDesc('created_at')
-                ->paginate($perPage);
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Notifications lues récupérées',
-                'data' => $notifications->items(),
-            ], 200);
-
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors de la récupération des notifications lues',
-                'error' => $e->getMessage(),
-            ], 500);
-        }
+        $request->merge(['is_read' => true]);
+        return $this->index($request);
     }
 
-    /**
-     * Récupérer les notifications archivées.
-     *
-     * Endpoint : GET /api/v1/admin/notifications/archived
-     */
-    public function archived(Request $request)
+    public function archived(Request $request): JsonResponse
     {
-        try {
-            $perPage = $request->query('per_page', 20);
-
-            $notifications = Notification::where('is_archived', true)
-                ->orderByDesc('archived_at')
-                ->paginate($perPage);
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Notifications archivées récupérées',
-                'data' => $notifications->items(),
-            ], 200);
-
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors de la récupération des notifications archivées',
-                'error' => $e->getMessage(),
-            ], 500);
-        }
+        $this->authorizeNotifications($request);
+        abort_unless($this->hasColumn('is_archived'), Response::HTTP_NOT_IMPLEMENTED,
+            'L’archivage n’est pas disponible sur ce schéma.');
+        $page = $this->forActor($request)->where('is_archived', true)
+            ->latest('created_at')->paginate(min(max((int) $request->query('per_page', 20), 1), 100));
+        return $this->paginatedResponse($page);
     }
 
-    /**
-     * Récupérer les notifications urgentes.
-     *
-     * Endpoint : GET /api/v1/admin/notifications/urgent
-     */
-    public function urgent()
+    public function urgent(Request $request): JsonResponse
     {
-        try {
-            $notifications = Notification::where('priority', 'urgent')
-                ->where('is_read', false)
-                ->orderByDesc('created_at')
-                ->get();
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Notifications urgentes récupérées',
-                'data' => $notifications->map(function ($n) {
-                    return $this->formatNotification($n);
-                }),
-            ], 200);
-
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors de la récupération des notifications urgentes',
-                'error' => $e->getMessage(),
-            ], 500);
-        }
+        $this->authorizeNotifications($request);
+        $query = $this->forActor($request)->where('is_read', false);
+        if ($this->hasColumn('priority')) $query->where('priority', 'urgent');
+        else $query->where('type', 'support_urgent');
+        return response()->json(['success' => true, 'data' => $query->latest()->limit(100)->get()
+            ->map(fn ($n) => $this->formatNotification($n))]);
     }
 
-    /**
-     * Récupérer les notifications de haute priorité.
-     *
-     * Endpoint : GET /api/v1/admin/notifications/high-priority
-     */
-    public function highPriority()
+    public function highPriority(Request $request): JsonResponse
     {
-        try {
-            $notifications = Notification::whereIn('priority', ['high', 'urgent'])
-                ->where('is_read', false)
-                ->orderByDesc('created_at')
-                ->get();
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Notifications prioritaires récupérées',
-                'data' => $notifications->map(function ($n) {
-                    return $this->formatNotification($n);
-                }),
-            ], 200);
-
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors de la récupération des notifications prioritaires',
-                'error' => $e->getMessage(),
-            ], 500);
-        }
+        $this->authorizeNotifications($request);
+        $query = $this->forActor($request)->where('is_read', false);
+        if ($this->hasColumn('priority')) $query->whereIn('priority', ['high', 'urgent']);
+        else $query->whereIn('type', ['support_urgent', 'system']);
+        return response()->json(['success' => true, 'data' => $query->latest()->limit(100)->get()
+            ->map(fn ($n) => $this->formatNotification($n))]);
     }
 
-    /**
-     * Récupérer les notifications par type.
-     *
-     * Endpoint : GET /api/v1/admin/notifications/by-type/{type}
-     */
-    public function byType($type)
+    public function byType(Request $request, string $type): JsonResponse
     {
-        try {
-            $notifications = Notification::where('type', $type)
-                ->orderByDesc('created_at')
-                ->get();
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Notifications par type récupérées',
-                'data' => $notifications->map(function ($n) {
-                    return $this->formatNotification($n);
-                }),
-            ], 200);
-
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors de la récupération des notifications par type',
-                'error' => $e->getMessage(),
-            ], 500);
-        }
+        $this->authorizeNotifications($request);
+        return response()->json(['success' => true, 'data' => $this->forActor($request)
+            ->where('type', $type)->latest()->limit(100)->get()
+            ->map(fn ($n) => $this->formatNotification($n))]);
     }
 
-    /**
-     * Récupérer les notifications récentes.
-     *
-     * Endpoint : GET /api/v1/admin/notifications/recent
-     */
-    public function recent(Request $request)
+    public function recent(Request $request): JsonResponse
     {
-        try {
-            $limit = $request->query('limit', 20);
-
-            $notifications = Notification::orderByDesc('created_at')
-                ->limit($limit)
-                ->get();
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Notifications récentes récupérées',
-                'data' => $notifications->map(function ($n) {
-                    return $this->formatNotification($n);
-                }),
-            ], 200);
-
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors de la récupération des notifications récentes',
-                'error' => $e->getMessage(),
-            ], 500);
-        }
+        $this->authorizeNotifications($request);
+        $limit = min(max((int) $request->query('limit', 20), 1), 100);
+        return response()->json(['success' => true, 'data' => $this->forActor($request)
+            ->latest()->limit($limit)->get()->map(fn ($n) => $this->formatNotification($n))]);
     }
 
-    /**
-     * Marquer une notification comme lue.
-     *
-     * Endpoint : POST /api/v1/admin/notifications/{id}/read
-     */
-    public function markAsRead($id)
+    public function markAsRead(Request $request, int $id): JsonResponse
     {
-        try {
-            $notification = Notification::find($id);
-
-            if (!$notification) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Notification introuvable',
-                ], 404);
-            }
-
-            $notification->is_read = true;
-            $notification->read_at = now();
-            $notification->save();
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Notification marquée comme lue',
-                'data' => $this->formatNotification($notification),
-            ], 200);
-
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors du marquage comme lu',
-                'error' => $e->getMessage(),
-            ], 500);
-        }
+        $this->authorizeNotifications($request, true);
+        $notification = $this->forActor($request)->whereKey($id)->firstOrFail();
+        $notification->markAsRead();
+        return response()->json(['success' => true, 'data' => $this->formatNotification($notification->fresh())]);
     }
 
-    /**
-     * Marquer une notification comme non lue.
-     *
-     * Endpoint : POST /api/v1/admin/notifications/{id}/unread
-     */
-    public function markAsUnread($id)
+    public function markAsUnread(Request $request, int $id): JsonResponse
     {
-        try {
-            $notification = Notification::find($id);
-
-            if (!$notification) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Notification introuvable',
-                ], 404);
-            }
-
-            $notification->is_read = false;
-            $notification->read_at = null;
-            $notification->save();
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Notification marquée comme non lue',
-                'data' => $this->formatNotification($notification),
-            ], 200);
-
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors du marquage comme non lu',
-                'error' => $e->getMessage(),
-            ], 500);
-        }
+        $this->authorizeNotifications($request, true);
+        $notification = $this->forActor($request)->whereKey($id)->firstOrFail();
+        $notification->markAsUnread();
+        return response()->json(['success' => true, 'data' => $this->formatNotification($notification->fresh())]);
     }
 
-    /**
-     * Marquer toutes les notifications comme lues.
-     *
-     * Endpoint : POST /api/v1/admin/notifications/mark-all-read
-     */
-    public function markAllAsRead()
+    public function markAllAsRead(Request $request): JsonResponse
     {
-        try {
-            $count = Notification::where('is_read', false)->update([
-                'is_read' => true,
-                'read_at' => now(),
-            ]);
-
-            return response()->json([
-                'success' => true,
-                'message' => "$count notifications marquées comme lues",
-                'data' => ['count' => (int) $count],
-            ], 200);
-
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors du marquage en masse',
-                'error' => $e->getMessage(),
-            ], 500);
-        }
+        $this->authorizeNotifications($request, true);
+        $count = $this->forActor($request)->where('is_read', false)
+            ->update(['is_read' => true, 'read_at' => now(), 'updated_at' => now()]);
+        return response()->json(['success' => true, 'data' => ['count' => (int) $count]]);
     }
 
-    /**
-     * Marquer plusieurs notifications comme lues.
-     *
-     * Endpoint : POST /api/v1/admin/notifications/bulk-read
-     */
-    public function bulkMarkAsRead(Request $request)
+    public function bulkMarkAsRead(Request $request): JsonResponse
     {
-        try {
-            $ids = $request->input('ids', []);
-
-            if (empty($ids)) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Aucune notification sélectionnée',
-                ], 422);
-            }
-
-            $count = Notification::whereIn('id', $ids)->update([
-                'is_read' => true,
-                'read_at' => now(),
-            ]);
-
-            return response()->json([
-                'success' => true,
-                'message' => "$count notifications marquées comme lues",
-                'data' => ['count' => (int) $count],
-            ], 200);
-
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors du marquage en masse',
-                'error' => $e->getMessage(),
-            ], 500);
-        }
+        $this->authorizeNotifications($request, true);
+        $data = $request->validate(['ids' => ['required', 'array', 'min:1', 'max:100'], 'ids.*' => ['integer', 'distinct']]);
+        $count = $this->forActor($request)->whereIn('id', $data['ids'])
+            ->update(['is_read' => true, 'read_at' => now(), 'updated_at' => now()]);
+        return response()->json(['success' => true, 'data' => ['count' => (int) $count]]);
     }
 
-    /**
-     * Archiver une notification.
-     *
-     * Endpoint : POST /api/v1/admin/notifications/{id}/archive
-     */
-    public function archive($id)
+    public function archive(Request $request, int $id): JsonResponse
     {
-        try {
-            $notification = Notification::find($id);
-
-            if (!$notification) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Notification introuvable',
-                ], 404);
-            }
-
-            $notification->is_archived = true;
-            $notification->archived_at = now();
-            $notification->save();
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Notification archivée',
-                'data' => $this->formatNotification($notification),
-            ], 200);
-
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors de l\'archivage',
-                'error' => $e->getMessage(),
-            ], 500);
-        }
+        $this->authorizeNotifications($request, true);
+        abort_unless($this->hasColumn('is_archived'), Response::HTTP_NOT_IMPLEMENTED);
+        $notification = $this->forActor($request)->whereKey($id)->firstOrFail();
+        $notification->forceFill(['is_archived' => true, 'archived_at' => now()])->save();
+        return response()->json(['success' => true, 'data' => $this->formatNotification($notification)]);
     }
 
-    /**
-     * Désarchiver une notification.
-     *
-     * Endpoint : POST /api/v1/admin/notifications/{id}/unarchive
-     */
-    public function unarchive($id)
+    public function unarchive(Request $request, int $id): JsonResponse
     {
-        try {
-            $notification = Notification::find($id);
-
-            if (!$notification) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Notification introuvable',
-                ], 404);
-            }
-
-            $notification->is_archived = false;
-            $notification->archived_at = null;
-            $notification->save();
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Notification désarchivée',
-                'data' => $this->formatNotification($notification),
-            ], 200);
-
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors du désarchivage',
-                'error' => $e->getMessage(),
-            ], 500);
-        }
+        $this->authorizeNotifications($request, true);
+        abort_unless($this->hasColumn('is_archived'), Response::HTTP_NOT_IMPLEMENTED);
+        $notification = $this->forActor($request)->whereKey($id)->firstOrFail();
+        $notification->forceFill(['is_archived' => false, 'archived_at' => null])->save();
+        return response()->json(['success' => true, 'data' => $this->formatNotification($notification)]);
     }
 
-    /**
-     * Archiver toutes les notifications lues.
-     *
-     * Endpoint : POST /api/v1/admin/notifications/archive-all-read
-     */
-    public function archiveAllRead()
+    public function archiveAllRead(Request $request): JsonResponse
     {
-        try {
-            $count = Notification::where('is_read', true)
-                ->where('is_archived', false)
-                ->update([
-                    'is_archived' => true,
-                    'archived_at' => now(),
-                ]);
-
-            return response()->json([
-                'success' => true,
-                'message' => "$count notifications archivées",
-                'data' => ['count' => (int) $count],
-            ], 200);
-
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors de l\'archivage en masse',
-                'error' => $e->getMessage(),
-            ], 500);
-        }
+        $this->authorizeNotifications($request, true);
+        abort_unless($this->hasColumn('is_archived'), Response::HTTP_NOT_IMPLEMENTED);
+        $count = $this->forActor($request)->where('is_read', true)->where('is_archived', false)
+            ->update(['is_archived' => true, 'archived_at' => now(), 'updated_at' => now()]);
+        return response()->json(['success' => true, 'data' => ['count' => (int) $count]]);
     }
 
-    /**
-     * Archiver plusieurs notifications.
-     *
-     * Endpoint : POST /api/v1/admin/notifications/bulk-archive
-     */
-    public function bulkArchive(Request $request)
+    public function bulkArchive(Request $request): JsonResponse
     {
-        try {
-            $ids = $request->input('ids', []);
-
-            if (empty($ids)) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Aucune notification sélectionnée',
-                ], 422);
-            }
-
-            $count = Notification::whereIn('id', $ids)->update([
-                'is_archived' => true,
-                'archived_at' => now(),
-            ]);
-
-            return response()->json([
-                'success' => true,
-                'message' => "$count notifications archivées",
-                'data' => ['count' => (int) $count],
-            ], 200);
-
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors de l\'archivage en masse',
-                'error' => $e->getMessage(),
-            ], 500);
-        }
+        $this->authorizeNotifications($request, true);
+        abort_unless($this->hasColumn('is_archived'), Response::HTTP_NOT_IMPLEMENTED);
+        $data = $request->validate(['ids' => ['required', 'array', 'min:1', 'max:100'], 'ids.*' => ['integer', 'distinct']]);
+        $count = $this->forActor($request)->whereIn('id', $data['ids'])
+            ->update(['is_archived' => true, 'archived_at' => now(), 'updated_at' => now()]);
+        return response()->json(['success' => true, 'data' => ['count' => (int) $count]]);
     }
 
-    /**
-     * Supprimer une notification.
-     *
-     * Endpoint : DELETE /api/v1/admin/notifications/{id}
-     */
-    public function destroy($id)
+    public function destroy(Request $request, int $id): JsonResponse
     {
-        try {
-            $notification = Notification::find($id);
-
-            if (!$notification) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Notification introuvable',
-                ], 404);
-            }
-
-            $notification->delete();
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Notification supprimée avec succès',
-            ], 200);
-
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors de la suppression',
-                'error' => $e->getMessage(),
-            ], 500);
-        }
+        $this->authorizeNotifications($request, true);
+        $notification = $this->forActor($request)->whereKey($id)->firstOrFail();
+        $notification->delete();
+        return response()->json(['success' => true]);
     }
 
-    /**
-     * Supprimer toutes les notifications lues.
-     *
-     * Endpoint : DELETE /api/v1/admin/notifications/delete-all-read
-     */
-    public function deleteAllRead()
+    public function bulkDelete(Request $request): JsonResponse
     {
-        try {
-            $count = Notification::where('is_read', true)->delete();
-
-            return response()->json([
-                'success' => true,
-                'message' => "$count notifications supprimées",
-                'data' => ['count' => (int) $count],
-            ], 200);
-
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors de la suppression en masse',
-                'error' => $e->getMessage(),
-            ], 500);
-        }
+        $this->authorizeNotifications($request, true);
+        $data = $request->validate(['ids' => ['required', 'array', 'min:1', 'max:100'], 'ids.*' => ['integer', 'distinct']]);
+        $count = $this->forActor($request)->whereIn('id', $data['ids'])->delete();
+        return response()->json(['success' => true, 'data' => ['count' => (int) $count]]);
     }
 
-    /**
-     * Supprimer toutes les notifications archivées.
-     *
-     * Endpoint : DELETE /api/v1/admin/notifications/delete-all-archived
-     */
-    public function deleteAllArchived()
+    public function deleteAllRead(Request $request): JsonResponse
     {
-        try {
-            $count = Notification::where('is_archived', true)->delete();
-
-            return response()->json([
-                'success' => true,
-                'message' => "$count notifications supprimées",
-                'data' => ['count' => (int) $count],
-            ], 200);
-
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors de la suppression en masse',
-                'error' => $e->getMessage(),
-            ], 500);
-        }
+        $this->authorizeNotifications($request, true);
+        $count = $this->forActor($request)->where('is_read', true)->delete();
+        return response()->json(['success' => true, 'data' => ['count' => (int) $count]]);
     }
 
-    /**
-     * Supprimer toutes les notifications.
-     *
-     * Endpoint : DELETE /api/v1/admin/notifications/clear-all
-     */
-    public function clearAll()
+    public function deleteAllArchived(Request $request): JsonResponse
     {
-        try {
-            Notification::query()->delete();
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Toutes les notifications ont été supprimées',
-            ], 200);
-
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors de la suppression totale',
-                'error' => $e->getMessage(),
-            ], 500);
-        }
+        $this->authorizeNotifications($request, true);
+        abort_unless($this->hasColumn('is_archived'), Response::HTTP_NOT_IMPLEMENTED);
+        $count = $this->forActor($request)->where('is_archived', true)->delete();
+        return response()->json(['success' => true, 'data' => ['count' => (int) $count]]);
     }
 
-    /**
-     * Supprimer plusieurs notifications.
-     *
-     * Endpoint : POST /api/v1/admin/notifications/bulk-delete
-     */
-    public function bulkDelete(Request $request)
+    public function clearAll(Request $request): JsonResponse
     {
-        try {
-            $ids = $request->input('ids', []);
-
-            if (empty($ids)) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Aucune notification sélectionnée',
-                ], 422);
-            }
-
-            $count = Notification::whereIn('id', $ids)->delete();
-
-            return response()->json([
-                'success' => true,
-                'message' => "$count notifications supprimées",
-                'data' => ['count' => (int) $count],
-            ], 200);
-
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors de la suppression en masse',
-                'error' => $e->getMessage(),
-            ], 500);
-        }
+        $this->authorizeNotifications($request, true);
+        $count = $this->forActor($request)->delete();
+        return response()->json(['success' => true, 'data' => ['count' => (int) $count]]);
     }
 
-    /**
-     * Récupérer les statistiques des notifications.
-     *
-     * Endpoint : GET /api/v1/admin/notifications/stats/count
-     */
-    public function statsCount()
+    public function statsCount(Request $request): JsonResponse
     {
-        try {
-            $total = Notification::count();
-            $unread = Notification::where('is_read', false)->where('is_archived', false)->count();
-            $read = Notification::where('is_read', true)->count();
-            $archived = Notification::where('is_archived', true)->count();
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Statistiques récupérées',
-                'data' => [
-                    'total' => (int) $total,
-                    'unread' => (int) $unread,
-                    'read' => (int) $read,
-                    'archived' => (int) $archived,
-                ],
-            ], 200);
-
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors de la récupération des statistiques',
-                'error' => $e->getMessage(),
-            ], 500);
-        }
+        $this->authorizeNotifications($request);
+        return response()->json(['success' => true, 'data' => ['count' => $this->forActor($request)->count()]]);
     }
 
-    /**
-     * Récupérer le nombre de notifications non lues.
-     *
-     * Endpoint : GET /api/v1/admin/notifications/stats/unread-count
-     */
-    public function statsUnreadCount()
+    public function statsUnreadCount(Request $request): JsonResponse
     {
-        try {
-            $count = Notification::where('is_read', false)
-                ->where('is_archived', false)
-                ->count();
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Nombre de notifications non lues récupéré',
-                'data' => ['count' => (int) $count],
-            ], 200);
-
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors de la récupération du nombre',
-                'error' => $e->getMessage(),
-            ], 500);
-        }
+        $this->authorizeNotifications($request);
+        return response()->json(['success' => true, 'data' => ['count' => $this->forActor($request)->where('is_read', false)->count()]]);
     }
 
-    /**
-     * Récupérer les notifications par type.
-     *
-     * Endpoint : GET /api/v1/admin/notifications/stats/by-type
-     */
-    public function statsByType()
+    public function statsByType(Request $request): JsonResponse
     {
-        try {
-            $types = Notification::select('type', DB::raw('COUNT(*) as count'))
-                ->groupBy('type')
-                ->pluck('count', 'type')
-                ->toArray();
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Notifications par type récupérées',
-                'data' => $types,
-            ], 200);
-
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors de la récupération par type',
-                'error' => $e->getMessage(),
-            ], 500);
-        }
+        $this->authorizeNotifications($request);
+        return response()->json(['success' => true, 'data' => $this->forActor($request)
+            ->selectRaw('type, COUNT(*) as count')->groupBy('type')->pluck('count', 'type')]);
     }
 
-    /**
-     * Récupérer les notifications par priorité.
-     *
-     * Endpoint : GET /api/v1/admin/notifications/stats/by-priority
-     */
-    public function statsByPriority()
+    public function statsByPriority(Request $request): JsonResponse
     {
-        try {
-            $priorities = Notification::select('priority', DB::raw('COUNT(*) as count'))
-                ->groupBy('priority')
-                ->pluck('count', 'priority')
-                ->toArray();
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Notifications par priorité récupérées',
-                'data' => $priorities,
-            ], 200);
-
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors de la récupération par priorité',
-                'error' => $e->getMessage(),
-            ], 500);
+        $this->authorizeNotifications($request);
+        if (! $this->hasColumn('priority')) {
+            return response()->json(['success' => true, 'data' => []]);
         }
+        return response()->json(['success' => true, 'data' => $this->forActor($request)
+            ->selectRaw('priority, COUNT(*) as count')->groupBy('priority')->pluck('count', 'priority')]);
     }
 
-    /**
-     * Formater une notification pour la réponse API.
-     */
+    private function authorizeNotifications(Request $request, bool $write = false): void
+    {
+        $user = $request->user();
+        $allowed = $write
+            ? ($user && ($user->isAdmin() || $user->hasPermission('admin.notifications.manage')))
+            : ($user && ($user->isAdmin()
+                || $user->hasPermission('admin.notifications.view')
+                || $user->hasPermission('admin.notifications.manage')));
+
+        abort_unless($allowed, Response::HTTP_FORBIDDEN,
+            'Vous ne disposez pas de la permission nécessaire.');
+    }
+
+    private function forActor(Request $request)
+    {
+        return Notification::query()->where('user_id', $request->user()->id);
+    }
+
     private function formatNotification(Notification $notification): array
     {
         return [
             'id' => $notification->id,
             'title' => $notification->title,
             'body' => $notification->body,
-            'type' => $notification->type,
-            'priority' => $notification->priority,
-            'image' => $notification->image,
-            'icon' => $notification->icon,
-            'is_read' => (bool) $notification->is_read,
-            'read_at' => $notification->read_at ? $notification->read_at->toIso8601String() : null,
-            'is_archived' => (bool) $notification->is_archived,
-            'archived_at' => $notification->archived_at ? $notification->archived_at->toIso8601String() : null,
+            'type' => match ($notification->target_type) {
+                'visit' => 'visit',
+                'listing' => 'listing',
+                'support_ticket' => 'support',
+                'listing_review_report' => 'review_report',
+                default => $notification->type,
+            },
+            'priority' => $notification->priority ?? 'normal',
+            'data' => $notification->data,
+            'metadata' => $notification->data,
             'target_type' => $notification->target_type,
             'target_id' => $notification->target_id,
-            'target_url' => $notification->target_url,
-            'created_at' => $notification->created_at->toIso8601String(),
-            'updated_at' => $notification->updated_at->toIso8601String(),
+            'is_read' => (bool) $notification->is_read,
+            'read_at' => $notification->read_at?->toIso8601String(),
+            'is_archived' => (bool) ($notification->is_archived ?? false),
+            'archived_at' => $notification->archived_at?->toIso8601String(),
+            'created_at' => $notification->created_at?->toIso8601String(),
+            'image' => $notification->image,
+            'icon' => $notification->icon,
         ];
+    }
+
+    private function hasColumn(string $column): bool
+    {
+        return \Illuminate\Support\Facades\Schema::hasColumn('notifications', $column);
+    }
+
+    private function paginatedResponse($page): JsonResponse
+    {
+        return response()->json([
+            'success' => true,
+            'data' => $page->getCollection()->map(fn ($n) => $this->formatNotification($n)),
+            'pagination' => [
+                'total' => $page->total(), 'count' => $page->count(),
+                'per_page' => $page->perPage(), 'current_page' => $page->currentPage(),
+                'last_page' => $page->lastPage(), 'has_more' => $page->hasMorePages(),
+            ],
+        ]);
     }
 }
