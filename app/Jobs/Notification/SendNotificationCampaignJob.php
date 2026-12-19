@@ -89,7 +89,7 @@ class SendNotificationCampaignJob implements ShouldQueue
 
         $notSent = $failed + $skipped;
         $status = $pending > 0
-            ? 'sending'
+            ? ($sent > 0 ? 'partially_sent' : 'failed')
             : ($campaign->total_recipients === 0 || ($notSent > 0 && $sent === 0)
                 ? 'failed'
                 : ($notSent > 0 ? 'partially_sent' : 'sent'));
@@ -100,7 +100,7 @@ class SendNotificationCampaignJob implements ShouldQueue
             'failed_count' => $failed,
             'skipped_count' => $skipped,
             'processed_count' => $processed,
-            'completed_at' => $pending === 0 ? now() : null,
+            'completed_at' => now(),
             'last_error' => $campaign->total_recipients === 0
                 ? 'Aucun destinataire admissible au moment du lancement.'
                 : ($notSent > 0 ? 'Certains destinataires ont été exclus ou leur notification a échoué.' : null),
@@ -163,6 +163,10 @@ class SendNotificationCampaignJob implements ShouldQueue
                     ],
                 );
 
+                if ($notification->trashed()) {
+                    $notification->restore();
+                }
+
                 $locked->forceFill([
                     'notification_id' => $notification->id,
                     'status' => 'sent',
@@ -185,14 +189,18 @@ class SendNotificationCampaignJob implements ShouldQueue
 
     public function failed(?Throwable $exception): void
     {
-        NotificationCampaign::query()
+        $campaign = NotificationCampaign::query()
             ->whereKey($this->campaignId)
             ->whereIn('status', ['scheduled', 'processing', 'sending'])
-            ->update([
-                'status' => 'failed',
+            ->first();
+
+        if ($campaign) {
+            $campaign->forceFill([
+                'status' => $campaign->sent_count > 0 ? 'partially_sent' : 'failed',
                 'last_error' => 'Le traitement de la campagne a échoué.',
                 'completed_at' => now(),
-            ]);
+            ])->save();
+        }
         if ($exception) {
             report($exception);
         }
