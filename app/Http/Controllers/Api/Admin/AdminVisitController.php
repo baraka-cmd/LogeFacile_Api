@@ -9,6 +9,7 @@ use App\Models\Visit;
 use App\Models\Admin\SecurityEvent;
 use App\Services\Admin\AdminVisitService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\Gate;
 
 class AdminVisitController extends Controller
 {
@@ -16,6 +17,7 @@ class AdminVisitController extends Controller
 
     public function index(AdminVisitIndexRequest $request): JsonResponse
     {
+        Gate::authorize('adminViewAny', Visit::class);
         $result = $this->visits->paginate($request->validated(), $request->user());
         return response()->json([
             'success' => true,
@@ -33,6 +35,7 @@ class AdminVisitController extends Controller
 
     public function show(Visit $visit): JsonResponse
     {
+        Gate::authorize('adminView', $visit);
         SecurityEvent::create([
             'user_id' => request()->user()->id, 'event_type' => 'admin_visit_details_viewed',
             'severity' => 'info', 'description' => 'Consultation du détail d’une visite.',
@@ -48,6 +51,7 @@ class AdminVisitController extends Controller
 
     public function history(Visit $visit): JsonResponse
     {
+        Gate::authorize('adminViewHistory', $visit);
         $visit = $this->visits->find($visit);
         return response()->json([
             'success' => true,
