@@ -285,9 +285,9 @@ class AdminVisitSupervisionTest extends TestCase
             'request_message_id' => $requestMessage->id,
             'submitted_by' => $this->tenant->id,
         ]);
-        $this->assertDatabaseHas('visit_dispute_messages', [
+        $this->assertDatabaseMissing('visit_dispute_messages', [
             'id' => $requestMessage->id,
-            'responded_at' => now()->toDateTimeString(),
+            'responded_at' => null,
         ]);
         $this->assertDatabaseHas('visit_disputes', [
             'id' => $dispute->id,
