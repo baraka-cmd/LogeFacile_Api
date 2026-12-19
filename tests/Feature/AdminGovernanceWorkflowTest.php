@@ -401,8 +401,8 @@ class AdminGovernanceWorkflowTest extends TestCase
         Sanctum::actingAs($admin);
 
         $category = $this->postJson('/api/v1/admin/faq-categories', [
-            'name' => 'Commandes',
-            'slug' => 'commandes',
+            'name' => 'Visites',
+            'slug' => 'visites',
         ])->assertCreated()->json('data');
         $this->postJson("/api/v1/admin/faq-categories/{$category['id']}/publish")
             ->assertOk();
@@ -434,8 +434,8 @@ class AdminGovernanceWorkflowTest extends TestCase
         $token = $client->createToken('faq-audience-test')->plainTextToken;
         $this->withToken($token)->getJson('/api/v1/faqs')
             ->assertOk()
-            ->assertJsonFragment(['question' => 'Comment suivre ma commande ?'])
-            ->assertJsonPath('data.0.category.name', 'Commandes');
+            ->assertJsonFragment(['question' => 'Comment demander une visite ?'])
+            ->assertJsonPath('data.0.category.name', 'Visites');
         $this->withToken($token)->getJson('/api/v1/faq-categories')
             ->assertOk()
             ->assertJsonFragment(['name' => 'Commandes']);
