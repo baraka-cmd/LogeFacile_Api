@@ -128,7 +128,7 @@ Les actions passent par des routes explicites :
 - `POST /users/{id}/restore`
 - `DELETE /users/{id}`
 
-La suspension exige un motif et accepte une durée ou une date de fin ; l’absence de date de fin représente une suspension sans échéance. Le bannissement exige un motif.
+La suspension exige un motif et accepte une durée ou une date de fin ; l’absence de date de fin représente une suspension sans échéance. Une suspension à échéance est restaurée côté serveur lorsque l’utilisateur revient après expiration et que le contrôle d’accès/authentification s’exécute ; les anciens tokens ayant été révoqués, il doit se réauthentifier. Le bannissement exige un motif.
 
 Les transitions de statut, la révocation des tokens et le journal d’audit sont traités dans une transaction. Les opérations qui peuvent retirer un administrateur opérationnel verrouillent les lignes des comptes administrateurs dans un ordre stable et vérifient qu’il en restera au moins un. L’acteur ne peut pas désactiver, suspendre ou bannir son propre compte.
 
