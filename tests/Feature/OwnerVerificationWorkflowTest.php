@@ -106,6 +106,10 @@ class OwnerVerificationWorkflowTest extends TestCase
             'review_status' => 'accepted',
         ])->assertOk();
 
+        $download = $this->get('/api/v1/admin/owner-verifications/cases/' . $case->id . '/documents/' . $identity->id . '/download')
+            ->assertOk();
+        $this->assertStringContainsString('attachment', (string) $download->headers->get('Content-Disposition'));
+
         $this->postJson('/api/v1/admin/owner-verifications/cases/' . $case->id . '/approve')
             ->assertOk()
             ->assertJsonPath('data.status', 'approved')
@@ -270,6 +274,35 @@ class OwnerVerificationWorkflowTest extends TestCase
 
         Sanctum::actingAs($staff);
         $this->get('/api/v1/admin/owner-verifications/cases/' . $case->id . '/documents/' . $document->id)
+            ->assertForbidden();
+    }
+
+    public function test_document_download_requires_a_distinct_permission(): void
+    {
+        $staffRole = Role::firstOrCreate(['name' => 'admin_staff'], ['display_name' => 'Agent administratif', 'is_active' => true]);
+        $permissions = [];
+        foreach ([
+            'admin.owners.verification.view' => ['Consulter les dossiers immobiliers', 'read'],
+            'admin.owners.verification.documents.view' => ['Consulter les justificatifs', 'documents_view'],
+        ] as $name => [$label, $action]) {
+            $permission = Permission::firstOrCreate(['name' => $name], [
+                'display_name' => $label,
+                'group' => 'owner_verification',
+                'action' => $action,
+                'is_active' => true,
+            ]);
+            $permissions[] = $permission->id;
+        }
+        $staffRole->permissions()->syncWithoutDetaching($permissions);
+
+        $case = $this->createCase();
+        $document = $this->upload($case, 'identity_document', 'identity.jpg');
+        $staff = User::factory()->create(['is_active' => true, 'account_status' => 'active']);
+        $staff->roles()->attach($staffRole->id);
+        $case->update(['assigned_to' => $staff->id]);
+
+        Sanctum::actingAs($staff);
+        $this->get('/api/v1/admin/owner-verifications/cases/' . $case->id . '/documents/' . $document->id . '/download')
             ->assertForbidden();
     }
 
