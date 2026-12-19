@@ -9,6 +9,16 @@ class ListingReport extends Model
 {
     public const STATUSES = ['open', 'in_review', 'resolved', 'dismissed'];
 
+    public const RESOLUTIONS = [
+        'issue_confirmed',
+        'not_confirmed',
+        'insufficient_evidence',
+        'duplicate',
+        'owner_corrected',
+        'dismissed',
+        'moderation_applied',
+    ];
+
     public const REASONS = [
         'misleading_information',
         'photos_mismatch',
