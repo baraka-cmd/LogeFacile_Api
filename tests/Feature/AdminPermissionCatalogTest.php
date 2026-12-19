@@ -56,6 +56,52 @@ class AdminPermissionCatalogTest extends TestCase
         $this->assertSame(403, $this->runPanelCheck($unrelated, '/api/v1/admin/dashboard')->getStatusCode());
     }
 
+    public function test_content_and_notification_permissions_separate_read_from_mutation(): void
+    {
+        $notificationViewer = $this->createStaffWithPermission('admin.notifications.view');
+        $legacyNotificationManager = $this->createStaffWithPermission('admin.notifications.manage');
+        $contentViewer = $this->createStaffWithPermission('admin.content.view');
+        $contentManager = $this->createStaffWithPermission('admin.content.manage');
+        $legacyFaqManager = $this->createStaffWithPermission('admin.faq.manage');
+
+        $this->assertSame(200, $this->runPanelCheck(
+            $notificationViewer,
+            '/api/v1/admin/notifications',
+            'GET',
+        )->getStatusCode());
+        $this->assertSame(403, $this->runPanelCheck(
+            $notificationViewer,
+            '/api/v1/admin/notifications',
+            'POST',
+        )->getStatusCode());
+        $this->assertSame(200, $this->runPanelCheck(
+            $legacyNotificationManager,
+            '/api/v1/admin/notifications',
+            'GET',
+        )->getStatusCode());
+
+        $this->assertSame(200, $this->runPanelCheck(
+            $contentViewer,
+            '/api/v1/admin/faqs',
+            'GET',
+        )->getStatusCode());
+        $this->assertSame(403, $this->runPanelCheck(
+            $contentViewer,
+            '/api/v1/admin/faqs',
+            'POST',
+        )->getStatusCode());
+        $this->assertSame(200, $this->runPanelCheck(
+            $contentManager,
+            '/api/v1/admin/faqs',
+            'POST',
+        )->getStatusCode());
+        $this->assertSame(200, $this->runPanelCheck(
+            $legacyFaqManager,
+            '/api/v1/admin/faqs',
+            'GET',
+        )->getStatusCode());
+    }
+
     public function test_listing_review_routes_support_separate_canonical_permissions_and_legacy_fallback(): void
     {
         $viewer = $this->createStaffWithPermission('admin.listing_reviews.view');
