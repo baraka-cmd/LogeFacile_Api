@@ -55,7 +55,7 @@ class VisitDisputeController extends Controller
                 'response_due_at' => $m->response_due_at?->toISOString(),
                 'responded_at' => $m->responded_at?->toISOString(), 'created_at' => $m->created_at?->toISOString(),
             ])->values(),
-            'evidences' => $dispute->evidences()->get()->map(fn ($e) => [
+            'evidences' => $dispute->evidences()->where('submitted_by', $request->user()->id)->get()->map(fn ($e) => [
                 'id' => $e->id, 'original_name' => $e->original_name,
                 'mime_type' => $e->mime_type, 'size' => $e->size,
                 'created_at' => $e->created_at?->toISOString(),
@@ -89,6 +89,14 @@ class VisitDisputeController extends Controller
             'message_type' => $response->message_type, 'body' => $response->body,
             'created_at' => $response->created_at?->toISOString(),
         ]], 201);
+    }
+
+    public function downloadEvidence(Request $request, VisitDispute $dispute, VisitDisputeEvidence $evidence)
+    {
+        Gate::authorize('viewParticipant', $dispute);
+        abort_unless($evidence->dispute_id === $dispute->id
+            && $evidence->submitted_by === $request->user()->id, 404);
+        return $this->disputes->download($evidence);
     }
 
     public function evidence(Request $request, VisitDispute $dispute): JsonResponse
