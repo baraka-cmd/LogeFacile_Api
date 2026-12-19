@@ -121,6 +121,12 @@ class OwnerVerificationWorkflowTest extends TestCase
             'event_type' => 'case_approved',
             'to_status' => 'approved',
         ]);
+        $this->assertDatabaseHas('admin_logs', [
+            'user_id' => $this->admin->id,
+            'action' => 'owner_verification_approved',
+            'module' => 'owner_verification',
+            'target_id' => (string) $case->id,
+        ]);
     }
 
     public function test_admin_can_request_reverification_without_overwriting_the_previous_approval(): void
