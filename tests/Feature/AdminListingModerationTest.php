@@ -301,6 +301,35 @@ class AdminListingModerationTest extends TestCase
         ]);
     }
 
+    public function test_owner_archive_and_restore_are_preserved_in_listing_history(): void
+    {
+        [, $owner] = $this->createAdminAndOwner();
+        $listing = $this->createListing($owner, 'published', 'available', 'compliant');
+
+        Sanctum::actingAs($owner);
+
+        $this->deleteJson("/api/v1/owner/listings/{$listing->id}")
+            ->assertOk();
+        $this->assertSoftDeleted('annonces', ['id' => $listing->id]);
+        $this->assertDatabaseHas('listing_moderation_events', [
+            'listing_id' => $listing->id,
+            'actor_id' => $owner->id,
+            'action' => 'owner_archived',
+        ]);
+
+        $this->postJson("/api/v1/owner/listings/{$listing->id}/restore")
+            ->assertOk();
+        $this->assertDatabaseHas('annonces', [
+            'id' => $listing->id,
+            'deleted_at' => null,
+        ]);
+        $this->assertDatabaseHas('listing_moderation_events', [
+            'listing_id' => $listing->id,
+            'actor_id' => $owner->id,
+            'action' => 'owner_restored',
+        ]);
+    }
+
     public function test_owner_content_edit_sends_previously_approved_listing_back_to_review(): void
     {
         [, $owner] = $this->createAdminAndOwner();
