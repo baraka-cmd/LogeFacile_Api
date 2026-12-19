@@ -136,4 +136,226 @@ class AdminRealEstateReportsTest extends TestCase
         $this->getJson('/api/v1/admin/reports/users?period=30d&timezone=Invalid/Timezone')
             ->assertUnprocessable();
     }
+
+    public function test_visit_report_counts_requests_transitions_and_owner_status_actions(): void
+    {
+        [$admin, $owner, $tenant, $listing] = $this->createReportActorsAndListing();
+        $visit = Visit::create([
+            'reference' => 'VIS-REPORT-0001',
+            'listing_id' => $listing->id,
+            'tenant_id' => $tenant->id,
+            'owner_id' => $owner->id,
+            'requested_for' => now()->addDay(),
+            'status' => 'completed',
+        ]);
+        VisitStatusHistory::create([
+            'visit_id' => $visit->id,
+            'action' => 'confirm',
+            'old_status' => 'pending',
+            'new_status' => 'confirmed',
+            'changed_by' => $owner->id,
+        ]);
+        VisitStatusHistory::create([
+            'visit_id' => $visit->id,
+            'action' => 'complete',
+            'old_status' => 'confirmed',
+            'new_status' => 'completed',
+            'changed_by' => $owner->id,
+        ]);
+
+        Sanctum::actingAs($admin);
+        $this->getJson('/api/v1/admin/reports/visits?period=30d')
+            ->assertOk()
+            ->assertJsonPath('data.summary.requests_received', 1)
+            ->assertJsonPath('data.summary.eligible_for_decision', 1)
+            ->assertJsonPath('data.summary.confirmed_requests', 1)
+            ->assertJsonPath('data.summary.confirmation_rate', 100)
+            ->assertJsonPath('data.summary.confirmations_in_period', 1)
+            ->assertJsonPath('data.summary.completed_in_period', 1)
+            ->assertJsonPath('data.summary.owner_status_actions_in_period', 1)
+            ->assertJsonPath('data.summary.requests_without_owner_action', 0)
+            ->assertJsonPath('data.rows.data.0.reference', 'VIS-REPORT-0001');
+    }
+
+    public function test_review_report_uses_listing_reviews_reports_and_owner_responses(): void
+    {
+        [$admin, $owner, $tenant, $listing] = $this->createReportActorsAndListing();
+        $visit = Visit::create([
+            'reference' => 'VIS-REPORT-0002',
+            'listing_id' => $listing->id,
+            'tenant_id' => $tenant->id,
+            'owner_id' => $owner->id,
+            'requested_for' => now()->subDay(),
+            'status' => 'completed',
+        ]);
+        $review = ListingReview::create([
+            'listing_id' => $listing->id,
+            'tenant_id' => $tenant->id,
+            'visit_id' => $visit->id,
+            'rating' => 5,
+            'title' => 'Très bon logement',
+            'content' => 'Description de test.',
+            'status' => 'published',
+        ]);
+        ListingReviewReport::create([
+            'listing_review_id' => $review->id,
+            'owner_id' => $owner->id,
+            'reason' => 'other',
+            'status' => 'open',
+        ]);
+        ListingReviewResponse::create([
+            'listing_review_id' => $review->id,
+            'owner_id' => $owner->id,
+            'content' => 'Merci pour votre retour.',
+        ]);
+
+        Sanctum::actingAs($admin);
+        $this->getJson('/api/v1/admin/reports/reviews?period=30d')
+            ->assertOk()
+            ->assertJsonPath('data.summary.created', 1)
+            ->assertJsonPath('data.summary.currently_published', 1)
+            ->assertJsonPath('data.summary.published_average_rating', 5)
+            ->assertJsonPath('data.summary.reports_received_in_period', 1)
+            ->assertJsonPath('data.summary.reviews_with_owner_response', 1)
+            ->assertJsonPath('data.summary.published_reviews_without_owner_response', 0)
+            ->assertJsonPath('data.rows.data.0.rating', 5);
+    }
+
+    public function test_support_report_uses_first_human_admin_message_and_hides_ticket_content(): void
+    {
+        $adminRole = Role::create([
+            'name' => 'admin',
+            'display_name' => 'Administrateur',
+            'is_active' => true,
+        ]);
+        $admin = User::factory()->create();
+        $admin->roles()->attach($adminRole);
+        $tenant = User::factory()->create();
+        $ticket = SupportTicket::create([
+            'ticket_number' => 'SUP-REPORT-0001',
+            'user_id' => $tenant->id,
+            'subject' => 'Problème de compte',
+            'description' => 'Contenu privé qui ne doit pas apparaître dans le rapport.',
+            'category' => 'account',
+            'priority' => 'urgent',
+            'status' => 'open',
+        ]);
+        TicketMessage::create([
+            'ticket_id' => $ticket->id,
+            'user_id' => $admin->id,
+            'message' => 'Réponse de test.',
+            'sender_type' => 'admin',
+        ]);
+
+        Sanctum::actingAs($admin);
+        $this->getJson('/api/v1/admin/reports/support?period=30d')
+            ->assertOk()
+            ->assertJsonPath('data.summary.created', 1)
+            ->assertJsonPath('data.summary.currently_open', 1)
+            ->assertJsonPath('data.summary.currently_urgent', 1)
+            ->assertJsonPath('data.summary.human_first_reply_count', 1)
+            ->assertJsonPath('data.rows.data.0.ticket_number', 'SUP-REPORT-0001')
+            ->assertJsonMissing(['Contenu privé qui ne doit pas apparaître dans le rapport.']);
+    }
+
+    public function test_csv_xlsx_and_pdf_exports_are_authenticated_and_audited(): void
+    {
+        $adminRole = Role::create([
+            'name' => 'admin',
+            'display_name' => 'Administrateur',
+            'is_active' => true,
+        ]);
+        $admin = User::factory()->create();
+        $admin->roles()->attach($adminRole);
+        Sanctum::actingAs($admin);
+
+        $this->get('/api/v1/admin/reports/users/export?period=30d&format=csv')
+            ->assertOk()
+            ->assertHeader('content-type', 'text/csv; charset=UTF-8');
+
+        $this->get('/api/v1/admin/reports/users/export?period=30d&format=xlsx')
+            ->assertOk()
+            ->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+
+        $this->get('/api/v1/admin/reports/users/export?period=30d&format=pdf')
+            ->assertOk()
+            ->assertHeader('content-type', 'application/pdf');
+
+        $this->assertDatabaseHas('admin_logs', [
+            'action' => 'export_report',
+            'module' => 'reports',
+            'is_successful' => true,
+        ]);
+    }
+
+    public function test_export_permission_does_not_replace_domain_read_permission(): void
+    {
+        $staffRole = Role::firstOrCreate(
+            ['name' => 'admin_staff'],
+            [
+                'display_name' => 'Personnel administratif',
+                'is_active' => true,
+                'is_system' => true,
+            ],
+        );
+        $exportPermission = Permission::firstOrCreate(
+            ['name' => 'admin.reports.export'],
+            [
+                'display_name' => 'Exporter les rapports',
+                'group' => 'reports',
+                'action' => 'export',
+                'is_active' => true,
+                'is_system' => true,
+            ],
+        );
+        $staffRole->permissions()->syncWithoutDetaching([$exportPermission->id]);
+        $staff = User::factory()->create();
+        $staff->roles()->attach($staffRole);
+        Sanctum::actingAs($staff);
+
+        $this->get('/api/v1/admin/reports/users/export?period=30d&format=csv')
+            ->assertForbidden();
+    }
+
+    /** @return array{User, User, User, Listing} */
+    private function createReportActorsAndListing(): array
+    {
+        $adminRole = Role::create([
+            'name' => 'admin',
+            'display_name' => 'Administrateur',
+            'is_active' => true,
+        ]);
+        $ownerRole = Role::create([
+            'name' => 'owner',
+            'display_name' => 'Propriétaire',
+            'is_active' => true,
+        ]);
+        $tenantRole = Role::create([
+            'name' => 'tenant',
+            'display_name' => 'Locataire',
+            'is_active' => true,
+        ]);
+        $admin = User::factory()->create();
+        $admin->roles()->attach($adminRole);
+        $owner = User::factory()->create();
+        $owner->roles()->attach($ownerRole);
+        $tenant = User::factory()->create();
+        $tenant->roles()->attach($tenantRole);
+        $listing = Listing::create([
+            'owner_id' => $owner->id,
+            'title' => 'Appartement de rapport',
+            'property_type' => 'apartment',
+            'neighborhood' => 'Himbi',
+            'monthly_rent' => 250,
+            'currency' => 'USD',
+            'bedrooms' => 2,
+            'description' => 'Annonce de test.',
+            'status' => 'published',
+            'moderation_status' => 'normal',
+            'availability_status' => 'available',
+        ]);
+
+        return [$admin, $owner, $tenant, $listing];
+    }
+
 }
