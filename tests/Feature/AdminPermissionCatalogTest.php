@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use App\Models\User\Role;
+use App\Models\User\Permission;
 use App\Support\AdminPermissionCatalog;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Route;
@@ -65,6 +66,34 @@ class AdminPermissionCatalogTest extends TestCase
         $this->getJson('/_tests/admin-inactive-account')
             ->assertForbidden()
             ->assertJsonPath('code', 'FORBIDDEN');
+    }
+
+    public function test_owner_and_tenant_cannot_enter_admin_panel_even_if_permission_is_attached(): void
+    {
+        $permission = Permission::create([
+            'name' => 'admin.listings.view',
+            'display_name' => 'Consulter les annonces immobilières',
+            'group' => 'listings',
+            'action' => 'read',
+            'is_active' => true,
+            'is_system' => true,
+        ]);
+
+        foreach (['owner', 'tenant'] as $roleName) {
+            $role = Role::create([
+                'name' => $roleName,
+                'display_name' => ucfirst($roleName),
+                'is_active' => true,
+                'is_system' => true,
+            ]);
+            $role->permissions()->attach($permission->id);
+
+            $user = User::factory()->create();
+            $user->roles()->attach($role->id);
+            Sanctum::actingAs($user);
+
+            $this->getJson('/api/v1/admin/annonces')->assertForbidden();
+        }
     }
 
     private function createAdmin(array $attributes = []): User
