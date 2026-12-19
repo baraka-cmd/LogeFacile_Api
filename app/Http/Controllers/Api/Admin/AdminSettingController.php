@@ -176,6 +176,58 @@ class AdminSettingController extends Controller
     }
 
     /**
+     * Téléverser le logo officiel avec un nom généré côté serveur.
+     */
+    public function uploadLogo(Request $request)
+    {
+        $validated = $request->validate([
+            'logo' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048', 'dimensions:min_width=128,min_height=128'],
+            'reason' => ['nullable', 'string', 'max:500'],
+            'expected_updated_at' => ['nullable', 'date'],
+        ]);
+
+        $setting = Setting::query()->where('key', 'site_logo')->firstOrFail();
+        $this->assertEditable($setting);
+
+        $file = $request->file('logo');
+        $extension = strtolower($file->guessExtension() ?: 'jpg');
+        $path = $file->storeAs(
+            'platform/branding',
+            'logo-'.Str::uuid()->toString().'.'.$extension,
+            'public',
+        );
+
+        if (! $path) {
+            throw new \\RuntimeException('Impossible d’enregistrer le logo.');
+        }
+
+        $oldPath = $setting->value;
+        try {
+            $updated = DB::transaction(fn () => $this->applySettingUpdate(
+                $request,
+                $setting,
+                $path,
+                null,
+                $validated['reason'] ?? 'Remplacement du logo officiel',
+                $validated['expected_updated_at'] ?? null,
+            ));
+        } catch (\\Throwable $exception) {
+            Storage::disk('public')->delete($path);
+            throw $exception;
+        }
+
+        if (is_string($oldPath) && $oldPath !== '' && ! str_starts_with($oldPath, 'https://')) {
+            Storage::disk('public')->delete($oldPath);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Logo officiel mis à jour.',
+            'data' => ['setting' => $this->formatSetting($updated)],
+        ]);
+    }
+
+    /**
      * Récupérer les paramètres publics.
      *
      * Endpoint : GET /api/v1/admin/settings/public
