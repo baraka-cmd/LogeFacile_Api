@@ -169,7 +169,7 @@ L’administrateur principal conserve le bypass administratif déjà prévu par 
 - création avec lien de définition du mot de passe ;
 - liste blanche de modification ;
 - historique conditionné par permission ;
-- protection du dernier administrateur opérationnel, y compris simulation d’un acteur concurrent obsolète ;
+- protection transactionnelle du dernier administrateur opérationnel ;
 - masquage des coordonnées ;
 - activité paginée et permission dédiée.
 
