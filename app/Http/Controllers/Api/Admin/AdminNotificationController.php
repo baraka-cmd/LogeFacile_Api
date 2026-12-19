@@ -172,7 +172,7 @@ class AdminNotificationController extends Controller
         try {
             $perPage = $request->query('per_page', 20);
 
-            $notifications = Notification::where('is_read', true)
+            $notifications = $this->forActor($request)->where('is_read', true)
                 ->orderByDesc('created_at')
                 ->paginate($perPage);
 
@@ -203,7 +203,7 @@ class AdminNotificationController extends Controller
         try {
             $perPage = $request->query('per_page', 20);
 
-            $notifications = Notification::where('is_archived', true)
+            $notifications = $this->forActor($request)->where('is_archived', true)
                 ->orderByDesc('archived_at')
                 ->paginate($perPage);
 
@@ -232,7 +232,7 @@ class AdminNotificationController extends Controller
         $this->authorizeNotifications($request);
 
         try {
-            $notifications = Notification::where('priority', 'urgent')
+            $notifications = $this->forActor($request)->where('priority', 'urgent')
                 ->where('is_read', false)
                 ->orderByDesc('created_at')
                 ->get();
@@ -296,7 +296,7 @@ class AdminNotificationController extends Controller
         $this->authorizeNotifications($request);
 
         try {
-            $notifications = Notification::where('type', $type)
+            $notifications = $this->forActor($request)->where('type', $type)
                 ->orderByDesc('created_at')
                 ->get();
 
@@ -329,7 +329,7 @@ class AdminNotificationController extends Controller
         try {
             $limit = $request->query('limit', 20);
 
-            $notifications = Notification::orderByDesc('created_at')
+            $notifications = $this->forActor($request)->orderByDesc('created_at')
                 ->limit($limit)
                 ->get();
 
@@ -360,7 +360,7 @@ class AdminNotificationController extends Controller
         $this->authorizeNotifications($request, true);
 
         try {
-            $notification = Notification::find($id);
+            $notification = $this->forActor($request)->find($id);
 
             if (!$notification) {
                 return response()->json([
@@ -398,7 +398,7 @@ class AdminNotificationController extends Controller
         $this->authorizeNotifications($request, true);
 
         try {
-            $notification = Notification::find($id);
+            $notification = $this->forActor($request)->find($id);
 
             if (!$notification) {
                 return response()->json([
@@ -436,7 +436,7 @@ class AdminNotificationController extends Controller
         $this->authorizeNotifications($request, true);
 
         try {
-            $count = Notification::where('is_read', false)->update([
+            $count = $this->forActor($request)->where('is_read', false)->update([
                 'is_read' => true,
                 'read_at' => now(),
             ]);
@@ -475,7 +475,7 @@ class AdminNotificationController extends Controller
                 ], 422);
             }
 
-            $count = Notification::whereIn('id', $ids)->update([
+            $count = $this->forActor($request)->whereIn('id', $ids)->update([
                 'is_read' => true,
                 'read_at' => now(),
             ]);
@@ -505,7 +505,7 @@ class AdminNotificationController extends Controller
         $this->authorizeNotifications($request, true);
 
         try {
-            $notification = Notification::find($id);
+            $notification = $this->forActor($request)->find($id);
 
             if (!$notification) {
                 return response()->json([
@@ -543,7 +543,7 @@ class AdminNotificationController extends Controller
         $this->authorizeNotifications($request, true);
 
         try {
-            $notification = Notification::find($id);
+            $notification = $this->forActor($request)->find($id);
 
             if (!$notification) {
                 return response()->json([
@@ -581,7 +581,7 @@ class AdminNotificationController extends Controller
         $this->authorizeNotifications($request, true);
 
         try {
-            $count = Notification::where('is_read', true)
+            $count = $this->forActor($request)->where('is_read', true)
                 ->where('is_archived', false)
                 ->update([
                     'is_archived' => true,
@@ -622,7 +622,7 @@ class AdminNotificationController extends Controller
                 ], 422);
             }
 
-            $count = Notification::whereIn('id', $ids)->update([
+            $count = $this->forActor($request)->whereIn('id', $ids)->update([
                 'is_archived' => true,
                 'archived_at' => now(),
             ]);
@@ -652,7 +652,7 @@ class AdminNotificationController extends Controller
         $this->authorizeNotifications($request, true);
 
         try {
-            $notification = Notification::find($id);
+            $notification = $this->forActor($request)->find($id);
 
             if (!$notification) {
                 return response()->json([
@@ -687,7 +687,7 @@ class AdminNotificationController extends Controller
         $this->authorizeNotifications($request, true);
 
         try {
-            $count = Notification::where('is_read', true)->delete();
+            $count = $this->forActor($request)->where('is_read', true)->delete();
 
             return response()->json([
                 'success' => true,
@@ -714,7 +714,7 @@ class AdminNotificationController extends Controller
         $this->authorizeNotifications($request, true);
 
         try {
-            $count = Notification::where('is_archived', true)->delete();
+            $count = $this->forActor($request)->where('is_archived', true)->delete();
 
             return response()->json([
                 'success' => true,
@@ -776,7 +776,7 @@ class AdminNotificationController extends Controller
                 ], 422);
             }
 
-            $count = Notification::whereIn('id', $ids)->delete();
+            $count = $this->forActor($request)->whereIn('id', $ids)->delete();
 
             return response()->json([
                 'success' => true,
@@ -804,9 +804,9 @@ class AdminNotificationController extends Controller
 
         try {
             $total = $this->forActor($request)->count();
-            $unread = Notification::where('is_read', false)->where('is_archived', false)->count();
-            $read = Notification::where('is_read', true)->count();
-            $archived = Notification::where('is_archived', true)->count();
+            $unread = $this->forActor($request)->where('is_read', false)->where('is_archived', false)->count();
+            $read = $this->forActor($request)->where('is_read', true)->count();
+            $archived = $this->forActor($request)->where('is_archived', true)->count();
 
             return response()->json([
                 'success' => true,
@@ -838,7 +838,7 @@ class AdminNotificationController extends Controller
         $this->authorizeNotifications($request);
 
         try {
-            $count = Notification::where('is_read', false)
+            $count = $this->forActor($request)->where('is_read', false)
                 ->where('is_archived', false)
                 ->count();
 
@@ -897,7 +897,7 @@ class AdminNotificationController extends Controller
         $this->authorizeNotifications($request);
 
         try {
-            $priorities = Notification::select('priority', DB::raw('COUNT(*) as count'))
+            $priorities = $this->forActor($request)->select('priority', DB::raw('COUNT(*) as count'))
                 ->groupBy('priority')
                 ->pluck('count', 'priority')
                 ->toArray();
