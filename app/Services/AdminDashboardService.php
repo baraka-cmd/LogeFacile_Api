@@ -1,37 +1,419 @@
 <?php
 
-namespace App\Services;
+namespace App\\Services;
 
-use App\Models\Listing;
-use App\Models\User;
+use App\\Models\\Admin\\AdminLog;
+use App\\Models\\Listing;
+use App\\Models\\ListingReview;
+use App\\Models\\ListingReviewReport;
+use App\\Models\\Support\\SupportTicket;
+use App\\Models\\User;
+use App\\Models\\Visit;
+use App\\Models\\VisitStatusHistory;
+use Carbon\\CarbonImmutable;
+use Illuminate\\Database\\Eloquent\\Builder;
 
 class AdminDashboardService
 {
-    public function dashboard(): array
+    private const VISIT_STATUSES = [
+        'pending',
+        'awaiting_tenant_confirmation',
+        'reschedule_pending',
+        'confirmed',
+        'rejected',
+        'cancelled',
+        'completed',
+        'no_show',
+        'expired',
+    ];
+
+    public function dashboard(array $filters, User $actor): array
     {
-        $publishedListings = Listing::query()
-            ->where('status', 'published')
-            ->where('moderation_status', 'normal');
-        $availableListings = (clone $publishedListings)
-            ->where('availability_status', 'available');
+        $timezone = $filters['timezone'];
+        [$start, $end] = $this->periodBounds($filters, $timezone);
+        $startUtc = $start->setTimezone('UTC')->toDateTimeString();
+        $endUtc = $end->setTimezone('UTC')->toDateTimeString();
+
+        $isAdmin = $actor->isAdmin();
+        $canUsers = $isAdmin || $actor->hasPermission('admin.users.view');
+        $canListings = $isAdmin || $actor->hasPermission('admin.listings.view');
+        $canVisits = $isAdmin || $actor->hasPermission('admin.visits.view');
+        $canReviews = $isAdmin || $actor->hasPermission('admin.listing_reviews.view');
+        $canSupport = $isAdmin || $actor->hasPermission('admin.support.view');
+
+        $statistics = [];
+        if ($canUsers) {
+            $statistics += [
+                'total_utilisateurs' => User::query()->count(),
+                'total_proprietaires' => User::query()
+                    ->whereHas('roles', fn (Builder $query) => $query->whereIn('roles.name', ['owner', 'seller']))
+                    ->count(),
+                'total_locataires' => User::query()
+                    ->whereHas('roles', fn (Builder $query) => $query->whereIn('roles.name', ['tenant', 'client']))
+                    ->count(),
+            ];
+        }
+        if ($canListings) {
+            $published = Listing::query()
+                ->where('status', 'published')
+                ->where('moderation_status', 'normal');
+
+            $statistics += [
+                'total_annonces' => Listing::query()->count(),
+                'annonces_publiees' => (clone $published)->count(),
+                'logements_disponibles' => (clone $published)
+                    ->where('availability_status', 'available')->count(),
+                'logements_loues' => Listing::query()
+                    ->where('availability_status', 'rented')->count(),
+                'annonces_retirees' => Listing::query()
+                    ->where('moderation_status', 'removed')->count(),
+            ];
+        }
+
+        $periodStatistics = [];
+        $charts = [];
+        $distributions = [];
+        if ($canUsers) {
+            $owners = fn () => User::query()->whereHas(
+                'roles',
+                fn (Builder $query) => $query->whereIn('roles.name', ['owner', 'seller']),
+            );
+            $tenants = fn () => User::query()->whereHas(
+                'roles',
+                fn (Builder $query) => $query->whereIn('roles.name', ['tenant', 'client']),
+            );
+
+            $periodStatistics['inscriptions'] = [
+                'total' => User::query()->whereBetween('created_at', [$startUtc, $endUtc])->count(),
+                'proprietaires' => $owners()->whereBetween('created_at', [$startUtc, $endUtc])->count(),
+                'locataires' => $tenants()->whereBetween('created_at', [$startUtc, $endUtc])->count(),
+            ];
+
+            $allUsers = $this->bucketCounts(User::query(), 'created_at', $start, $end, $timezone);
+            $ownerUsers = $this->bucketCounts($owners(), 'created_at', $start, $end, $timezone);
+            $tenantUsers = $this->bucketCounts($tenants(), 'created_at', $start, $end, $timezone);
+            $charts['inscriptions'] = $this->combineSeries($allUsers, [
+                'total' => $allUsers,
+                'proprietaires' => $ownerUsers,
+                'locataires' => $tenantUsers,
+            ]);
+        }
+
+        if ($canListings) {
+            $periodStatistics['annonces'] = [
+                'creees' => Listing::query()->whereBetween('created_at', [$startUtc, $endUtc])->count(),
+                // published_at est l'horodatage de publication réel ; aucune reconstitution du stock historique.
+                'publiees' => Listing::query()->whereNotNull('published_at')
+                    ->whereBetween('published_at', [$startUtc, $endUtc])->count(),
+                'brouillons' => Listing::query()->where('status', 'draft')
+                    ->whereBetween('created_at', [$startUtc, $endUtc])->count(),
+                'signalees' => Listing::query()->where('moderation_status', 'flagged')
+                    ->whereBetween('updated_at', [$startUtc, $endUtc])->count(),
+            ];
+
+            $charts['publications_annonces'] = $this->series(
+                $this->bucketCounts(
+                    Listing::query()->whereNotNull('published_at'),
+                    'published_at',
+                    $start,
+                    $end,
+                    $timezone,
+                ),
+                $start,
+                $end,
+            );
+
+            $distributions['quartiers'] = Listing::query()
+                ->where('status', 'published')
+                ->where('moderation_status', 'normal')
+                ->whereNotNull('neighborhood')
+                ->whereRaw("TRIM(neighborhood) <> ''")
+                ->selectRaw('TRIM(neighborhood) as label, COUNT(*) as total')
+                ->groupByRaw('TRIM(neighborhood)')
+                ->orderByDesc('total')
+                ->limit(8)
+                ->get()
+                ->map(fn ($row) => ['label' => (string) $row->label, 'count' => (int) $row->total])
+                ->values()
+                ->all();
+
+            $distributions['types_logements'] = Listing::query()
+                ->where('status', 'published')
+                ->where('moderation_status', 'normal')
+                ->whereNotNull('property_type')
+                ->selectRaw('property_type as label, COUNT(*) as total')
+                ->groupBy('property_type')
+                ->orderByDesc('total')
+                ->get()
+                ->map(fn ($row) => ['label' => (string) $row->label, 'count' => (int) $row->total])
+                ->values()
+                ->all();
+        }
+
+        $visits = [];
+        if ($canVisits) {
+            $visitCounts = Visit::query()
+                ->whereBetween('created_at', [$startUtc, $endUtc])
+                ->selectRaw('status, COUNT(*) as aggregate')
+                ->groupBy('status')
+                ->pluck('aggregate', 'status');
+
+            $visits = [
+                'created' => Visit::query()->whereBetween('created_at', [$startUtc, $endUtc])->count(),
+                'by_status' => collect(self::VISIT_STATUSES)
+                    ->mapWithKeys(fn (string $status) => [$status => (int) ($visitCounts[$status] ?? 0)])
+                    ->all(),
+            ];
+
+            $charts['visites_creees'] = $this->series(
+                $this->bucketCounts(Visit::query(), 'created_at', $start, $end, $timezone),
+                $start,
+                $end,
+            );
+            $periodStatistics['visites'] = ['creees' => $visits['created']];
+        }
+
+        $reviews = [];
+        if ($canReviews) {
+            $reviews = [
+                'publies' => ListingReview::query()
+                    ->where('status', 'published')
+                    ->whereBetween('created_at', [$startUtc, $endUtc])->count(),
+                'signalements_ouverts' => ListingReviewReport::query()
+                    ->where('status', 'open')
+                    ->whereBetween('created_at', [$startUtc, $endUtc])->count(),
+            ];
+        }
+
+        $support = [];
+        if ($canSupport) {
+            $activeTickets = SupportTicket::query()->whereIn('status', ['open', 'pending', 'reopened']);
+            $support = [
+                'ouverts' => (clone $activeTickets)->whereBetween('created_at', [$startUtc, $endUtc])->count(),
+                'urgents' => (clone $activeTickets)->where('priority', 'urgent')
+                    ->whereBetween('created_at', [$startUtc, $endUtc])->count(),
+            ];
+        }
+
+        $activity = $this->recentActivity(
+            $startUtc,
+            $endUtc,
+            (int) $filters['activity_page'],
+            (int) $filters['activity_per_page'],
+            $canUsers,
+            $canListings,
+            $canVisits,
+            $canReviews,
+            $canSupport,
+        );
 
         return [
-            'total_utilisateurs' => User::query()->count(),
-            'total_proprietaires' => User::query()
-                ->whereHas('roles', fn ($query) => $query->whereIn('name', ['owner', 'seller']))
-                ->count(),
-            'total_locataires' => User::query()
-                ->whereHas('roles', fn ($query) => $query->whereIn('name', ['tenant', 'client']))
-                ->count(),
-            'total_annonces' => Listing::query()->count(),
-            'annonces_publiees' => (clone $publishedListings)->count(),
-            'logements_disponibles' => (clone $availableListings)->count(),
-            'logements_loues' => Listing::query()
-                ->where('availability_status', 'rented')
-                ->count(),
-            'annonces_retirees' => Listing::query()
-                ->where('moderation_status', 'removed')
-                ->count(),
+            'period' => [
+                'key' => $filters['period'],
+                'timezone' => $timezone,
+                'from' => $start->toIso8601String(),
+                'to' => $end->toIso8601String(),
+                'granularity' => $filters['period'] === '12m' ? 'month' : 'day',
+            ],
+            'permissions' => [
+                'users' => $canUsers,
+                'listings' => $canListings,
+                'visits' => $canVisits,
+                'reviews' => $canReviews,
+                'support' => $canSupport,
+            ],
+            'statistics' => $statistics,
+            'period_statistics' => $periodStatistics,
+            'visits' => $visits,
+            'reviews' => $reviews,
+            'support' => $support,
+            'charts' => $charts,
+            'distributions' => $distributions,
+            'recent_activity' => $activity,
+            // Owner KYC et notifications administratives ne sont pas simulés :
+            // aucun workflow immobilier ou état de boîte de réception dédié n'est présent.
+            'unavailable_metrics' => [
+                'owners_pending_verification' => 'owner_verification_workflow_not_available',
+                'visits_disputed' => 'visit_dispute_workflow_not_available',
+                'admin_notifications_pending' => 'admin_notification_inbox_not_available',
+            ],
+        ];
+    }
+
+    private function periodBounds(array $filters, string $timezone): array
+    {
+        $now = CarbonImmutable::now($timezone);
+
+        return match ($filters['period']) {
+            '7d' => [$now->startOfDay()->subDays(6), $now->endOfDay()],
+            '90d' => [$now->startOfDay()->subDays(89), $now->endOfDay()],
+            '12m' => [$now->startOfMonth()->subMonths(11), $now->endOfMonth()],
+            'custom' => [
+                CarbonImmutable::parse($filters['from'], $timezone)->startOfDay(),
+                CarbonImmutable::parse($filters['to'], $timezone)->endOfDay(),
+            ],
+            default => [$now->startOfDay()->subDays(29), $now->endOfDay()],
+        };
+    }
+
+    /**
+     * @return array<string, int>
+     */
+    private function bucketCounts(
+        Builder $query,
+        string $column,
+        CarbonImmutable $start,
+        CarbonImmutable $end,
+        string $timezone,
+    ): array {
+        $granularity = $start->diffInDays($end) > 100 ? 'month' : 'day';
+        $counts = [];
+        foreach ($this->bucketDefinitions($start, $end, $granularity) as $bucket) {
+            $counts[$bucket['key']] = 0;
+        }
+
+        $sourceTimezone = (string) config('app.timezone', 'UTC');
+        foreach ($query->whereBetween($column, [
+            $start->setTimezone('UTC')->toDateTimeString(),
+            $end->setTimezone('UTC')->toDateTimeString(),
+        ])->orderBy($column)->cursor() as $row) {
+            $date = CarbonImmutable::parse($row->{$column}, $sourceTimezone)->setTimezone($timezone);
+            $key = $granularity === 'month' ? $date->format('Y-m') : $date->format('Y-m-d');
+            if (array_key_exists($key, $counts)) {
+                $counts[$key]++;
+            }
+        }
+
+        return $counts;
+    }
+
+    private function bucketDefinitions(CarbonImmutable $start, CarbonImmutable $end, string $granularity): array
+    {
+        $cursor = $granularity === 'month' ? $start->startOfMonth() : $start->startOfDay();
+        $last = $granularity === 'month' ? $end->startOfMonth() : $end->startOfDay();
+        $buckets = [];
+
+        while ($cursor <= $last) {
+            $key = $granularity === 'month' ? $cursor->format('Y-m') : $cursor->format('Y-m-d');
+            $buckets[] = [
+                'key' => $key,
+                'label' => $granularity === 'month' ? $cursor->translatedFormat('M Y') : $cursor->format('d/m'),
+            ];
+            $cursor = $granularity === 'month' ? $cursor->addMonth() : $cursor->addDay();
+        }
+
+        return $buckets;
+    }
+
+    private function series(array $counts, CarbonImmutable $start, CarbonImmutable $end): array
+    {
+        $granularity = $start->diffInDays($end) > 100 ? 'month' : 'day';
+        $definitions = $this->bucketDefinitions($start, $end, $granularity);
+
+        return array_map(
+            fn (array $bucket) => [
+                'date' => $bucket['key'],
+                'label' => $bucket['label'],
+                'count' => (int) ($counts[$bucket['key']] ?? 0),
+            ],
+            $definitions,
+        );
+    }
+
+    private function combineSeries(array $base, array $series): array
+    {
+        $keys = array_keys($base);
+        $result = [];
+        foreach ($keys as $key) {
+            $row = ['date' => $key];
+            foreach ($series as $name => $values) {
+                $row[$name] = (int) ($values[$key] ?? 0);
+            }
+            $result[] = $row;
+        }
+
+        return $result;
+    }
+
+    private function recentActivity(
+        string $startUtc,
+        string $endUtc,
+        int $page,
+        int $perPage,
+        bool $canUsers,
+        bool $canListings,
+        bool $canVisits,
+        bool $canReviews,
+        bool $canSupport,
+    ): array {
+        $limit = min($page * $perPage, 500);
+        $events = [];
+        $total = 0;
+
+        if ($canUsers) {
+            $query = User::query()->whereBetween('created_at', [$startUtc, $endUtc]);
+            $total += (clone $query)->count();
+            foreach ((clone $query)->select(['id', 'created_at'])->latest()->limit($limit)->get() as $row) {
+                $events[] = $this->event('user', 'Nouveau compte créé', $row->id, $row->created_at, 'user');
+            }
+        }
+
+        if ($canListings) {
+            $query = Listing::query()->whereBetween('created_at', [$startUtc, $endUtc]);
+            $total += (clone $query)->count();
+            foreach ((clone $query)->select(['id', 'created_at'])->latest()->limit($limit)->get() as $row) {
+                $events[] = $this->event('listing', 'Nouvelle annonce créée', $row->id, $row->created_at, 'listing');
+            }
+        }
+
+        if ($canVisits) {
+            $query = VisitStatusHistory::query()->whereBetween('created_at', [$startUtc, $endUtc]);
+            $total += (clone $query)->count();
+            foreach ((clone $query)->select(['id', 'visit_id', 'created_at'])->latest()->limit($limit)->get() as $row) {
+                $events[] = $this->event('visit', 'Mise à jour du statut d’une visite', $row->visit_id, $row->created_at, 'visit');
+            }
+        }
+
+        if ($canReviews) {
+            $query = ListingReviewReport::query()->whereBetween('created_at', [$startUtc, $endUtc]);
+            $total += (clone $query)->count();
+            foreach ((clone $query)->select(['id', 'listing_review_id', 'created_at'])->latest()->limit($limit)->get() as $row) {
+                $events[] = $this->event('review_report', 'Signalement d’avis reçu', $row->listing_review_id, $row->created_at, 'review_report');
+            }
+        }
+
+        if ($canSupport) {
+            $query = SupportTicket::query()->whereBetween('created_at', [$startUtc, $endUtc]);
+            $total += (clone $query)->count();
+            foreach ((clone $query)->select(['id', 'created_at'])->latest()->limit($limit)->get() as $row) {
+                $events[] = $this->event('support_ticket', 'Nouveau ticket de support', $row->id, $row->created_at, 'support_ticket');
+            }
+        }
+
+        usort($events, static fn (array $left, array $right) => strcmp($right['occurred_at'], $left['occurred_at']));
+        $offset = ($page - 1) * $perPage;
+        $items = array_slice($events, $offset, $perPage);
+
+        return [
+            'data' => $items,
+            'pagination' => [
+                'total' => $total,
+                'current_page' => $page,
+                'per_page' => $perPage,
+                'last_page' => max(1, (int) ceil($total / $perPage)),
+                'has_more' => $total > ($offset + count($items)),
+            ],
+        ];
+    }
+
+    private function event(string $type, string $label, int $targetId, $occurredAt, string $targetType): array
+    {
+        return [
+            'id' => $type.':'.$targetId.':'.CarbonImmutable::parse($occurredAt)->timestamp,
+            'type' => $type,
+            'label' => $label,
+            'occurred_at' => CarbonImmutable::parse($occurredAt)->utc()->toIso8601String(),
+            'target' => ['type' => $targetType, 'id' => $targetId],
         ];
     }
 }
