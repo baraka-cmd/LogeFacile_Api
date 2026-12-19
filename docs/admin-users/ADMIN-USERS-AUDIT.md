@@ -54,7 +54,7 @@ Paramètres validés :
 - `sort_direction` : `asc` ou `desc` ;
 - `page` et `per_page` (1 à 50).
 
-La recherche et les filtres sont appliqués à la requête Eloquent avant la pagination. La réponse expose `total`, `count`, `per_page`, `current_page`, `last_page` et `has_more`.
+La recherche et les filtres sont appliqués à la requête Eloquent avant la pagination. Si une saisie numérique correspond à un identifiant existant, cet identifiant exact est prioritaire ; sinon la recherche textuelle s’applique. Pour les téléphones, le serveur compare également une version normalisée des chiffres, sans espaces, parenthèses, tirets ni signe plus, sans réécrire les données stockées. La réponse expose `total`, `count`, `per_page`, `current_page`, `last_page` et `has_more`.
 
 ### Définition de « nécessite une intervention »
 
