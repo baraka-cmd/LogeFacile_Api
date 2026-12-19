@@ -321,8 +321,8 @@ class AdminUserController extends Controller
 
         $oldData = [
             'name' => $user->name,
-            'email' => $canViewContact ? $user->email : null,
-            'phone' => $canViewContact ? $user->profile?->phone : null,
+            'email' => $user->email,
+            'phone' => $user->profile?->phone,
             'city' => $user->profile?->city,
             'country' => $user->profile?->country,
         ];
@@ -951,6 +951,9 @@ class AdminUserController extends Controller
         $actor = request()->user();
         $canViewContact = $actor && ($actor->isAdmin() || $actor->hasPermission('admin.users.view_contact'));
         $canViewSensitive = $actor && ($actor->isAdmin() || $actor->hasPermission('admin.users.view_sensitive'));
+        $actor = request()->user();
+        $canViewContact = $actor && ($actor->isAdmin() || $actor->hasPermission('admin.users.view_contact'));
+        $canViewSensitive = $actor && ($actor->isAdmin() || $actor->hasPermission('admin.users.view_sensitive'));
         if (in_array('owner', $roleNames, true)) {
             $profileTypes[] = 'owner';
         }
@@ -961,9 +964,9 @@ class AdminUserController extends Controller
         return [
             'id' => $user->id,
             'name' => $user->name,
-            'email' => $user->email,
+            'email' => $canViewContact ? $user->email : null,
             'avatar' => $this->resolveAvatarUrl($user),
-            'phone' => $user->profile?->phone,
+            'phone' => $canViewContact ? $user->profile?->phone : null,
             'city' => $user->profile?->city,
             'country' => $user->profile?->country,
             'email_verified_at' => $user->email_verified_at?->toIso8601String(),
