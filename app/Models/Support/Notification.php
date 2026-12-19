@@ -41,7 +41,6 @@ class Notification extends Model
         'sent_at',
         'received_at',
         'is_active',
-        'type',
     ];
 
     /**
@@ -100,6 +99,12 @@ class Notification extends Model
             'system' => 'Système',
             'chat' => 'Message',
             'review' => 'Avis',
+            'listing_moderation_compliant' => 'Annonce conforme',
+            'listing_moderation_flagged' => 'Annonce signalée',
+            'listing_moderation_review' => 'Annonce en examen',
+            'listing_moderation_removed' => 'Annonce retirée',
+            'listing_moderation_reinstated' => 'Annonce rétablie',
+            'listing_moderation_updated' => 'Mise à jour de modération',
             default => $this->type,
         };
     }

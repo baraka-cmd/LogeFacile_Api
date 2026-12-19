@@ -31,22 +31,7 @@ return new class extends Migration
             $table->string('icon', 100)->nullable()->comment("Icône de la notification");
             
             // 📊 Type de notification
-            $table->enum('type', [
-                'order',         // Commande
-                'promotion',     // Promotion
-                'price_alert',   // Alerte prix
-                'stock_alert',   // Alerte stock
-                'system',        // Système
-                'chat',          // Message
-                'review',        // Avis
-                'listing_published',
-                'listing_hidden',
-                'listing_restored',
-                'favorite_listing_rented',
-                'favorite_listing_available',
-                'listing_review_published',
-                'listing_review_responded'
-            ])->comment("Type de notification");
+            $table->string('type', 80)->comment("Type de notification");
             
             // 🔗 Données liées
             $table->string('target_type', 100)->nullable()->comment("Type de cible (order, product)");

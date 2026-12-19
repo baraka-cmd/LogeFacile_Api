@@ -67,7 +67,7 @@ class CheckAdminPanelAccess
             ], Response::HTTP_FORBIDDEN);
         }
 
-        $permissions = $this->permissionsFor($path, $method);
+        $permissions = $this->permissionsFor($path, $method, $request);
 
         if ($permissions === [] || ! $user->hasAnyPermission($permissions)) {
             $this->recordDeniedAccess($request, $user->id, $path, implode('|', $permissions));
@@ -87,7 +87,7 @@ class CheckAdminPanelAccess
      *
      * @return array<int, string>
      */
-    private function permissionsFor(string $path, string $method): array
+    private function permissionsFor(string $path, string $method, ?Request $request = null): array
     {
         $path = trim($path, '/');
 
@@ -216,6 +216,44 @@ class CheckAdminPanelAccess
                 'admin.legal.approve',
                 'admin.legal.publish',
             ];
+        }
+
+        if (in_array($path, ['annonces', 'annonces/stats'], true) && in_array($method, ['GET', 'HEAD'], true)) {
+            return ['admin.listings.view', 'admin.listings.manage'];
+        }
+        if (preg_match('#^annonces/\\d+$#', $path) && in_array($method, ['GET', 'HEAD'], true)) {
+            return ['admin.listings.view_details', 'admin.listings.manage'];
+        }
+        if (preg_match('#^annonces/\\d+/history$#', $path) && in_array($method, ['GET', 'HEAD'], true)) {
+            return ['admin.listings.history.view', 'admin.listings.manage'];
+        }
+        if (preg_match('#^annonces/\\d+/reports$#', $path) && in_array($method, ['GET', 'HEAD'], true)) {
+            return ['admin.listings.reports.view', 'admin.listings.manage'];
+        }
+        if (preg_match('#^annonces/\\d+/moderation$#', $path) && in_array($method, ['PATCH', 'PUT'], true)) {
+            $action = $request?->input('action');
+            if ($action === null) {
+                $action = match ($request?->input('moderation_status')) {
+                    'normal' => 'mark_compliant',
+                    'flagged' => 'flag',
+                    'removed' => 'remove',
+                    default => null,
+                };
+            }
+
+            return match ($action) {
+                'mark_compliant', 'start_review' => ['admin.listings.review', 'admin.listings.manage'],
+                'flag' => ['admin.listings.flag', 'admin.listings.manage'],
+                'remove' => ['admin.listings.remove', 'admin.listings.manage'],
+                'reinstate' => ['admin.listings.reinstate', 'admin.listings.manage'],
+                default => [],
+            };
+        }
+        if (preg_match('#^listing-reports(?:/\\d+)?$#', $path) && in_array($method, ['GET', 'HEAD'], true)) {
+            return ['admin.listings.reports.view', 'admin.listings.manage'];
+        }
+        if (preg_match('#^listing-reports/\\d+/(?:assign|resolve|dismiss)$#', $path) && $method === 'POST') {
+            return ['admin.listings.reports.manage', 'admin.listings.manage'];
         }
 
         if (preg_match('#^annonces/[^/]+/moderation$#', $path) && in_array($method, ['PATCH', 'PUT'], true)) {
