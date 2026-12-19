@@ -42,13 +42,43 @@ class AdminVisitDisputeController extends Controller
         ]);
     }
 
+    public function forVisit(\\App\\Models\\Visit $visit): JsonResponse
+    {
+        $rows = $visit->disputes()->with(['opener', 'assignee'])->latest()->paginate(20);
+        return response()->json([
+            'success' => true,
+            'data' => $rows->items(),
+            'pagination' => ['total' => $rows->total(), 'current_page' => $rows->currentPage(), 'last_page' => $rows->lastPage()],
+        ]);
+    }
+
+    public function open(Request $request, \\App\\Models\\Visit $visit): JsonResponse
+    {
+        $data = $request->validate([
+            'category' => ['required', Rule::in(VisitDispute::CATEGORIES)],
+            'description' => ['required', 'string', 'min:20', 'max:3000'],
+            'subject_user_id' => ['nullable', 'integer', 'exists:users,id'],
+            'contested_event_ids' => ['sometimes', 'array', 'max:10'],
+            'contested_event_ids.*' => ['integer', 'distinct', 'exists:visit_status_histories,id'],
+        ]);
+        $dispute = $this->disputes->openByAdmin($visit, $request->user(), $data);
+        return response()->json(['success' => true, 'data' => $dispute], 201);
+    }
+
     public function show(VisitDispute $dispute): JsonResponse
     {
-        return response()->json(['success' => true, 'data' => $dispute->load([
+        $dispute->load([
             'visit.listing', 'visit.tenant.profile', 'visit.owner.profile',
             'visit.histories.actor.profile', 'opener', 'subject', 'assignee', 'resolver',
             'messages.sender', 'messages.recipient', 'evidences.submitter', 'events.actor',
-        ])]);
+        ]);
+        $data = $dispute->toArray();
+        $data['evidences'] = $dispute->evidences->map(fn ($e) => [
+            'id' => $e->id, 'submitted_by' => $e->submitted_by,
+            'original_name' => $e->original_name, 'mime_type' => $e->mime_type,
+            'size' => $e->size, 'created_at' => $e->created_at?->toISOString(),
+        ])->values();
+        return response()->json(['success' => true, 'data' => $data]);
     }
 
     public function assign(Request $request, VisitDispute $dispute): JsonResponse
@@ -76,6 +106,26 @@ class AdminVisitDisputeController extends Controller
     public function messages(VisitDispute $dispute): JsonResponse
     {
         return response()->json(['success' => true, 'data' => $dispute->messages()->with(['sender', 'recipient'])->get()]);
+    }
+
+    public function requestEvidence(Request $request, VisitDispute $dispute): JsonResponse
+    {
+        $data = $request->validate([
+            'recipient_id' => ['required', 'integer', 'exists:users,id'],
+            'body' => ['required', 'string', 'min:10', 'max:3000'],
+            'response_hours' => ['nullable', 'integer', 'min:1', 'max:720'],
+        ]);
+        $message = $this->disputes->requestEvidence(
+            $dispute, $request->user(), User::findOrFail($data['recipient_id']),
+            $data['body'], $data['response_hours'] ?? 72,
+        );
+        return response()->json(['success' => true, 'data' => $message], 201);
+    }
+
+    public function dismiss(Request $request, VisitDispute $dispute): JsonResponse
+    {
+        $data = $request->validate(['reason' => ['required', 'string', 'min:20', 'max:3000']]);
+        return response()->json(['success' => true, 'data' => $this->disputes->dismiss($dispute, $request->user(), $data['reason'])]);
     }
 
     public function resolve(ResolveVisitDisputeRequest $request, VisitDispute $dispute): JsonResponse
