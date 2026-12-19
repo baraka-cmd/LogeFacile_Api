@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Admin\AdminVisitIndexRequest;
 use App\Http\Resources\Api\Admin\AdminVisitResource;
 use App\Models\Visit;
+use App\Models\Admin\SecurityEvent;
 use App\Services\Admin\AdminVisitService;
 use Illuminate\Http\JsonResponse;
 
