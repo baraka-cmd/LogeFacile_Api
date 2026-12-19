@@ -460,7 +460,9 @@ class AdminOwnerVerificationController extends Controller
                 'review_reason' => $document->review_reason,
                 'uploaded_at' => $document->uploaded_at?->toIso8601String(),
                 'reviewed_at' => $document->reviewed_at?->toIso8601String(),
-                'access_available' => $document->scan_status === 'clean',
+                'access_available' => $document->scan_status === 'clean'
+                    && $actor !== null
+                    && Gate::forUser($actor)->allows('viewDocument', [$case, $document]),
             ])->values();
             $data['corrections'] = $case->requests->map(fn ($item) => [
                 'id' => $item->id,
