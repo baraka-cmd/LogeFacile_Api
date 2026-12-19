@@ -235,8 +235,15 @@ class AdminReportService
         if (!empty($f['listing_id'])) $created->where('listing_id', (int) $f['listing_id']);
         $published = ListingReview::query()->where('status', 'published');
         if (!empty($f['listing_id'])) $published->where('listing_id', (int) $f['listing_id']);
+        if (!empty($f['rating'])) $published->where('rating', (int) $f['rating']);
         $reports = ListingReviewReport::query()->where('created_at', '>=', $from)->where('created_at', '<', $to);
-        if (!empty($f['listing_id'])) $reports->whereHas('review', fn (Builder $q) => $q->where('listing_id', (int) $f['listing_id']));
+        if (!empty($f['listing_id']) || !empty($f['rating']) || !empty($f['status'])) {
+            $reports->whereHas('review', function (Builder $q) use ($f): void {
+                if (!empty($f['listing_id'])) $q->where('listing_id', (int) $f['listing_id']);
+                if (!empty($f['rating'])) $q->where('rating', (int) $f['rating']);
+                if (!empty($f['status'])) $q->where('status', $f['status']);
+            });
+        }
         $reportStatuses = (clone $reports)->selectRaw('status, COUNT(*) as total')->groupBy('status')->pluck('total', 'status');
         $ratingRows = (clone $published)->selectRaw('rating, COUNT(*) as total')->groupBy('rating')->orderBy('rating')->get()
             ->map(fn ($r) => ['label' => (string) $r->rating, 'value' => (int) $r->total])->all();
@@ -245,6 +252,8 @@ class AdminReportService
             ->join('listing_reviews as reviews', 'reviews.id', '=', 'responses.listing_review_id')
             ->where('reviews.created_at', '>=', $from)->where('reviews.created_at', '<', $to)
             ->when(!empty($f['listing_id']), fn ($q) => $q->where('reviews.listing_id', (int) $f['listing_id']))
+            ->when(!empty($f['rating']), fn ($q) => $q->where('reviews.rating', (int) $f['rating']))
+            ->when(!empty($f['status']), fn ($q) => $q->where('reviews.status', $f['status']))
             ->select(['reviews.created_at as review_created_at', 'responses.created_at as response_created_at'])
             ->cursor();
         $responseCount = 0;
@@ -261,7 +270,7 @@ class AdminReportService
                 'currently_published' => (clone $published)->count(),
                 'currently_hidden' => ListingReview::query()->where('status', '!=', 'published')->when(!empty($f['listing_id']), fn ($q) => $q->where('listing_id', (int) $f['listing_id']))->count(),
                 'published_average_rating' => round((float) ((clone $published)->avg('rating') ?? 0), 2),
-                'period_average_rating' => round((float) (ListingReview::query()->where('status', 'published')->when(!empty($f['listing_id']), fn ($q) => $q->where('listing_id', (int) $f['listing_id']))->where('created_at', '>=', $from)->where('created_at', '<', $to)->avg('rating') ?? 0), 2),
+                'period_average_rating' => round((float) (ListingReview::query()->where('status', 'published')->when(!empty($f['listing_id']), fn ($q) => $q->where('listing_id', (int) $f['listing_id']))->when(!empty($f['rating']), fn ($q) => $q->where('rating', (int) $f['rating']))->where('created_at', '>=', $from)->where('created_at', '<', $to)->avg('rating') ?? 0), 2),
                 'reviews_with_reports_in_period' => (clone $reports)->distinct('listing_review_id')->count('listing_review_id'),
                 'reports_received_in_period' => (clone $reports)->count(),
                 'reports_open_now' => ListingReviewReport::query()->where('status', 'open')->when(!empty($f['listing_id']), fn ($q) => $q->whereHas('review', fn (Builder $review) => $review->where('listing_id', (int) $f['listing_id'])))->count(),
