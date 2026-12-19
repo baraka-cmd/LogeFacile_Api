@@ -7,6 +7,7 @@ use App\Models\Admin\Setting;
 use App\Models\Admin\SettingHistory;
 use App\Models\AnnonceImage;
 use App\Models\Listing;
+use App\Models\OwnerVerification\OwnerVerificationCase;
 use App\Models\User;
 use App\Models\User\Permission;
 use App\Models\User\Role;
@@ -184,6 +185,16 @@ class AdminSettingsCenterTest extends TestCase
         $tenantRole = Role::firstOrCreate(['name' => 'tenant'], ['display_name' => 'Locataire', 'is_active' => true]);
         $owner = User::factory()->create(['is_active' => true]);
         $owner->roles()->attach($ownerRole);
+
+        OwnerVerificationCase::create([
+            'owner_id' => $owner->id,
+            'reference' => 'OV-TEST-' . $owner->id,
+            'representation_type' => 'owner',
+            'status' => 'approved',
+            'identity_status' => 'verified',
+            'authority_status' => 'verified',
+        ]);
+
         $tenant = User::factory()->create(['is_active' => true]);
         $tenant->roles()->attach($tenantRole);
 
