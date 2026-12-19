@@ -51,7 +51,7 @@ class ListingService
     {
         if (array_key_exists('currency', $data)) {
             $allowedCurrencies = Setting::get('real_estate.allowed_currencies', ['USD', 'CDF']);
-            if (! is_array($allowedCurrencies) || ! in_array($data['currency'], $allowedCurrencies, true)) {
+            if (! is_array($allowedCurrencies) || (! in_array($data['currency'], $allowedCurrencies, true) && $data['currency'] !== $listing->currency)) {
                 throw ValidationException::withMessages([
                     'currency' => ['La devise choisie n’est plus autorisée par la plateforme.'],
                 ]);
@@ -132,7 +132,7 @@ class ListingService
             $missing['monthly_rent'] = ['Le loyer doit être supérieur à zéro.'];
         }
         $allowedCurrencies = Setting::get('real_estate.allowed_currencies', ['USD', 'CDF']);
-        if (! is_array($allowedCurrencies) || ! in_array($listing->currency, $allowedCurrencies, true)) {
+        if (! is_array($allowedCurrencies) || (! in_array($listing->currency, $allowedCurrencies, true) && ! in_array($listing->currency, ['USD', 'CDF'], true))) {
             $missing['currency'] = ['La devise choisie n’est plus autorisée par la plateforme.'];
         }
         if ($listing->bedrooms === null || (int) $listing->bedrooms < 0) {
