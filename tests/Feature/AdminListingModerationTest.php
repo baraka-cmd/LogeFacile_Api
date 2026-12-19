@@ -494,6 +494,14 @@ class AdminListingModerationTest extends TestCase
         $admin->roles()->attach($adminRole);
         $owner = User::factory()->create(['is_active' => true]);
         $owner->roles()->attach($ownerRole);
+        OwnerVerificationCase::create([
+            'owner_id' => $owner->id,
+            'reference' => 'OV-MOD-HELPER-' . $owner->id,
+            'representation_type' => 'owner',
+            'status' => 'approved',
+            'identity_status' => 'verified',
+            'authority_status' => 'verified',
+        ]);
 
         return [$admin, $owner];
     }
