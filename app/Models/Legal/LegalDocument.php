@@ -36,6 +36,7 @@ class LegalDocument extends Model
         'slug',
         'type',
         'audience',
+        'requires_acceptance',
         'content',
         'version',
         'published_at',
@@ -52,6 +53,7 @@ class LegalDocument extends Model
     protected $casts = [
         'published_at' => 'datetime',
         'effective_at' => 'datetime',
+        'requires_acceptance' => 'boolean',
         'is_active' => 'boolean',
     ];
 
