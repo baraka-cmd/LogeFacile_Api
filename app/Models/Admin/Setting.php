@@ -143,16 +143,18 @@ class Setting extends Model
      */
     public static function set(string $key, mixed $value, string $type = 'string', ?string $group = null): Setting
     {
-        $setting = self::updateOrCreate(
-            ['key' => $key],
-            [
-                'value' => is_array($value) ? json_encode($value) : (string) $value,
-                'type' => $type,
-                'group' => $group,
-            ]
-        );
+        $setting = self::query()->firstOrNew(['key' => $key]);
+        $setting->value = is_array($value) ? json_encode($value) : (string) $value;
+        $setting->type = $type;
+        if ($group !== null) {
+            $setting->group = $group;
+        }
+        $setting->version = $setting->exists ? ((int) $setting->version + 1) : 1;
+        $setting->save();
 
-        Cache::forget('setting_' . $key);
+        Cache::forget('setting_'.$key);
+        Cache::forget('settings_all');
+
         return $setting;
     }
 
