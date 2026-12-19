@@ -35,7 +35,7 @@ class AdminUserController extends Controller
             'search' => ['nullable', 'string', 'max:120'],
             'role' => ['nullable', 'string', 'in:admin,admin_staff,seller,owner,client,tenant,delivery_driver'],
             'profile_type' => ['nullable', 'string', 'in:owner,tenant'],
-            'status' => ['nullable', 'string', 'in:active,inactive,deactivated,suspended,banned'],
+            'status' => ['nullable', 'string', 'in:active,inactive,deactivated,suspended,banned,deleted'],
             'needs_attention' => ['nullable', 'boolean'],
             'sort_by' => ['nullable', 'string', 'in:id,created_at,name,email,last_login_at'],
             'sort_direction' => ['nullable', 'string', 'in:asc,desc'],
@@ -74,7 +74,7 @@ class AdminUserController extends Controller
      */
     public function show($id)
     {
-        $user = User::query()
+        $user = User::withTrashed()
             ->with(['roles', 'profile', 'addresses'])
             ->withCount([
                 'listings as listings_count',
@@ -842,7 +842,7 @@ class AdminUserController extends Controller
     public function uploadAvatar(Request $request, $id)
     {
         $actor = $request->user();
-        $user = User::withTrashed()->with(['profile', 'roles'])->findOrFail($id);
+        $user = User::with(['profile', 'roles'])->findOrFail($id);
         $this->assertCanManageAdminTarget($actor, $user);
 
         $request->validate([
