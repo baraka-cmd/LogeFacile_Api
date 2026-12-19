@@ -1019,7 +1019,44 @@ class AdminUserController extends Controller
         }
 
         $data['addresses_count'] = $user->addresses->count();
-        $data['activity'] = app(AdminUserService::class)->activityFor($user);
+        $activity = app(AdminUserService::class)->activityFor($user);
+
+        $actor = request()->user();
+        if ($actor && ($actor->isAdmin() || $actor->hasPermission('admin.audit.view'))) {
+            $activity['admin_history'] = AdminLog::query()
+                ->with('user:id,name')
+                ->where('target_type', User::class)
+                ->where('target_id', (string) $user->id)
+                ->latest('created_at')
+                ->limit(30)
+                ->get()
+                ->map(function (AdminLog $log): array {
+                    $allowedKeys = [
+                        'account_status',
+                        'reason',
+                        'suspension_ends_at',
+                        'roles',
+                        'profile_type',
+                        'deleted',
+                        'avatar',
+                    ];
+
+                    return [
+                        'id' => $log->id,
+                        'action' => $log->action,
+                        'description' => $log->description,
+                        'actor_name' => $log->user?->name,
+                        'created_at' => $log->created_at?->toIso8601String(),
+                        'is_successful' => (bool) $log->is_successful,
+                        'old_data' => array_intersect_key($log->old_data ?? [], array_flip($allowedKeys)),
+                        'new_data' => array_intersect_key($log->new_data ?? [], array_flip($allowedKeys)),
+                    ];
+                })
+                ->values()
+                ->all();
+        }
+
+        $data['activity'] = $activity;
 
         return $data;
     }
