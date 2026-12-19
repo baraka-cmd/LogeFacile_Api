@@ -20,6 +20,7 @@ Les tests couvrent :
 - Les permissions sensibles/non attribuables ne peuvent pas être attribuées depuis l'éditeur.
 - Les permissions non attribuables, inactives ou inconnues déjà affectées sont préservées.
 - Une version périmée d'un rôle reçoit HTTP 409.
+- Le dernier administrateur actif ne peut pas être supprimé et le compte racine configuré reste protégé.
 
 Tests de régression complémentaires : `tests/Feature/AdminLogeFacileTest.php` et `tests/LegacyShopPro/AdminMarketplaceAccessTest.php`.
 
