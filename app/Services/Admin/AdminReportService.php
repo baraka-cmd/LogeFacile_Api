@@ -48,7 +48,7 @@ class AdminReportService
             $comparisonKeys = [
                 'users' => ['registrations'],
                 'listings' => ['created', 'published_at_in_period'],
-                'visits' => ['requests_received', 'eligible_for_decision', 'confirmed_requests', 'confirmations_in_period', 'completed_in_period', 'cancellations_in_period', 'expirations_in_period', 'rejections_in_period', 'no_show_declarations_in_period', 'first_reviews_with_owner_response', 'requests_without_owner_response'],
+                'visits' => ['requests_received', 'eligible_for_decision', 'confirmed_requests', 'confirmations_in_period', 'completed_in_period', 'cancellations_in_period', 'expirations_in_period', 'rejections_in_period', 'no_show_declarations_in_period', 'first_reviews_with_owner_response', 'requests_without_owner_action'],
                 'reviews' => ['created', 'reports_received_in_period', 'reviews_with_owner_response', 'published_reviews_without_owner_response'],
                 'support' => ['created', 'resolved_at_timestamp_in_period', 'human_first_reply_count'],
             ][$domain];
@@ -249,8 +249,8 @@ class AdminReportService
                 'rejections_in_period' => (int) ($events['rejected'] ?? 0),
                 'no_show_declarations_in_period' => (int) ($events['no_show'] ?? 0),
                 'first_reviews_with_owner_response' => $ownerResponseCount,
-                'average_first_owner_response_minutes' => $ownerResponseCount === 0 ? null : round($ownerResponseMinutes / $ownerResponseCount, 2),
-                'requests_without_owner_response' => (clone $withoutOwnerResponse)->count(),
+                'average_first_owner_action_minutes' => $ownerResponseCount === 0 ? null : round($ownerResponseMinutes / $ownerResponseCount, 2),
+                'requests_without_owner_action' => (clone $withoutOwnerResponse)->count(),
             ],
             'series' => $this->series($created, 'created_at', $start, $end, $tz, $group),
             'breakdown' => ['status_transitions' => $eventBreakdown, 'current_status' => $currentBreakdown],
@@ -263,7 +263,7 @@ class AdminReportService
                 'requests_received' => 'Demandes créées pendant la période.',
                 'status_transitions' => 'Nombre de transitions enregistrées dans visit_status_histories, par nouveau statut.',
                 'current_status' => 'Instantané des statuts actuels, indépendant de la période sélectionnée.',
-                'first_owner_response' => 'Première transition historisée dont changed_by correspond au propriétaire de la visite ; les demandes sans transition attribuable sont comptées séparément.',
+                'first_owner_action' => 'Première transition historisée dont changed_by correspond au propriétaire de la visite ; les demandes sans transition attribuable sont comptées séparément.',
             ],
         ];
     }
@@ -477,7 +477,7 @@ class AdminReportService
                 'rejections_in_period' => (int) ($events['rejected'] ?? 0),
                 'no_show_declarations_in_period' => (int) ($events['no_show'] ?? 0),
                 'first_reviews_with_owner_response' => $firstOwnerResponseCount,
-                'requests_without_owner_response' => $withoutOwnerResponse->count(),
+                'requests_without_owner_action' => $withoutOwnerResponse->count(),
             ];
         }
 
