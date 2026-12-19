@@ -29,10 +29,27 @@ return new class extends Migration
         ];
 
         foreach ($defaults as $setting) {
-            DB::table('settings')->updateOrInsert(
-                ['key' => $setting['key']],
-                [...$setting, 'is_active' => true, 'created_at' => $now, 'updated_at' => $now],
-            );
+            $existing = DB::table('settings')->where('key', $setting['key'])->exists();
+
+            if ($existing) {
+                // Preserve the administrator's current value, active state and original creation date.
+                DB::table('settings')->where('key', $setting['key'])->update([
+                    'group' => $setting['group'],
+                    'type' => $setting['type'],
+                    'description' => $setting['description'],
+                    'is_public' => $setting['is_public'],
+                    'updated_at' => $now,
+                ]);
+
+                continue;
+            }
+
+            DB::table('settings')->insert([
+                ...$setting,
+                'is_active' => true,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
         }
 
         if (Schema::hasTable('visits') && ! Schema::hasColumn('visits', 'expires_at')) {
