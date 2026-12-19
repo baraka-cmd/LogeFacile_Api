@@ -21,9 +21,22 @@ class AdminVisitController extends Controller
         Gate::authorize('adminViewAny', Visit::class);
         $result = $this->visits->paginate([], $request->user());
 
+        $byStatus = Visit::query()
+            ->select('status')
+            ->selectRaw('COUNT(*) as total')
+            ->groupBy('status')
+            ->pluck('total', 'status')
+            ->all();
+
+        $summary = $result['summary'];
+        $summary['by_status'] = $byStatus;
+        $summary['absence_reported'] = Visit::query()
+            ->whereNotNull('no_show_reported_by')
+            ->count();
+
         return response()->json([
             'success' => true,
-            'data' => $result['summary'],
+            'data' => $summary,
         ]);
     }
 
