@@ -26,7 +26,7 @@ class CheckAdminPanelAccess
 
         $path = preg_replace('#^api/v1/admin/?#', '', $request->path());
         $method = $request->method();
-        if (str_starts_with($path, 'access/') || preg_match('#^users/[^/]+/role$#', $path)) {
+        if (str_starts_with($path, 'access/')) {
             $this->recordDeniedAccess($request, $user->id, $path);
             return response()->json([
                 'success' => false,
