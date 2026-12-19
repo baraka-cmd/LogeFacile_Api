@@ -29,10 +29,6 @@ class CheckAdminPanelAccess
             ], Response::HTTP_FORBIDDEN);
         }
 
-        if ($user->isAdmin()) {
-            return $next($request);
-        }
-
         if (!$user->hasRole('admin_staff')) {
             $this->recordDeniedAccess($request, $user->id, $request->path());
             return response()->json([
