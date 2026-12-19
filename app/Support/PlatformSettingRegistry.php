@@ -18,21 +18,25 @@ final class PlatformSettingRegistry
             'label' => 'Général',
             'description' => 'Identité et présentation officielle de LogeFacile.',
             'permission' => 'admin.settings.general.update',
+            'view_permission' => 'admin.settings.general.view',
         ],
         'real_estate' => [
             'label' => 'Immobilier',
             'description' => 'Règles métier des annonces, médias et demandes de visite.',
             'permission' => 'admin.settings.real_estate.update',
+            'view_permission' => 'admin.settings.real_estate.view',
         ],
         'communication' => [
             'label' => 'Communication',
             'description' => 'Coordonnées publiques et liens officiels de contact.',
             'permission' => 'admin.settings.communication.update',
+            'view_permission' => 'admin.settings.communication.view',
         ],
         'security' => [
             'label' => 'Sécurité',
             'description' => 'Les protections techniques et secrets restent gérés côté serveur.',
             'permission' => 'admin.settings.security.update',
+            'view_permission' => 'admin.settings.security.view',
         ],
     ];
 
@@ -80,6 +84,7 @@ final class PlatformSettingRegistry
         }
 
         $definition['permission'] = self::DOMAINS[$definition['domain']]['permission'] ?? 'admin.settings.update';
+        $definition['view_permission'] = self::DOMAINS[$definition['domain']]['view_permission'] ?? 'admin.settings.view';
         return $definition;
     }
 
