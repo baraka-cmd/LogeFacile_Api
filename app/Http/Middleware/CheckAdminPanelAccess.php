@@ -321,7 +321,7 @@ class CheckAdminPanelAccess
         }
 
         if (preg_match('#^legal-documents(?:/.*)?$#', $path)) {
-            if (preg_match('#^legal-documents/[^/]+/approve$#', $path)) {
+            if (preg_match('#^legal-documents/[^/]+/(?:approve|request-changes)$#', $path)) {
                 return 'admin.legal.approve';
             }
             if (preg_match('#^legal-documents/[^/]+/(?:publish|unpublish)$#', $path)) {
