@@ -14,36 +14,40 @@ class SupportTicketPolicy
 
     public function reply(User $user, SupportTicket $ticket): bool
     {
-        return $this->allows($user, 'admin.support.reply');
+        return $this->view($user, $ticket) && $this->allows($user, 'admin.support.reply');
     }
 
     public function assign(User $user, SupportTicket $ticket): bool
     {
-        return $this->allows($user, 'admin.support.assign')
-            || $this->allows($user, 'admin.support.manage');
+        return $this->view($user, $ticket)
+            && ($this->allows($user, 'admin.support.assign')
+                || $this->allows($user, 'admin.support.manage'));
     }
 
     public function changePriority(User $user, SupportTicket $ticket): bool
     {
-        return $this->allows($user, 'admin.support.change_priority')
-            || $this->allows($user, 'admin.support.manage');
+        return $this->view($user, $ticket)
+            && ($this->allows($user, 'admin.support.change_priority')
+                || $this->allows($user, 'admin.support.manage'));
     }
 
     public function changeStatus(User $user, SupportTicket $ticket): bool
     {
-        return $this->allows($user, 'admin.support.manage');
+        return $this->view($user, $ticket) && $this->allows($user, 'admin.support.manage');
     }
 
     public function viewAttachments(User $user, SupportTicket $ticket): bool
     {
-        return $this->allows($user, 'admin.support.view_attachments')
-            || $this->allows($user, 'admin.support.manage');
+        return $this->view($user, $ticket)
+            && ($this->allows($user, 'admin.support.view_attachments')
+                || $this->allows($user, 'admin.support.manage'));
     }
 
     public function viewSensitiveData(User $user, SupportTicket $ticket): bool
     {
-        return $user->isAdmin()
-            || ($user->hasRole('admin_staff') && $user->hasPermission('admin.support.view_sensitive_data'));
+        return $this->view($user, $ticket)
+            && ($user->isAdmin()
+                || ($user->hasRole('admin_staff') && $user->hasPermission('admin.support.view_sensitive_data')));
     }
 
     private function allows(User $user, string $permission): bool
