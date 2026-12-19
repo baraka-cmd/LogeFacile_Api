@@ -970,7 +970,7 @@ class AdminUserController extends Controller
                 'display_name' => $role->display_name ?? $role->name,
             ])->values()->all(),
             'profile_types' => $profileTypes,
-            'profile_type' => $profileTypes[0] ?? null,
+            'profile_type' => count($profileTypes) === 1 ? $profileTypes[0] : null,
             'is_active' => (bool) ($user->is_active ?? true),
             'account_status' => $user->account_status ?? (($user->is_active ?? true) ? 'active' : 'deactivated'),
             'suspended_at' => $user->suspended_at?->toIso8601String(),
