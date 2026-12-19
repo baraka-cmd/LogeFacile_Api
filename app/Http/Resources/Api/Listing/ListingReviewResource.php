@@ -31,6 +31,7 @@ class ListingReviewResource extends JsonResource
             'content' => $this->content,
             'experience_type' => 'visit',
             'status' => $this->status,
+            'can_report' => $request->user() !== null && $request->user()->id !== $this->tenant_id,
             'listing' => $this->whenLoaded('listing', fn () => [
                 'id' => $this->listing->id,
                 'title' => $this->listing->title,
