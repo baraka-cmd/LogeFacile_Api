@@ -147,6 +147,7 @@ class AdminListingReviewService
                 'reporter.profile',
                 'review' => fn ($builder) => $builder->with([
                     'tenant.profile', 'owner.profile', 'images', 'response.owner',
+                    'moderationEvents.actor.profile',
                 ]),
                 'review.listing' => fn ($builder) => $builder->withTrashed()->with(['owner.profile', 'image']),
             ])
@@ -269,7 +270,7 @@ class AdminListingReviewService
                 'resolved_at' => $resolvedAt,
             ])->save();
 
-            $this->recordEvent(
+            $event = $this->recordEvent(
                 $review,
                 $report,
                 $actor,
@@ -293,6 +294,7 @@ class AdminListingReviewService
             return [
                 'report' => $report->fresh(),
                 'review' => $review->fresh(['listing', 'tenant']),
+                'event' => $event,
             ];
         });
 
