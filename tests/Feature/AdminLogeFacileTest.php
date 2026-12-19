@@ -21,6 +21,11 @@ class AdminLogeFacileTest extends TestCase
             'display_name' => 'Administrateur',
             'is_active' => true,
         ]);
+        $staffBaseRole = Role::create([
+            'name' => 'admin_staff',
+            'display_name' => 'Personnel administratif',
+            'is_active' => true,
+        ]);
         $ownerRole = Role::create([
             'name' => 'owner',
             'display_name' => 'Proprietaire',
@@ -89,7 +94,7 @@ class AdminLogeFacileTest extends TestCase
     public function test_custom_staff_role_can_read_listings_but_not_dashboard_or_moderate_them(): void
     {
         $staffRole = Role::create([
-            'name' => 'property_moderator',
+            'name' => 'admin_custom_property_moderator',
             'display_name' => 'Modérateur immobilier',
             'is_active' => true,
         ]);
@@ -108,7 +113,7 @@ class AdminLogeFacileTest extends TestCase
         $staffRole->permissions()->attach($listingPermission->id);
 
         $staff = User::factory()->create();
-        $staff->roles()->attach($staffRole);
+        $staff->roles()->attach([$staffBaseRole->id, $staffRole->id]);
         $owner = User::factory()->create();
         $owner->roles()->attach($ownerRole);
         $listing = $this->createListing($owner, 'published', 'available', 'normal');
@@ -130,6 +135,11 @@ class AdminLogeFacileTest extends TestCase
             'id' => $listing->id,
             'moderation_status' => 'normal',
         ]);
+
+        $unassigned = User::factory()->create();
+        $unassigned->roles()->attach($staffRole->id);
+        Sanctum::actingAs($unassigned);
+        $this->getJson('/api/v1/admin/annonces')->assertForbidden();
     }
 
     private function createListing(
