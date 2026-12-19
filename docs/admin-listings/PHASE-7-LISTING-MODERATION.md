@@ -76,3 +76,10 @@ Le passage du logement à rented continue d'utiliser le flux propriétaire exist
 ## Limite de compatibilité à surveiller
 
 La valeur historique normal n'est pas considérée comme une preuve de contrôle humain. Elle est exposée dans les statistiques et les filtres comme ancien état à examiner. Sa visibilité actuelle est maintenue provisoirement afin de ne pas provoquer un retrait massif implicite des annonces existantes. La politique de migration de production devra être validée avant de convertir ces enregistrements en pending.
+
+
+## Cycle de vie et historique propriétaire
+
+Le cycle de vie existant repose sur SoftDeletes : une annonce avec deleted_at est archivée, reste consultable par l'administration et conserve ses signalements et événements. La liste administrative inclut les annonces actives et archivées ; lifecycle_status permet de les séparer. Une annonce archivée peut être consultée et son historique lu, mais elle ne peut pas recevoir une décision de modération tant qu'elle n'a pas été restaurée. La suppression physique n'est pas un état métier conservé et reste bloquée par les références de signalement/historique lorsqu'elles existent.
+
+Les opérations propriétaire de publication, dépublication, disponibilité, modification du contenu, modification des photos, archivage et restauration sont également inscrites dans listing_moderation_events. Une modification du contenu ou des photos d'une annonce historiquement conforme, rétablie ou encore en état legacy normal la remet en pending afin d'exiger un nouvel examen avant qu'elle puisse être republiée ou rester visible. Les changements ne modifient jamais les champs administratifs transmis par le client.
