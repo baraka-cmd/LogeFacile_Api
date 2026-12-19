@@ -276,6 +276,13 @@ class AdminGovernanceWorkflowTest extends TestCase
         $this->getJson('/api/v1/legal/document/type/visit_rules')
             ->assertOk()
             ->assertJsonPath('data.version', '1.0');
+
+        $this->assertDatabaseHas('admin_logs', [
+            'user_id' => $reviewer->id,
+            'action' => 'activate_scheduled_legal_document',
+            'module' => 'legal',
+            'is_successful' => true,
+        ]);
         $this->travelBack();
     }
 
