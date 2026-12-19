@@ -186,6 +186,12 @@ class User extends Authenticatable
         return $this->hasMany(Listing::class, 'owner_id');
     }
 
+    public function latestOwnerVerificationCase()
+    {
+        return $this->hasOne(\\App\\Models\\OwnerVerification\\OwnerVerificationCase::class, 'owner_id')
+            ->latestOfMany();
+    }
+
     public function visitsAsTenant()
     {
         return $this->hasMany(Visit::class, 'tenant_id');
