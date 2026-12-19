@@ -157,6 +157,12 @@ class AdminDashboardPhaseFourTest extends TestCase
         $this->getJson("/api/v1/admin/dashboard?period=custom&from={$future}&to={$future}&timezone=Africa/Kinshasa")
             ->assertUnprocessable()
             ->assertJsonValidationErrors('to');
+
+        $to = now('Africa/Kinshasa')->format('Y-m-d');
+        $from = now('Africa/Kinshasa')->subDays(200)->format('Y-m-d');
+        $this->getJson("/api/v1/admin/dashboard?period=custom&from={$from}&to={$to}&timezone=Africa/Kinshasa")
+            ->assertOk()
+            ->assertJsonPath('data.period.granularity', 'month');
     }
 
     public function test_staff_receives_only_dashboard_groups_allowed_by_permissions(): void
