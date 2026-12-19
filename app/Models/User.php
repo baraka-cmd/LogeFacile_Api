@@ -133,17 +133,17 @@ class User extends Authenticatable
 
     public function listingReviews()
     {
-        return $this->hasMany(\\App\\Models\\ListingReview::class, 'tenant_id');
+        return $this->hasMany(\App\Models\ListingReview::class, 'tenant_id');
     }
 
     public function ownedListingReviewReports()
     {
-        return $this->hasMany(\\App\\Models\\ListingReviewReport::class, 'owner_id');
+        return $this->hasMany(\App\Models\ListingReviewReport::class, 'owner_id');
     }
 
     public function supportTickets()
     {
-        return $this->hasMany(\\App\\Models\\Support\\SupportTicket::class, 'user_id');
+        return $this->hasMany(\App\Models\Support\SupportTicket::class, 'user_id');
     }
 
     public function reviews()
