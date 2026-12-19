@@ -43,7 +43,7 @@ final class PlatformSettingRegistry
     private const DEFINITIONS = [
         'site_name' => ['domain' => 'general', 'label' => 'Nom de la plateforme', 'type' => 'string', 'default' => 'LogeFacile', 'public' => true, 'min' => 2, 'max' => 120, 'impact' => 'immediate'],
         'site_description' => ['domain' => 'general', 'label' => 'Description de la plateforme', 'type' => 'string', 'default' => 'Plateforme de mise en relation immobilière entre propriétaires et locataires', 'public' => true, 'min' => 10, 'max' => 500, 'impact' => 'immediate'],
-        'site_logo' => ['domain' => 'general', 'label' => 'Logo', 'type' => 'file', 'default' => null, 'public' => true, 'max' => 2048, 'impact' => 'immediate'],
+        'site_logo' => ['domain' => 'general', 'label' => 'Logo', 'type' => 'file', 'default' => null, 'public' => true, 'max' => 2048, 'upload_only' => true, 'impact' => 'immediate'],
         'about_mission' => ['domain' => 'general', 'label' => 'Mission', 'type' => 'string', 'default' => null, 'public' => true, 'max' => 3000, 'impact' => 'immediate'],
         'about_features' => ['domain' => 'general', 'label' => 'Fonctionnalités présentées', 'type' => 'json', 'default' => [], 'public' => true, 'impact' => 'immediate'],
         'website_url' => ['domain' => 'general', 'label' => 'Site web', 'type' => 'string', 'default' => null, 'public' => true, 'format' => 'https_url', 'max' => 2048, 'impact' => 'immediate'],
@@ -51,7 +51,7 @@ final class PlatformSettingRegistry
         'meta_description' => ['domain' => 'general', 'label' => 'Description SEO', 'type' => 'string', 'default' => null, 'public' => true, 'max' => 320, 'impact' => 'immediate'],
 
         'default_currency' => ['domain' => 'real_estate', 'label' => 'Devise par défaut', 'type' => 'string', 'default' => 'USD', 'public' => true, 'allowed' => ['USD', 'CDF'], 'impact' => 'new_operations'],
-        'real_estate.allowed_currencies' => ['domain' => 'real_estate', 'label' => 'Devises autorisées', 'type' => 'json', 'default' => ['USD', 'CDF'], 'public' => true, 'impact' => 'new_operations'],
+        'real_estate.allowed_currencies' => ['domain' => 'real_estate', 'label' => 'Devises autorisées', 'type' => 'json', 'default' => ['USD', 'CDF'], 'public' => true, 'options' => ['USD', 'CDF'], 'impact' => 'new_operations'],
         'real_estate.max_listing_images' => ['domain' => 'real_estate', 'label' => 'Nombre maximal de photos par logement', 'type' => 'integer', 'default' => 8, 'public' => true, 'min' => 1, 'max' => 20, 'impact' => 'new_operations'],
         'real_estate.max_image_size_kb' => ['domain' => 'real_estate', 'label' => 'Taille maximale d’une photo (Ko)', 'type' => 'integer', 'default' => 5120, 'public' => true, 'min' => 256, 'max' => 10240, 'impact' => 'new_operations'],
         'real_estate.minimum_title_length' => ['domain' => 'real_estate', 'label' => 'Longueur minimale du titre', 'type' => 'integer', 'default' => 5, 'public' => true, 'min' => 5, 'max' => 100, 'impact' => 'new_publications'],
@@ -60,9 +60,9 @@ final class PlatformSettingRegistry
         'real_estate.visit_request_validity_hours' => ['domain' => 'real_estate', 'label' => 'Validité initiale d’une demande de visite (heures)', 'type' => 'integer', 'default' => 48, 'public' => false, 'min' => 1, 'max' => 168, 'impact' => 'new_visits'],
 
         'contact_email' => ['domain' => 'communication', 'label' => 'Adresse e-mail officielle', 'type' => 'string', 'default' => null, 'public' => true, 'format' => 'email', 'max' => 254, 'impact' => 'immediate'],
-        'contact_phone' => ['domain' => 'communication', 'label' => 'Téléphone officiel', 'type' => 'string', 'default' => null, 'public' => true, 'max' => 40, 'impact' => 'immediate'],
+        'contact_phone' => ['domain' => 'communication', 'label' => 'Téléphone officiel', 'type' => 'string', 'default' => null, 'public' => true, 'max' => 40, 'format' => 'phone', 'impact' => 'immediate'],
         'contact_address' => ['domain' => 'communication', 'label' => 'Adresse officielle', 'type' => 'string', 'default' => null, 'public' => true, 'max' => 500, 'impact' => 'immediate'],
-        'whatsapp_number' => ['domain' => 'communication', 'label' => 'WhatsApp officiel', 'type' => 'string', 'default' => null, 'public' => true, 'max' => 40, 'impact' => 'immediate'],
+        'whatsapp_number' => ['domain' => 'communication', 'label' => 'WhatsApp officiel', 'type' => 'string', 'default' => null, 'public' => true, 'max' => 40, 'format' => 'phone', 'impact' => 'immediate'],
         'facebook_url' => ['domain' => 'communication', 'label' => 'Page Facebook', 'type' => 'string', 'default' => null, 'public' => true, 'format' => 'https_url', 'max' => 2048, 'impact' => 'immediate'],
         'instagram_url' => ['domain' => 'communication', 'label' => 'Page Instagram', 'type' => 'string', 'default' => null, 'public' => true, 'format' => 'https_url', 'max' => 2048, 'impact' => 'immediate'],
     ];
@@ -139,6 +139,10 @@ final class PlatformSettingRegistry
         }
 
         if (is_string($value)) {
+            if (preg_match('/<[^>]*>|javascript:/i', $value)) {
+                throw ValidationException::withMessages(['value' => 'Le HTML et les scripts ne sont pas autorisés.']);
+            }
+
             $length = mb_strlen(trim($value));
             if (isset($definition['min']) && $length < $definition['min']) {
                 throw ValidationException::withMessages(['value' => 'La valeur est trop courte.']);
@@ -155,6 +159,12 @@ final class PlatformSettingRegistry
                     throw ValidationException::withMessages(['value' => 'Seules les URL HTTPS valides sont autorisées.']);
                 }
             }
+            if (($definition['format'] ?? null) === 'phone') {
+                $digits = preg_replace('/\\D+/', '', $value);
+                if (strlen($digits) < 7 || strlen($digits) > 15) {
+                    throw ValidationException::withMessages(['value' => 'Le numéro doit contenir entre 7 et 15 chiffres.']);
+                }
+            }
             if (isset($definition['allowed']) && ! in_array($value, $definition['allowed'], true)) {
                 throw ValidationException::withMessages(['value' => 'Cette valeur ne fait pas partie des choix autorisés.']);
             }
@@ -164,6 +174,18 @@ final class PlatformSettingRegistry
             $number = (int) $value;
             if ($number < ($definition['min'] ?? PHP_INT_MIN) || $number > ($definition['max'] ?? PHP_INT_MAX)) {
                 throw ValidationException::withMessages(['value' => 'La valeur numérique est hors limites.']);
+            }
+        }
+
+        if ($setting->key === 'about_features') {
+            $features = is_string($value) ? json_decode($value, true) : $value;
+            if (! is_array($features)) {
+                throw ValidationException::withMessages(['value' => 'Les fonctionnalités doivent être un tableau JSON.']);
+            }
+            foreach ($features as $feature) {
+                if (! is_string($feature) || mb_strlen($feature) > 200 || preg_match('/<[^>]*>/i', $feature)) {
+                    throw ValidationException::withMessages(['value' => 'Chaque fonctionnalité doit être un texte simple de 200 caractères maximum.']);
+                }
             }
         }
 
@@ -180,6 +202,11 @@ final class PlatformSettingRegistry
             if (! in_array(Setting::get('default_currency', 'USD'), $currencies, true)) {
                 throw ValidationException::withMessages(['value' => 'La devise par défaut doit rester autorisée.']);
             }
+        }
+
+        if ($setting->key === 'site_logo'
+            && (! is_string($value) || ! str_starts_with($value, 'platform/branding/logo-') || str_contains($value, '..'))) {
+            throw ValidationException::withMessages(['value' => 'Le logo doit être téléversé depuis le mécanisme sécurisé prévu.']);
         }
 
         if ($setting->key === 'default_currency') {
