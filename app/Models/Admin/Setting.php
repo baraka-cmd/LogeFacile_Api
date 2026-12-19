@@ -27,6 +27,7 @@ class Setting extends Model
         'description',
         'is_public',
         'is_active',
+        'version',
     ];
 
     /**
@@ -37,6 +38,7 @@ class Setting extends Model
     protected $casts = [
         'is_public' => 'boolean',
         'is_active' => 'boolean',
+        'version' => 'integer',
     ];
 
     /**
