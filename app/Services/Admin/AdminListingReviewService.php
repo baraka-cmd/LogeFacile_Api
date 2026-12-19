@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Services\NotificationService;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class AdminListingReviewService
@@ -200,7 +201,15 @@ class AdminListingReviewService
         });
 
         if (in_array($action, ['hide', 'restore'], true)) {
-            $this->notifications->notifyListingReviewModerated($result[0], $result[0]->status, (int) $result[1]->id);
+            try {
+                $this->notifications->notifyListingReviewModerated($result[0], $result[0]->status, (int) $result[1]->id);
+            } catch (\\Throwable $exception) {
+                Log::warning('listing_review.moderation_notification_failed', [
+                    'review_id' => $result[0]->id,
+                    'event_id' => $result[1]->id,
+                    'exception_class' => $exception::class,
+                ]);
+            }
         }
 
         return $result[0];
@@ -287,11 +296,19 @@ class AdminListingReviewService
         });
 
         if (in_array($decision, ['hide', 'keep'], true)) {
-            $this->notifications->notifyListingReviewModerated(
-                $result['review'],
-                $result['review']->status,
-                $reportId,
-            );
+            try {
+                $this->notifications->notifyListingReviewModerated(
+                    $result['review'],
+                    $result['review']->status,
+                    $reportId,
+                );
+            } catch (\\Throwable $exception) {
+                Log::warning('listing_review.report_moderation_notification_failed', [
+                    'review_id' => $result['review']->id,
+                    'report_id' => $reportId,
+                    'exception_class' => $exception::class,
+                ]);
+            }
         }
 
         return $result;
