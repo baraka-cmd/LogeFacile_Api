@@ -106,6 +106,9 @@ class AdminListingReviewService
         if (! empty($filters['listing_id'])) {
             $query->whereHas('review', fn ($builder) => $builder->where('listing_id', $filters['listing_id']));
         }
+        if (! empty($filters['owner_id'])) {
+            $query->whereHas('review', fn ($builder) => $builder->where('owner_id', $filters['owner_id']));
+        }
         if (! empty($filters['date_from'])) {
             $query->whereDate('created_at', '>=', $filters['date_from']);
         }
