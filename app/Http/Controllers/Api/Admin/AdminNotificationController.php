@@ -16,6 +16,7 @@ class AdminNotificationController extends Controller
         $this->authorizeNotifications($request);
         $filters = $request->validate([
             'type' => ['nullable', 'string', 'max:80'],
+            'priority' => ['nullable', Rule::in(['low', 'normal', 'medium', 'high', 'urgent'])],
             'is_read' => ['nullable', 'boolean'],
             'is_archived' => ['nullable', 'boolean'],
             'search' => ['nullable', 'string', 'max:120'],
@@ -25,6 +26,7 @@ class AdminNotificationController extends Controller
             'page' => ['nullable', 'integer', 'min:1'],
         ]);
         $query = $this->forActor($request);
+        if (isset($filters['priority'])) $query->where('priority', $filters['priority']);
         if (isset($filters['type'])) {
             $targetType = match ($filters['type']) {
                 'visit' => 'visit',
