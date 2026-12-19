@@ -196,6 +196,51 @@ class AdminGovernanceWorkflowTest extends TestCase
         ]);
     }
 
+    public function test_faq_questions_can_be_reordered_with_audit_records(): void
+    {
+        Sanctum::actingAs($this->createAdmin());
+
+        $category = $this->postJson('/api/v1/admin/faq-categories', [
+            'name' => 'Aide LogeFacile',
+            'slug' => 'aide-logefacile-reorder',
+        ])->assertCreated()->json('data');
+        $this->postJson("/api/v1/admin/faq-categories/{$category['id']}/publish")
+            ->assertOk();
+
+        $first = $this->postJson('/api/v1/admin/faqs', [
+            'faq_category_id' => $category['id'],
+            'question' => 'Comment rechercher un logement ?',
+            'answer' => 'Utilisez les filtres de recherche.',
+            'audience' => 'all',
+        ])->assertCreated()->json('data');
+        $second = $this->postJson('/api/v1/admin/faqs', [
+            'faq_category_id' => $category['id'],
+            'question' => 'Comment demander une visite ?',
+            'answer' => 'Ouvrez une annonce et demandez une visite.',
+            'audience' => 'tenant',
+        ])->assertCreated()->json('data');
+
+        $this->putJson('/api/v1/admin/faqs/reorder', [
+            'items' => [
+                ['id' => $second['id'], 'sort_order' => 1],
+                ['id' => $first['id'], 'sort_order' => 2],
+            ],
+        ])->assertOk();
+
+        $this->assertDatabaseHas('faqs', [
+            'id' => $second['id'],
+            'sort_order' => 1,
+        ]);
+        $this->assertDatabaseHas('faqs', [
+            'id' => $first['id'],
+            'sort_order' => 2,
+        ]);
+        $this->assertDatabaseHas('admin_logs', [
+            'action' => 'reorder_faq',
+            'is_successful' => true,
+        ]);
+    }
+
     public function test_faq_publication_requires_a_publish_permission_and_respects_audience(): void
     {
         $admin = $this->createAdmin();
