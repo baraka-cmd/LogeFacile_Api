@@ -162,7 +162,7 @@ class AdminFaqController extends Controller
     public function reorder(Request $request)
     {
         $items = $request->validate([
-            'items' => ['required', 'array', 'min:1', 'max:100'],
+            'items' => ['required', 'array', 'min:1', 'max:1000'],
             'items.*.id' => ['required', 'integer', 'distinct', 'exists:faqs,id'],
             'items.*.sort_order' => ['required', 'integer', 'min:0', 'max:100000'],
         ])['items'];
