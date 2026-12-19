@@ -20,7 +20,7 @@ class AdminListingService
     public function paginate(array $filters): LengthAwarePaginator
     {
         $query = Listing::query()
-            ->with(['owner.profile', 'image'])
+            ->with(['owner.profile', 'owner.latestOwnerVerificationCase', 'image'])
             ->withCount([
                 'reports as open_reports_count' => fn ($reports) => $reports->whereIn('status', ['open', 'in_review']),
                 'reports as reports_count',
@@ -110,6 +110,7 @@ class AdminListingService
         return Listing::query()
             ->with([
                 'owner.profile',
+                'owner.latestOwnerVerificationCase',
                 'images',
                 'moderationEvents.actor:id,name',
             ])
