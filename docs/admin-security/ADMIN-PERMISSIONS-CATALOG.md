@@ -25,6 +25,15 @@ Chaque entrée contient :
 - Les permissions de lecture, de mutation et les permissions sensibles restent distinctes lorsqu'elles existent dans le code.
 - Une permission `legacy` n'est ni supprimée ni renommée automatiquement.
 
+## Permissions canoniques introduites
+
+- `admin.dashboard.view` : consultation du tableau de bord ; `admin.reports.view` reste un fallback temporaire pour les rôles historiques.
+- `admin.listing_reviews.view` et `admin.listing_reviews.moderate` : séparation lecture/modération des signalements d'avis ; `moderate-review` reste un fallback historique, non attribuable.
+- `admin.notifications.view` : lecture des notifications ; `admin.notifications.manage` conserve la compatibilité historique et autorise toujours les mutations.
+- `admin.content.view` et `admin.content.manage` : lecture et mutation des FAQ/documents légaux ; les droits spécifiques `admin.legal.approve`, `admin.legal.publish` et `admin.faq.publish` restent distincts.
+
+La migration `2026_12_19_124200_add_canonical_admin_permissions.php` ajoute les six permissions sans réécrire les affectations existantes. Les middlewares acceptent les anciens droits comme fallback pendant la transition. Le rollback supprime uniquement les permissions créées par cette migration et leurs pivots, identifiés par une marque de migration ; les permissions préexistantes ne sont pas supprimées.
+
 ## Permissions non attribuables depuis l'éditeur
 
 - `admin.users.delete`
