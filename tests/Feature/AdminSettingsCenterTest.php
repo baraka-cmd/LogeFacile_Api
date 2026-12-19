@@ -459,7 +459,7 @@ class AdminSettingsCenterTest extends TestCase
             'icon' => 'search',
         ]]);
 
-        $this->expectException(\\Illuminate\\Validation\\ValidationException::class);
+        $this->expectException(\Illuminate\Validation\ValidationException::class);
         PlatformSettingRegistry::validate($setting, [[
             'key' => 'search',
             'title' => '<script>alert(1)</script>',
