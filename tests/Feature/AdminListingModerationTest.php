@@ -182,6 +182,16 @@ class AdminListingModerationTest extends TestCase
             'status' => 'resolved',
             'reviewed_by' => $admin->id,
         ]);
+        $this->assertDatabaseHas('listing_moderation_events', [
+            'listing_id' => $listing->id,
+            'action' => 'report_assigned',
+            'actor_id' => $admin->id,
+        ]);
+        $this->assertDatabaseHas('listing_moderation_events', [
+            'listing_id' => $listing->id,
+            'action' => 'report_resolved',
+            'actor_id' => $admin->id,
+        ]);
         $this->assertSame('normal', $listing->fresh()->moderation_status);
     }
 
