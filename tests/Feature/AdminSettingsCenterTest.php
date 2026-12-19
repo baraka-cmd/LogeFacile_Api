@@ -41,8 +41,6 @@ class AdminSettingsCenterTest extends TestCase
             'admin.settings.view',
             'admin.settings.history.view',
             'admin.settings.real_estate.update',
-            'admin.settings.communication.update',
-            'admin.settings.general.update',
         ];
         $permissionIds = Permission::query()->whereIn('name', $permissionNames)->pluck('id');
         $settingsRole->permissions()->sync($permissionIds);
