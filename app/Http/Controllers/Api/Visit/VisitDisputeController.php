@@ -26,7 +26,11 @@ class VisitDisputeController extends Controller
             'contested_event_ids.*' => ['integer', 'distinct', 'exists:visit_status_histories,id'],
         ]);
         $dispute = $this->disputes->open($visit, $request->user(), $data);
-        return response()->json(['success' => true, 'data' => $dispute], 201);
+        return response()->json(['success' => true, 'data' => [
+            'id' => $dispute->id, 'visit_id' => $dispute->visit_id,
+            'category' => $dispute->category, 'description' => $dispute->description,
+            'status' => $dispute->status, 'created_at' => $dispute->created_at?->toISOString(),
+        ]], 201);
     }
 
     public function forVisit(Request $request, Visit $visit): JsonResponse
