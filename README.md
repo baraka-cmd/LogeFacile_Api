@@ -28,7 +28,7 @@ Les anciennes routes de commerce (produits, commandes, vendeurs, boutiques, paie
 ## Installation locale
 
 ```powershell
-git clone https://github.com/baraka-cmd/LogeFacile_Api.git
+git clone --branch integration/logefacile-admin-complete-api https://github.com/baraka-cmd/LogeFacile_Api.git
 cd LogeFacile_Api
 composer install
 Copy-Item .env.example .env
