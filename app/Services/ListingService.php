@@ -35,9 +35,52 @@ class ListingService
 
     public function update(Listing $listing, array $data): Listing
     {
-        $listing->update($data);
+        return DB::transaction(function () use ($listing, $data): Listing {
+            $locked = Listing::query()
+                ->whereKey($listing->id)
+                ->lockForUpdate()
+                ->firstOrFail();
 
-        return $listing->refresh();
+            $reviewableFields = [
+                'title',
+                'property_type',
+                'neighborhood',
+                'province',
+                'city',
+                'territory',
+                'commune',
+                'monthly_rent',
+                'currency',
+                'bedrooms',
+                'description',
+            ];
+            $locked->fill($data);
+            $changed = $locked->isDirty($reviewableFields);
+            $oldValues = [];
+            $newValues = [];
+
+            if ($changed) {
+                foreach ($reviewableFields as $field) {
+                    if ($locked->isDirty($field)) {
+                        $oldValues[$field] = $locked->getOriginal($field);
+                        $newValues[$field] = $locked->getAttribute($field);
+                    }
+                }
+            }
+
+            $locked->save();
+
+            if ($changed) {
+                $this->markForModerationReview(
+                    $locked,
+                    'owner_content_updated',
+                    $oldValues,
+                    $newValues,
+                );
+            }
+
+            return $locked->refresh();
+        });
     }
 
     public function updateAvailability(Listing $listing, string $availabilityStatus): Listing
@@ -190,6 +233,12 @@ class ListingService
                     'height' => $height,
                 ],
             );
+            $this->markForModerationReview(
+                $listing,
+                'owner_photo_replaced',
+                ['photo_id' => $oldImage?->id],
+                ['photo_id' => $image->id],
+            );
             DB::commit();
         } catch (\Throwable $exception) {
             DB::rollBack();
@@ -215,11 +264,21 @@ class ListingService
 
         $maxPosition = $images->max('position');
 
-        return $this->storePhoto(
-            $listing,
-            $photo,
-            $maxPosition === null ? 0 : (int) $maxPosition + 1,
-        );
+        return DB::transaction(function () use ($listing, $photo, $maxPosition): AnnonceImage {
+            $image = $this->storePhoto(
+                $listing,
+                $photo,
+                $maxPosition === null ? 0 : (int) $maxPosition + 1,
+            );
+            $this->markForModerationReview(
+                $listing,
+                'owner_photo_added',
+                [],
+                ['photo_id' => $image->id],
+            );
+
+            return $image;
+        });
     }
 
     public function deleteListingPhoto(Listing $listing, AnnonceImage $image): bool
@@ -232,6 +291,12 @@ class ListingService
 
         $deleted = $image->delete();
         if ($deleted) {
+            $this->markForModerationReview(
+                $listing,
+                'owner_photo_removed',
+                ['photo_id' => $image->id],
+                [],
+            );
             Storage::disk('public')->delete($image->image_path);
             foreach ($listing->images()->orderBy('position')->orderBy('id')->get() as $position => $remaining) {
                 if ($remaining->position !== $position) {
@@ -266,6 +331,12 @@ class ListingService
             foreach ($requestedIds as $position => $id) {
                 $images->firstWhere('id', $id)->update(['position' => $position]);
             }
+            $this->markForModerationReview(
+                $listing,
+                'owner_photos_reordered',
+                ['photo_ids' => $currentIds],
+                ['photo_ids' => $requestedIds],
+            );
         });
     }
 
@@ -283,6 +354,38 @@ class ListingService
         }
 
         return true;
+    }
+
+    private function markForModerationReview(
+        Listing $listing,
+        string $action,
+        array $oldValues,
+        array $newValues,
+    ): void {
+        $listing->refresh();
+        $previousStatus = (string) $listing->moderation_status;
+        if (! in_array($previousStatus, ['normal', 'compliant', 'reinstated'], true)) {
+            return;
+        }
+
+        $reason = 'Une modification du contenu de l’annonce nécessite un nouvel examen.';
+        $listing->forceFill([
+            'moderation_status' => 'pending',
+            'moderation_reason' => $reason,
+            'moderated_at' => null,
+            'moderated_by' => null,
+        ])->save();
+
+        ListingModerationEvent::create([
+            'listing_id' => $listing->id,
+            'actor_id' => $listing->owner_id,
+            'action' => $action,
+            'old_values' => ['moderation_status' => $previousStatus, ...$oldValues],
+            'new_values' => ['moderation_status' => 'pending', ...$newValues],
+            'reason_code' => 'owner_content_changed',
+            'reason' => $reason,
+            'metadata' => ['source' => 'owner'],
+        ]);
     }
 
     private function storePhoto(Listing $listing, UploadedFile $photo, int $position): AnnonceImage
