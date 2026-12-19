@@ -80,7 +80,6 @@ class AdminAccessController extends Controller
         'admin.stocks.view',
         'admin.stocks.adjust',
         'admin.notifications.manage',
-        'admin.notifications.broadcast',
         'admin.reports.view',
         'admin.reports.financial',
         'admin.reports.export',
