@@ -165,9 +165,27 @@ class LegalDocumentController extends Controller
 
     }
 
+    /** @return list<string> */
+    private function allowedAudiences(): array
+    {
+        $user = Auth::guard('sanctum')->user();
+        if (!$user || !$user->canAccessApplication()) {
+            return ['all'];
+        }
+        if ($user->isOwner() || $user->isSeller()) {
+            return ['all', 'owner'];
+        }
+        if ($user->isTenant()) {
+            return ['all', 'tenant'];
+        }
+        return ['all'];
+    }
+
     private function publishedQuery()
     {
-        return LegalDocument::query()->where(function ($query) {
+        return LegalDocument::query()
+            ->whereIn('audience', $this->allowedAudiences())
+            ->where(function ($query) {
             $query->where(fn ($current) => $current->active()->published())
                 ->orWhereHas('versions', fn ($versions) => $versions
                     ->where('status', 'scheduled')
