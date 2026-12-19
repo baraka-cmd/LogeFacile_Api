@@ -4,7 +4,7 @@
 
 Le module `owner_verification` est un domaine immobilier indépendant des soumissions KYC commerciales de `Seller`. Il conserve le compte `User` commun, mais utilise ses propres dossiers, justificatifs, demandes de correction et événements.
 
-Aucune ancienne soumission KYC commerciale n'est convertie automatiquement. Les anciennes tables et routes KYC vendeur restent inchangées.
+Aucune ancienne soumission KYC commerciale n'est convertie automatiquement. Les anciennes tables et routes KYC vendeur restent inchangées. Un compte portant encore le rôle historique `seller` peut démarrer un nouveau dossier immobilier, mais il doit fournir les justificatifs immobiliers exigés ; son ancien KYC commercial ne lui confère aucun statut vérifié.
 
 ## Migration et permissions
 
