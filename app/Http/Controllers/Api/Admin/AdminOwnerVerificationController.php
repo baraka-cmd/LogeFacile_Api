@@ -178,6 +178,22 @@ class AdminOwnerVerificationController extends Controller
     {
         $this->assertCaseVisible($request->user(), $case);
         Gate::authorize('review', $case);
+        if ((int) $document->verification_case_id !== (int) $case->id) {
+            $this->recordDeniedAccess($request->user(), [
+                'case_id' => $case->id,
+                'document_id' => $document->id,
+                'reason' => 'document_case_mismatch',
+            ]);
+            throw new NotFoundHttpException('Document introuvable.');
+        }
+        if ($document->scan_status !== 'clean') {
+            $this->recordDeniedAccess($request->user(), [
+                'case_id' => $case->id,
+                'document_id' => $document->id,
+                'reason' => 'security_scan_not_clean',
+            ]);
+            abort(409, 'Le document ne peut pas être examiné avant une analyse antivirus réussie.');
+        }
         if (!$request->user()->isAdmin() && !$request->user()->hasPermission('admin.owners.verification.documents.view')) {
             $this->recordDeniedAccess($request->user(), [
                 'case_id' => $case->id,
@@ -212,6 +228,7 @@ class AdminOwnerVerificationController extends Controller
                 abort(403);
             }
             Gate::authorize('viewDocument', [$case, $document]);
+            Gate::authorize('view', $document);
         }
         $case = $this->service->requestCorrection(
             $case,
