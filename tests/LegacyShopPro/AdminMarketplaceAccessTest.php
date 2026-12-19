@@ -417,7 +417,7 @@ class AdminMarketplaceAccessTest extends TestCase
             'description' => null,
             'permission_names' => ['admin.sellers.view'],
             'is_active' => false,
-            'expected_version' => (int) $role->lock_version,
+            'expected_version' => (int) $role->fresh()->lock_version,
         ])->assertOk();
 
         $this->assertFalse($staff->fresh()->hasPermission('admin.sellers.view'));
