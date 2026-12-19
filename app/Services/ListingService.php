@@ -22,11 +22,26 @@ class ListingService
 
     public function create(array $data, int $ownerId): Listing
     {
+        $allowedCurrencies = Setting::get('real_estate.allowed_currencies', ['USD', 'CDF']);
+        if (! is_array($allowedCurrencies) || $allowedCurrencies === []) {
+            $allowedCurrencies = ['USD', 'CDF'];
+        }
+        $defaultCurrency = Setting::get('default_currency', 'USD');
+        if (! is_string($defaultCurrency) || ! in_array($defaultCurrency, $allowedCurrencies, true)) {
+            $defaultCurrency = $allowedCurrencies[0];
+        }
+        $currency = $data['currency'] ?? $defaultCurrency;
+        if (! in_array($currency, $allowedCurrencies, true)) {
+            throw ValidationException::withMessages([
+                'currency' => ['La devise choisie n’est plus autorisée par la plateforme.'],
+            ]);
+        }
+
         return Listing::create([
             ...$data,
             'owner_id' => $ownerId,
             'property_type' => $data['property_type'] ?? null,
-            'currency' => $data['currency'] ?? Setting::get('default_currency', 'USD'),
+            'currency' => $currency,
             'bedrooms' => $data['bedrooms'] ?? null,
             'status' => 'draft',
         ]);
@@ -34,6 +49,14 @@ class ListingService
 
     public function update(Listing $listing, array $data): Listing
     {
+        if (array_key_exists('currency', $data)) {
+            $allowedCurrencies = Setting::get('real_estate.allowed_currencies', ['USD', 'CDF']);
+            if (! is_array($allowedCurrencies) || ! in_array($data['currency'], $allowedCurrencies, true)) {
+                throw ValidationException::withMessages([
+                    'currency' => ['La devise choisie n’est plus autorisée par la plateforme.'],
+                ]);
+            }
+        }
         $listing->update($data);
 
         return $listing->refresh();
@@ -110,7 +133,7 @@ class ListingService
         }
         $allowedCurrencies = Setting::get('real_estate.allowed_currencies', ['USD', 'CDF']);
         if (! is_array($allowedCurrencies) || ! in_array($listing->currency, $allowedCurrencies, true)) {
-            $missing['currency'] = ['La devise doit être USD ou CDF.'];
+            $missing['currency'] = ['La devise choisie n’est plus autorisée par la plateforme.'];
         }
         if ($listing->bedrooms === null || (int) $listing->bedrooms < 0) {
             $missing['bedrooms'] = ['Le nombre de chambres est invalide.'];
