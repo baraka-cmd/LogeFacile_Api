@@ -89,6 +89,11 @@ class AdminSupportController extends Controller
                 ->update(['is_read' => true, 'read_at' => now()]);
         });
 
+        // The messages relation was eager-loaded before the bulk update.
+        // Reload it so the response reflects the newly persisted read state.
+        $ticket->unsetRelation('messages');
+        $ticket->load('messages.user.profile');
+
         if ($request->user()->can('viewSensitiveData', $ticket)) {
             $this->logTicketAction(
                 $request->user(),
