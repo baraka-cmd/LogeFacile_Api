@@ -5,6 +5,7 @@ namespace Tests\\Feature;
 use App\\Models\\User;
 use App\\Models\\User\\Role;
 use App\\Models\\User\\Permission;
+use App\\Models\\Support\\SupportTicket;
 use App\\Models\\User\\UserProfile;
 use Illuminate\\Foundation\\Testing\\RefreshDatabase;
 use Illuminate\\Support\\Facades\\Notification;
@@ -346,6 +347,81 @@ class AdminUserManagementTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.email', $tenant->email)
             ->assertJsonPath('data.phone', '+243990009999');
+    }
+
+    public function test_user_activity_is_permission_gated_and_server_paginated(): void
+    {
+        $view = Permission::firstOrCreate(
+            ['name' => 'admin.users.view'],
+            [
+                'display_name' => 'Consulter les utilisateurs',
+                'group' => 'users',
+                'action' => 'read',
+                'is_active' => true,
+                'is_system' => true,
+            ]
+        );
+        $activity = Permission::firstOrCreate(
+            ['name' => 'admin.users.view_activity'],
+            [
+                'display_name' => 'Consulter l’activité métier',
+                'group' => 'users',
+                'action' => 'view_activity',
+                'is_active' => true,
+                'is_system' => true,
+            ]
+        );
+        $staffRole = Role::firstOrCreate(
+            ['name' => 'admin_staff'],
+            [
+                'display_name' => 'Personnel administratif',
+                'level' => 80,
+                'is_active' => true,
+                'is_system' => true,
+            ]
+        );
+        $staffRole->permissions()->sync([$view->id]);
+
+        $staff = $this->createUser('activity-reader');
+        $staff->roles()->syncWithoutDetaching([$staffRole->id]);
+        $tenant = $this->createUser('activity-tenant');
+        $this->attachRole($tenant, 'tenant');
+
+        SupportTicket::create([
+            'user_id' => $tenant->id,
+            'subject' => 'Première demande',
+            'description' => 'Demande de support de test.',
+            'category' => 'other',
+            'priority' => 'medium',
+            'status' => 'open',
+        ]);
+        SupportTicket::create([
+            'user_id' => $tenant->id,
+            'subject' => 'Deuxième demande',
+            'description' => 'Autre demande de support de test.',
+            'category' => 'other',
+            'priority' => 'low',
+            'status' => 'pending',
+        ]);
+
+        Sanctum::actingAs($staff);
+        $this->getJson('/api/v1/admin/users/'.$tenant->id.'/activity?section=support')
+            ->assertForbidden();
+
+        $staffRole->permissions()->syncWithoutDetaching([$activity->id]);
+        $this->getJson('/api/v1/admin/users/'.$tenant->id.'/activity?section=support&per_page=1&page=1')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('pagination.total', 2)
+            ->assertJsonPath('pagination.has_more', true);
+
+        $this->getJson('/api/v1/admin/users/'.$tenant->id.'/activity?section=support&per_page=1&page=2')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('pagination.current_page', 2);
+
+        $this->getJson('/api/v1/admin/users/'.$tenant->id.'/activity?section=orders')
+            ->assertUnprocessable();
     }
 
 }
