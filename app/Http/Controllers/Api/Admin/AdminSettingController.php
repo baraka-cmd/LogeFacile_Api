@@ -356,13 +356,17 @@ class AdminSettingController extends Controller
                 'settings.*.value' => ['present', 'nullable'],
                 'settings.*.effective_at' => ['nullable', 'date', 'after:now'],
                 'settings.*.reason' => ['nullable', 'string', 'max:500'],
+                'settings.*.expected_updated_at' => ['nullable', 'date'],
             ]);
 
             $count = DB::transaction(function () use ($data, $request, $group) {
                 foreach ($data['settings'] as $item) {
                     $setting = Setting::query()
                         ->where('key', $item['key'])
-                        ->where('group', $group)
+                        ->whereIn('key', array_keys(array_filter(
+                            PlatformSettingRegistry::definitions(),
+                            fn (array $definition) => ($definition['domain'] ?? null) === $group,
+                        )))
                         ->firstOrFail();
                     $this->assertEditable($setting);
                     $this->validateTypedValue($setting, $item['value']);
@@ -372,7 +376,7 @@ class AdminSettingController extends Controller
                             'settings' => 'Une date d’effet est réservée aux paramètres financiers.',
                         ]);
                     }
-                    $this->applySettingUpdate($request, $setting, $item['value'], $effectiveAt, $item['reason'] ?? null);
+                    $this->applySettingUpdate($request, $setting, $item['value'], $effectiveAt, $item['reason'] ?? null, $item['expected_updated_at'] ?? null);
                 }
 
                 return count($data['settings']);
