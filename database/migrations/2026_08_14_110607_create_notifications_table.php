@@ -31,7 +31,7 @@ return new class extends Migration
             $table->string('icon', 100)->nullable()->comment("Icône de la notification");
             
             // 📊 Type de notification
-            $table->string('type', 80)->comment("Type de notification");->comment("Type de notification");
+            $table->string('type', 80)->comment("Type de notification");
             
             // 🔗 Données liées
             $table->string('target_type', 100)->nullable()->comment("Type de cible (order, product)");
