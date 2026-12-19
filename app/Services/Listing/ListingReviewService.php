@@ -141,7 +141,11 @@ class ListingReviewService
 
                 return $review->load(['tenant.profile', 'images', 'response']);
             });
-            $this->notifications->notifyListingReviewPublished($review);
+            try {
+                $this->notifications->notifyListingReviewPublished($review);
+            } catch (\\Throwable $notificationException) {
+                report($notificationException);
+            }
             return $review;
         } catch (QueryException $exception) {
             Storage::disk('public')->delete($storedPaths);
@@ -413,7 +417,11 @@ class ListingReviewService
                 'content' => trim($content),
             ]);
         });
-        $this->notifications->notifyListingReviewResponded($review, (int) $response->id);
+        try {
+            $this->notifications->notifyListingReviewResponded($review, (int) $response->id);
+        } catch (\\Throwable $notificationException) {
+            report($notificationException);
+        }
         return $response;
     }
 }
