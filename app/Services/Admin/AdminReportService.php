@@ -48,8 +48,8 @@ class AdminReportService
             $comparisonKeys = [
                 'users' => ['registrations'],
                 'listings' => ['created', 'published_at_in_period'],
-                'visits' => ['requests_received', 'eligible_for_decision', 'confirmed_requests', 'confirmations_in_period', 'completed_in_period', 'cancellations_in_period', 'expirations_in_period', 'rejections_in_period', 'no_show_declarations_in_period', 'first_owner_responses_in_period', 'requests_without_owner_response'],
-                'reviews' => ['created', 'reports_received_in_period', 'owner_responses_in_period', 'published_reviews_without_owner_response'],
+                'visits' => ['requests_received', 'eligible_for_decision', 'confirmed_requests', 'confirmations_in_period', 'completed_in_period', 'cancellations_in_period', 'expirations_in_period', 'rejections_in_period', 'no_show_declarations_in_period', 'first_reviews_with_owner_response', 'requests_without_owner_response'],
+                'reviews' => ['created', 'reports_received_in_period', 'reviews_with_owner_response', 'published_reviews_without_owner_response'],
                 'support' => ['created', 'resolved_at_timestamp_in_period', 'human_first_reply_count'],
             ][$domain];
             $comparisonMetrics = [];
@@ -248,7 +248,7 @@ class AdminReportService
                 'expirations_in_period' => (int) ($events['expired'] ?? 0),
                 'rejections_in_period' => (int) ($events['rejected'] ?? 0),
                 'no_show_declarations_in_period' => (int) ($events['no_show'] ?? 0),
-                'first_owner_responses_in_period' => $ownerResponseCount,
+                'first_reviews_with_owner_response' => $ownerResponseCount,
                 'average_first_owner_response_minutes' => $ownerResponseCount === 0 ? null : round($ownerResponseMinutes / $ownerResponseCount, 2),
                 'requests_without_owner_response' => (clone $withoutOwnerResponse)->count(),
             ],
@@ -320,7 +320,7 @@ class AdminReportService
                 'reviews_with_reports_in_period' => (clone $reports)->distinct('listing_review_id')->count('listing_review_id'),
                 'reports_received_in_period' => (clone $reports)->count(),
                 'reports_open_now' => ListingReviewReport::query()->where('status', 'open')->when(!empty($f['listing_id']) || !empty($f['rating']) || !empty($f['status']), function ($q) use ($f): void { $q->whereHas('review', function (Builder $review) use ($f): void { if (!empty($f['listing_id'])) $review->where('listing_id', (int) $f['listing_id']); if (!empty($f['rating'])) $review->where('rating', (int) $f['rating']); if (!empty($f['status'])) $review->where('status', $f['status']); }); })->count(),
-                'owner_responses_in_period' => $responseCount,
+                'reviews_with_owner_response' => $responseCount,
                 'published_reviews_without_owner_response' => (clone $published)->where('created_at', '>=', $from)->where('created_at', '<', $to)->whereDoesntHave('response')->count(),
                 'average_owner_response_minutes' => $responseCount === 0 ? null : round($responseDelayTotal / $responseCount, 2),
             ],
@@ -476,7 +476,7 @@ class AdminReportService
                 'expirations_in_period' => (int) ($events['expired'] ?? 0),
                 'rejections_in_period' => (int) ($events['rejected'] ?? 0),
                 'no_show_declarations_in_period' => (int) ($events['no_show'] ?? 0),
-                'first_owner_responses_in_period' => $firstOwnerResponseCount,
+                'first_reviews_with_owner_response' => $firstOwnerResponseCount,
                 'requests_without_owner_response' => $withoutOwnerResponse->count(),
             ];
         }
@@ -505,7 +505,7 @@ class AdminReportService
             return [
                 'created' => $created->count(),
                 'reports_received_in_period' => $reports->count(),
-                'owner_responses_in_period' => $responses->count(),
+                'reviews_with_owner_response' => $responses->count(),
                 'published_reviews_without_owner_response' => (clone $created)->where('status', 'published')->whereDoesntHave('response')->count(),
             ];
         }
