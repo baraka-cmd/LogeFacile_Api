@@ -98,6 +98,12 @@ class AdminReportController extends Controller
         );
 
         $data = $this->reportService->generate($domain, $request->validated(), false);
+        AdminLog::log($actor, 'export_report', 'reports', 'Export du rapport immobilier ' . $domain . '.', null, [
+            'domain' => $domain,
+            'format' => $request->validated()['format'] ?? 'csv',
+            'period' => $data['period'],
+            'filters' => array_intersect_key($request->validated(), array_flip(['role', 'status', 'neighborhood', 'property_type', 'availability_status', 'moderation_status', 'listing_id', 'rating', 'category', 'priority'])),
+        ]);
         $rows = $this->exportRows($data);
         $format = $request->validated()['format'] ?? 'csv';
         $filename = 'logefacile-' . $domain . '-' . now()->format('Ymd-His');
