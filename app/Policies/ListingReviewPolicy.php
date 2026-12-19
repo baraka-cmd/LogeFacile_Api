@@ -21,7 +21,28 @@ class ListingReviewPolicy
             return Response::deny('Seuls les avis publiés peuvent être signalés.');
         }
 
-        return $review->listing()->withTrashed()->where('owner_id', $user->id)->exists()
+        return $review->tenant_id !== $user->id
+            ? Response::allow()
+            : Response::deny('Vous ne pouvez pas signaler votre propre avis.');
+    }
+
+    public function viewAdmin(User $user, ListingReview $review): Response
+    {
+        return $user->isAdmin() || $user->hasPermission('admin.listing_reviews.view_details')
+            ? Response::allow()
+            : Response::denyAsNotFound();
+    }
+
+    public function viewHistory(User $user, ListingReview $review): Response
+    {
+        return $user->isAdmin() || $user->hasPermission('admin.listing_reviews.view_history')
+            ? Response::allow()
+            : Response::denyAsNotFound();
+    }
+
+    public function moderate(User $user, ListingReview $review): Response
+    {
+        return $user->isAdmin() || $user->hasPermission('admin.listing_reviews.moderate')
             ? Response::allow()
             : Response::denyAsNotFound();
     }
