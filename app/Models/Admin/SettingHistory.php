@@ -15,6 +15,7 @@ class SettingHistory extends Model
         'setting_key',
         'old_value',
         'new_value',
+        'reason',
         'effective_at',
         'status',
         'changed_by',
