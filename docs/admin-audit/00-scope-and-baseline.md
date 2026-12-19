@@ -3,35 +3,43 @@
 **État :** audit documentaire approfondi en cours — non accepté.  
 **Règle :** aucune modification du code applicatif, aucune migration exécutée, aucun merge dans main pendant la Phase 0.
 
-## Références vérifiées
+## Références Git courantes
 
 - Dépôt : https://github.com/baraka-cmd/LogeFacile_Api
-- Branche par défaut : `logefacile-phase-1` — `d6208a4280de92b7bf90c37e5a521833e195f344`.
+- Branche par défaut `logefacile-phase-1` : `63a1d1ff82defceffa1d3a571362df520b73b031`.
 - `main` : `93b0620c7be8f155ef4ddc69a9df0abeadf89f45`.
 - Release historique : `release/logefacile-api-complete-2026-12-18` — `17fd311f41f44a1c790db515a5d834dbf5336149`.
-- Branche d'audit : `audit/admin-phase-0`, créée depuis le SHA main ci-dessus.
+- Branche d'audit : `audit/admin-phase-0`.
 
-## Comparaisons Git complémentaires
+## Comparaisons Git courantes
 
-| Branche comparée à main | Avance | Retard | Diff observé / décision |
-|---|---:|---:|---|
-| `logefacile-phase-1` | 1 | 1 | Divergence d'un commit de chaque côté ; réconciliation nécessaire |
-| `release/logefacile-api-complete-2026-12-18` | 1 | 18 | Divergente ; contient un document de cadrage non présent sur main |
-| `integration/api-owner-listings-reconcile-2026-12-18` | 0 | 2 | En retard ; ne pas utiliser sans mise à jour |
-| `integration/logefacile-api-final-2026-12-17` | 0 | 58 | En retard |
-| `feat/admin-navigation-phase-2` | 3 | 1 | Modifie `AdminAccessController` et les tests de gouvernance ; PR non ouverte lors de l'audit |
-| `feature/admin-access-phase-3` | 1 | 1 selon comparaison main | PR #29 : 11 fichiers modifiés (+467/-90), catalogue central et refonte des middlewares ; CI PHPUnit en échec |
-| `docs/admin-functional-organization-2026-12-19` | 2 | 1 | Documentation seulement ; PR #25 ouverte |
+| Branche comparée | Base | Avance | Retard | Diff / statut |
+|---|---|---:|---:|---|
+| `logefacile-phase-1` | main | 4 | 1 | diverge ; documentation fonctionnelle ajoutée, commit spécifique de chaque côté |
+| `release/logefacile-api-complete-2026-12-18` | main | 1 | 18 | diverge ; ne pas fusionner aveuglément |
+| `feat/admin-navigation-phase-2` | phase-1 | 5 | 3 | PR #27 vers phase-1, 4 fichiers (+90/-2), CI verte |
+| `feature/admin-access-phase-3` | phase-1 | 12 | 3 | PR #29 vers main, 11 fichiers (+467/-90), PHPUnit rouge |
+| `docs/admin-functional-organization-2026-12-19` | main | 2 | 1 | PR #25 documentaire |
 
-Le commit spécifique à `logefacile-phase-1` comprend la réconciliation des filtres et du résumé des annonces propriétaire ; le commit propre à `main` comprend notamment les flux de conversations et ajustements du cycle des visites. Aucun merge automatique n'est justifié.
+La branche par défaut `logefacile-phase-1` a avancé depuis l'audit initial, jusqu'au SHA `63a1d1...`. Le SHA initial `d6208a...` ne doit plus être utilisé comme base courante.
 
-La branche `feat/admin-navigation-phase-2` ajoute dans `MANAGEABLE_PERMISSIONS` les permissions `admin.listings.view/manage` et `admin.banners.view/manage` et un test ciblé. Ces corrections ne sont pas présentes dans le SHA main audité ici.
+## Comparaison des étapes administratives
 
-La branche `feature/admin-access-phase-3` ajoute un catalogue central `AdminPermissionCatalog`, adapte les middlewares, le seeder et les contrôleurs. Sa CI sur le SHA `f161b56...` a échoué : ParseError dans `app/Support/AdminPermissionCatalog.php:3`, 8 tests échoués, 163 réussis ; le job migrations MariaDB 10.4 est réussi. Elle ne peut pas être intégrée en l'état.
+### Phase 2 API
+
+La branche `feat/admin-navigation-phase-2` ajoute les permissions annonces/bannières et `admin.legal.approve`. Sa CI sur le SHA `d61eb7b...` est verte (Laravel, intégration, profil, recherche, catalogue et annonces propriétaire). Elle ne corrige toutefois pas le contrôle `isAdmin()` restant dans `AdminListingController::moderate()`. Détails : `13-admin-navigation-phase-2-review.md`.
+
+### Phase 3 API
+
+La branche `feature/admin-access-phase-3` centralise les permissions dans `AdminPermissionCatalog`, adapte middleware, seeder et contrôleurs. Sa CI sur `f161b56...` a échoué : ParseError dans `app/Support/AdminPermissionCatalog.php:3`, 8 tests échoués et 163 réussis ; migrations MariaDB 10.4 réussies. Détails : `12-admin-access-phase-3-review.md`.
+
+### Branches de navigation
+
+La Phase 2 est 5 commits en avance et 3 en retard par rapport à la branche par défaut actuelle. La Phase 3 est 12 commits en avance et 3 en retard par rapport à cette même base. Elles doivent être réconciliées explicitement ; ne pas fusionner leurs historiques indépendamment.
 
 ## Protection Git
 
-Les objets branches API consultés indiquent `protected:false` pour les branches visibles, y compris main. La lecture détaillée de l'endpoint de protection a retourné 403 (permissions de l'intégration insuffisantes) ; les règles fines ne peuvent donc pas être vérifiées. L'état local, working tree, commits non poussés et bases locales ne sont pas accessibles depuis cette lecture GitHub distante.
+Les objets branches consultés indiquent `protected:false` pour main et les branches visibles. La lecture détaillée de l'endpoint de protection a retourné 403 ; les règles fines ne sont pas accessibles. Il faut activer des protections de branche avant la livraison finale.
 
 ## Cartographie initiale
 
@@ -45,6 +53,6 @@ Les objets branches API consultés indiquent `protected:false` pour les branches
 
 ## Limites de la baseline
 
-La référence main sert à documenter ce qui est observé ; elle n'est pas déclarée baseline consolidée définitive. Les différences entre main, phase-1, release et branches de navigation/admin doivent être arbitrées avant l'implémentation.
+Main et la branche par défaut sont divergentes. La référence main sert à documenter le code observé, mais la branche par défaut contient des commits non présents sur main. Il faut choisir explicitement la base cible avant toute intégration.
 
 Aucun merge, aucune migration et aucun changement applicatif n'ont été effectués dans cette branche d'audit.
