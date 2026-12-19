@@ -24,7 +24,7 @@ class DispatchScheduledNotificationCampaigns extends Command
                         ->whereNotNull('scheduled_at')
                         ->where('scheduled_at', '<=', now());
                 })->orWhere(function ($stalled) {
-                    $stalled->where('status', 'sending')
+                    $stalled->whereIn('status', ['processing', 'sending'])
                         ->where('updated_at', '<=', now()->subMinutes(10));
                 });
             })
@@ -44,7 +44,7 @@ class DispatchScheduledNotificationCampaigns extends Command
                         $isDue = $campaign->status === 'scheduled'
                             && $campaign->scheduled_at !== null
                             && $campaign->scheduled_at->isPast();
-                        $isStalled = $campaign->status === 'sending'
+                        $isStalled = in_array($campaign->status, ['processing', 'sending'], true)
                             && $campaign->updated_at?->lte(now()->subMinutes(10));
 
                         if (! $isDue && ! $isStalled) {
