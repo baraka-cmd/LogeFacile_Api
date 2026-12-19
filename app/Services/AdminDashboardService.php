@@ -2,7 +2,6 @@
 
 namespace App\Services;
 
-use App\Models\Admin\AdminLog;
 use App\Models\Listing;
 use App\Models\ListingReview;
 use App\Models\ListingReviewReport;
@@ -67,6 +66,8 @@ class AdminDashboardService
                     ->where('availability_status', 'rented')->count(),
                 'annonces_retirees' => Listing::query()
                     ->where('moderation_status', 'removed')->count(),
+                'annonces_brouillons' => Listing::query()->where('status', 'draft')->count(),
+                'annonces_signalees' => Listing::query()->where('moderation_status', 'flagged')->count(),
             ];
         }
 
@@ -105,10 +106,6 @@ class AdminDashboardService
                 // published_at est l'horodatage de publication réel ; aucune reconstitution du stock historique.
                 'publiees' => Listing::query()->whereNotNull('published_at')
                     ->whereBetween('published_at', [$startUtc, $endUtc])->count(),
-                'brouillons' => Listing::query()->where('status', 'draft')
-                    ->whereBetween('created_at', [$startUtc, $endUtc])->count(),
-                'signalees' => Listing::query()->where('moderation_status', 'flagged')
-                    ->whereBetween('updated_at', [$startUtc, $endUtc])->count(),
             ];
 
             $charts['publications_annonces'] = $this->series(
@@ -273,7 +270,7 @@ class AdminDashboardService
         }
 
         $sourceTimezone = (string) config('app.timezone', 'UTC');
-        foreach ($query->whereBetween($column, [
+        foreach ($query->select([$column])->whereBetween($column, [
             $start->setTimezone('UTC')->toDateTimeString(),
             $end->setTimezone('UTC')->toDateTimeString(),
         ])->orderBy($column)->cursor() as $row) {
@@ -354,7 +351,7 @@ class AdminDashboardService
             $query = User::query()->whereBetween('created_at', [$startUtc, $endUtc]);
             $total += (clone $query)->count();
             foreach ((clone $query)->select(['id', 'created_at'])->latest()->limit($limit)->get() as $row) {
-                $events[] = $this->event('user', 'Nouveau compte créé', $row->id, $row->created_at, 'user');
+                $events[] = $this->event('user', 'Nouveau compte créé', $row->id, $row->id, $row->created_at, 'user');
             }
         }
 
@@ -362,7 +359,7 @@ class AdminDashboardService
             $query = Listing::query()->whereBetween('created_at', [$startUtc, $endUtc]);
             $total += (clone $query)->count();
             foreach ((clone $query)->select(['id', 'created_at'])->latest()->limit($limit)->get() as $row) {
-                $events[] = $this->event('listing', 'Nouvelle annonce créée', $row->id, $row->created_at, 'listing');
+                $events[] = $this->event('listing', 'Nouvelle annonce créée', $row->id, $row->id, $row->created_at, 'listing');
             }
         }
 
@@ -370,7 +367,7 @@ class AdminDashboardService
             $query = VisitStatusHistory::query()->whereBetween('created_at', [$startUtc, $endUtc]);
             $total += (clone $query)->count();
             foreach ((clone $query)->select(['id', 'visit_id', 'created_at'])->latest()->limit($limit)->get() as $row) {
-                $events[] = $this->event('visit', 'Mise à jour du statut d’une visite', $row->visit_id, $row->created_at, 'visit');
+                $events[] = $this->event('visit', 'Mise à jour du statut d’une visite', $row->id, $row->visit_id, $row->created_at, 'visit');
             }
         }
 
@@ -378,7 +375,7 @@ class AdminDashboardService
             $query = ListingReviewReport::query()->whereBetween('created_at', [$startUtc, $endUtc]);
             $total += (clone $query)->count();
             foreach ((clone $query)->select(['id', 'listing_review_id', 'created_at'])->latest()->limit($limit)->get() as $row) {
-                $events[] = $this->event('review_report', 'Signalement d’avis reçu', $row->listing_review_id, $row->created_at, 'review_report');
+                $events[] = $this->event('review_report', 'Signalement d’avis reçu', $row->id, $row->id, $row->created_at, 'review_report');
             }
         }
 
@@ -386,7 +383,7 @@ class AdminDashboardService
             $query = SupportTicket::query()->whereBetween('created_at', [$startUtc, $endUtc]);
             $total += (clone $query)->count();
             foreach ((clone $query)->select(['id', 'created_at'])->latest()->limit($limit)->get() as $row) {
-                $events[] = $this->event('support_ticket', 'Nouveau ticket de support', $row->id, $row->created_at, 'support_ticket');
+                $events[] = $this->event('support_ticket', 'Nouveau ticket de support', $row->id, $row->id, $row->created_at, 'support_ticket');
             }
         }
 
@@ -406,10 +403,10 @@ class AdminDashboardService
         ];
     }
 
-    private function event(string $type, string $label, int $targetId, $occurredAt, string $targetType): array
+    private function event(string $type, string $label, int $eventId, int $targetId, $occurredAt, string $targetType): array
     {
         return [
-            'id' => $type.':'.$targetId.':'.CarbonImmutable::parse($occurredAt)->timestamp,
+            'id' => $type.':'.$eventId,
             'type' => $type,
             'label' => $label,
             'occurred_at' => CarbonImmutable::parse($occurredAt)->utc()->toIso8601String(),
