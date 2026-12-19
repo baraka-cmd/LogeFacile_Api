@@ -156,10 +156,8 @@ class OwnerVerificationService
                 if ($supersedes && !$locked->documents()->whereKey($supersedes->id)->exists()) {
                     throw new NotFoundHttpException('Le document à remplacer ne fait plus partie de ce dossier.');
                 }
-                if ($supersedes?->category === 'identity') {
-                    $locked->update(['identity_status' => 'pending']);
-                } elseif ($supersedes?->category === 'authority') {
-                    $locked->update(['authority_status' => 'pending']);
+                if ($supersedes) {
+                    $supersedes->update(['review_status' => 'superseded']);
                 }
 
                 $document = $locked->documents()->create([
@@ -176,6 +174,12 @@ class OwnerVerificationService
                     'review_status' => 'pending',
                     'uploaded_at' => now(),
                 ]);
+
+                if ($document->category === 'identity') {
+                    $locked->update(['identity_status' => 'pending']);
+                } elseif ($document->category === 'authority') {
+                    $locked->update(['authority_status' => 'pending']);
+                }
 
                 $this->record($locked, $owner, 'document_uploaded', $locked->status, $locked->status, null, [
                     'document_id' => $document->id,
@@ -376,6 +380,9 @@ class OwnerVerificationService
                 throw new ForbiddenHttpException('Ce dossier ne vous est plus attribué.');
             }
             $lockedDocument = $locked->documents()->lockForUpdate()->findOrFail($document->id);
+            if ($locked->documents()->where('supersedes_document_id', $lockedDocument->id)->exists()) {
+                throw new ConflictHttpException('Ce justificatif a été remplacé et ne peut plus être examiné.');
+            }
             $lockedDocument->update([
                 'review_status' => $reviewStatus,
                 'reviewed_by' => $actor->id,
@@ -384,17 +391,30 @@ class OwnerVerificationService
             ]);
 
             if ($lockedDocument->category === 'identity') {
-                $accepted = $locked->documents()->where('category', 'identity')->where('review_status', 'accepted')->exists();
-                $locked->update(['identity_status' => $accepted ? 'verified' : ($reviewStatus === 'accepted' ? 'pending' : 'not_established')]);
+                $latestIdentity = $locked->documents()
+                    ->where('document_type', 'identity_document')
+                    ->latest('id')
+                    ->first();
+                $locked->update([
+                    'identity_status' => $latestIdentity?->review_status === 'accepted'
+                        ? 'verified'
+                        : ($reviewStatus === 'accepted' ? 'pending' : 'not_established'),
+                ]);
             } elseif ($lockedDocument->category === 'authority') {
-                $accepted = $locked->documents()
-                    ->where('category', 'authority')
-                    ->where('review_status', 'accepted')
-                    ->whereIn('document_type', $locked->representation_type === 'mandatary'
-                        ? ['management_authorization']
-                        : ['property_right_document'])
-                    ->exists();
-                $locked->update(['authority_status' => $accepted ? 'verified' : ($reviewStatus === 'accepted' ? 'pending' : 'not_established')]);
+                $requiredAuthorityType = $locked->representation_type === 'mandatary'
+                    ? 'management_authorization'
+                    : 'property_right_document';
+                if ($lockedDocument->document_type === $requiredAuthorityType) {
+                    $latestAuthority = $locked->documents()
+                        ->where('document_type', $requiredAuthorityType)
+                        ->latest('id')
+                        ->first();
+                    $locked->update([
+                        'authority_status' => $latestAuthority?->review_status === 'accepted'
+                            ? 'verified'
+                            : ($reviewStatus === 'accepted' ? 'pending' : 'not_established'),
+                    ]);
+                }
             }
 
             $this->record($locked, $actor, 'document_reviewed', $locked->status, $locked->status, $reason, [
