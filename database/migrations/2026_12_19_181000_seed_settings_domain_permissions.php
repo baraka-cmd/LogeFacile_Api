@@ -22,19 +22,26 @@ return new class extends Migration
         $now = now();
 
         foreach (self::PERMISSIONS as [$name, $displayName, $group, $action]) {
-            DB::table('permissions')->updateOrInsert(
-                ['name' => $name],
-                [
-                    'display_name' => $displayName,
-                    'description' => null,
-                    'group' => $group,
-                    'action' => $action,
-                    'is_active' => true,
-                    'is_system' => true,
+            $values = [
+                'display_name' => $displayName,
+                'description' => null,
+                'group' => $group,
+                'action' => $action,
+                'is_active' => true,
+                'is_system' => true,
+                'updated_at' => $now,
+            ];
+
+            $existing = DB::table('permissions')->where('name', $name)->exists();
+            if ($existing) {
+                DB::table('permissions')->where('name', $name)->update($values);
+            } else {
+                DB::table('permissions')->insert([
+                    ...$values,
+                    'name' => $name,
                     'created_at' => $now,
-                    'updated_at' => $now,
-                ],
-            );
+                ]);
+            }
         }
 
         $adminRoleId = DB::table('roles')->where('name', 'admin')->value('id');
@@ -44,19 +51,26 @@ return new class extends Migration
                 ->pluck('id');
 
             foreach ($permissionIds as $permissionId) {
-                DB::table('permission_role')->updateOrInsert(
-                    ['role_id' => $adminRoleId, 'permission_id' => $permissionId],
-                    ['created_at' => $now, 'updated_at' => $now],
-                );
+                $assigned = DB::table('permission_role')
+                    ->where('role_id', $adminRoleId)
+                    ->where('permission_id', $permissionId)
+                    ->exists();
+
+                if (! $assigned) {
+                    DB::table('permission_role')->insert([
+                        'role_id' => $adminRoleId,
+                        'permission_id' => $permissionId,
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ]);
+                }
             }
         }
     }
 
     public function down(): void
     {
-        $names = array_column(self::PERMISSIONS, 0);
-        $ids = DB::table('permissions')->whereIn('name', $names)->pluck('id');
-        DB::table('permission_role')->whereIn('permission_id', $ids)->delete();
-        DB::table('permissions')->whereIn('name', $names)->delete();
+        // Permission definitions may have existed before this migration or may now be
+        // assigned to other roles. Preserve RBAC records rather than deleting access data.
     }
 };
