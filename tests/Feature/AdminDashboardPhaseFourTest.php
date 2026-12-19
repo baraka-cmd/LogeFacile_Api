@@ -125,6 +125,11 @@ class AdminDashboardPhaseFourTest extends TestCase
         $this->getJson('/api/v1/admin/dashboard?period=30d&timezone=Not/A_Timezone')
             ->assertUnprocessable()
             ->assertJsonValidationErrors('timezone');
+
+        $future = now('Africa/Kinshasa')->addDay()->format('Y-m-d');
+        $this->getJson("/api/v1/admin/dashboard?period=custom&from={$future}&to={$future}&timezone=Africa/Kinshasa")
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('to');
     }
 
     public function test_staff_receives_only_dashboard_groups_allowed_by_permissions(): void
