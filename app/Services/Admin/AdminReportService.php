@@ -98,6 +98,7 @@ class AdminReportService
         if (!empty($f['neighborhood'])) $baseListings->where('neighborhood', $f['neighborhood']);
         if (!empty($f['property_type'])) $baseListings->where('property_type', $f['property_type']);
         if (!empty($f['availability_status'])) $baseListings->where('availability_status', $f['availability_status']);
+        if (!empty($f['moderation_status'])) $baseListings->where('moderation_status', $f['moderation_status']);
         $created = (clone $baseListings)->where('created_at', '>=', $from)->where('created_at', '<', $to);
         $publishedEvents = (clone $baseListings)->whereNotNull('published_at')->where('published_at', '>=', $from)->where('published_at', '<', $to);
         $current = (clone $baseListings)->published();
@@ -118,7 +119,8 @@ class AdminReportService
                 'currently_rented' => (clone $current)->where('availability_status', 'rented')->count(),
                 'currently_draft' => (clone $baseListings)->where('status', 'draft')->count(),
                 'currently_pending_moderation' => (clone $baseListings)->where('moderation_status', 'pending')->count(),
-                'currently_suspended_or_flagged' => (clone $baseListings)->whereIn('moderation_status', ['suspended', 'flagged'])->count(),
+                'currently_suspended_by_moderation' => (clone $baseListings)->where('moderation_status', 'suspended')->count(),
+                'currently_flagged' => (clone $baseListings)->where('moderation_status', 'flagged')->count(),
                 'currently_removed_by_moderation' => (clone $baseListings)->where('moderation_status', 'removed')->count(),
             ],
             'series' => $this->series($created, 'created_at', $start, $end, $tz, $group),
@@ -140,9 +142,14 @@ class AdminReportService
     {
         $created = Visit::query()->where('created_at', '>=', $from)->where('created_at', '<', $to);
         if (!empty($f['status'])) $created->where('status', $f['status']);
+        if (!empty($f['listing_id'])) $created->where('listing_id', (int) $f['listing_id']);
         $transitions = VisitStatusHistory::query()->where('created_at', '>=', $from)->where('created_at', '<', $to);
+        if (!empty($f['status'])) $transitions->where('new_status', $f['status']);
+        if (!empty($f['listing_id'])) $transitions->whereHas('visit', fn (Builder $q) => $q->where('listing_id', (int) $f['listing_id']));
         $events = $transitions->selectRaw('new_status, COUNT(*) as total')->groupBy('new_status')->pluck('total', 'new_status');
-        $current = Visit::query()->selectRaw('status, COUNT(*) as total')->groupBy('status')->pluck('total', 'status');
+        $currentQuery = Visit::query();
+        if (!empty($f['listing_id'])) $currentQuery->where('listing_id', (int) $f['listing_id']);
+        $current = $currentQuery->selectRaw('status, COUNT(*) as total')->groupBy('status')->pluck('total', 'status');
         $eventBreakdown = [];
         foreach (self::VISIT_STATUSES as $status) $eventBreakdown[] = ['label' => $status, 'value' => (int) ($events[$status] ?? 0)];
         $currentBreakdown = [];
@@ -177,8 +184,11 @@ class AdminReportService
     {
         $created = ListingReview::query()->where('created_at', '>=', $from)->where('created_at', '<', $to);
         if (!empty($f['rating'])) $created->where('rating', (int) $f['rating']);
+        if (!empty($f['status'])) $created->where('status', $f['status']);
+        if (!empty($f['listing_id'])) $created->where('listing_id', (int) $f['listing_id']);
         $published = ListingReview::query()->where('status', 'published');
         $reports = ListingReviewReport::query()->where('created_at', '>=', $from)->where('created_at', '<', $to);
+        if (!empty($f['listing_id'])) $reports->whereHas('review', fn (Builder $q) => $q->where('listing_id', (int) $f['listing_id']));
         $reportStatuses = ListingReviewReport::query()->selectRaw('status, COUNT(*) as total')->groupBy('status')->pluck('total', 'status');
         $ratingRows = (clone $published)->selectRaw('rating, COUNT(*) as total')->groupBy('rating')->orderBy('rating')->get()
             ->map(fn ($r) => ['label' => (string) $r->rating, 'value' => (int) $r->total])->all();
@@ -228,11 +238,14 @@ class AdminReportService
     private function support(array $f, CarbonImmutable $start, CarbonImmutable $end, string $from, string $to, string $tz, string $group): array
     {
         $created = SupportTicket::query()->where('created_at', '>=', $from)->where('created_at', '<', $to);
+        if (!empty($f['status'])) $created->where('status', $f['status']);
         if (!empty($f['category'])) $created->where('category', $f['category']);
         if (!empty($f['priority'])) $created->where('priority', $f['priority']);
         $active = SupportTicket::query()->whereIn('status', ['open', 'pending', 'reopened']);
+        if (!empty($f['status'])) $active->where('status', $f['status']);
         $resolvedInPeriod = SupportTicket::query()->whereNotNull('resolved_at')
             ->where('resolved_at', '>=', $from)->where('resolved_at', '<', $to);
+        if (!empty($f['status'])) $resolvedInPeriod->where('status', $f['status']);
         $firstReplies = DB::table('ticket_messages')
             ->selectRaw('ticket_id, MIN(created_at) as first_response_at')
             ->where('sender_type', 'admin')->whereNull('deleted_at')->groupBy('ticket_id');
