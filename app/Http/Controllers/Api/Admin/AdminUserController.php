@@ -797,54 +797,43 @@ class AdminUserController extends Controller
      */
     public function uploadAvatar(Request $request, $id)
     {
+        $actor = $request->user();
+        $user = User::with(['profile', 'roles'])->findOrFail($id);
+        $this->assertCanManageAdminTarget($actor, $user);
+
+        $request->validate([
+            'avatar' => ['required', 'image', 'mimes:jpeg,jpg,png,webp', 'max:5120'],
+        ]);
+
+        $oldAvatar = $user->profile?->avatar;
+        $newAvatar = $request->file('avatar')->store('avatars', 'public');
+
         try {
-            $user = User::find($id);
+            DB::transaction(function () use ($user, $actor, $oldAvatar, $newAvatar) {
+                $profile = $user->profile ?: new UserProfile(['user_id' => $user->id]);
+                $profile->avatar = $newAvatar;
+                $profile->save();
 
-            if (!$user) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Utilisateur introuvable',
-                ], 404);
-            }
-
-            $validated = $request->validate([
-                'avatar' => 'required|image|mimes:jpeg,jpg,png,webp|max:5120',
-            ]);
-
-            // Supprimer l'ancien avatar
-            if ($user->profile?->avatar && Storage::disk('public')->exists($user->profile->avatar)) {
-                Storage::disk('public')->delete($user->profile->avatar);
-            }
-
-            // Sauvegarder le nouveau
-            $avatarPath = $request->file('avatar')->store('avatars', 'public');
-
-            // Mettre à jour le profil (c'est LUI qui contient l'avatar)
-            if ($user->profile) {
-                $user->profile->avatar = $avatarPath;
-                $user->profile->save();
-            } else {
-                UserProfile::create([
-                    'user_id' => $user->id,
-                    'avatar' => $avatarPath,
+                $this->logUserAction($actor, 'update_user_avatar', $user, [
+                    'avatar' => $oldAvatar ? 'present' : null,
+                ], [
+                    'avatar' => 'updated',
                 ]);
-            }
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Avatar mis à jour',
-                'data' => [
-                    'avatar' => asset('storage/' . $avatarPath),
-                ],
-            ], 200);
-
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors de l\'upload de l\'avatar',
-                'error' => $e->getMessage(),
-            ], 500);
+            });
+        } catch (\Throwable $exception) {
+            Storage::disk('public')->delete($newAvatar);
+            throw $exception;
         }
+
+        if ($oldAvatar && $oldAvatar !== $newAvatar) {
+            Storage::disk('public')->delete($oldAvatar);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Photo de profil mise à jour.',
+            'data' => ['avatar' => asset('storage/'.$newAvatar)],
+        ]);
     }
 
     /**
@@ -852,39 +841,37 @@ class AdminUserController extends Controller
      *
      * Endpoint : DELETE /api/v1/admin/users/{id}/avatar
      */
-    public function deleteAvatar($id)
+    public function deleteAvatar(Request $request, $id)
     {
-        try {
-            $user = User::find($id);
+        $actor = $request->user();
 
-            if (!$user) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Utilisateur introuvable',
-                ], 404);
+        $oldAvatar = DB::transaction(function () use ($id, $actor) {
+            $user = User::with(['profile', 'roles'])->lockForUpdate()->findOrFail($id);
+            $this->assertCanManageAdminTarget($actor, $user);
+
+            $oldAvatar = $user->profile?->avatar;
+            if (!$oldAvatar) {
+                abort(409, 'Ce compte ne possède pas de photo de profil.');
             }
 
-            // Supprimer l'avatar du profil
-            if ($user->profile?->avatar) {
-                if (Storage::disk('public')->exists($user->profile->avatar)) {
-                    Storage::disk('public')->delete($user->profile->avatar);
-                }
-                $user->profile->avatar = null;
-                $user->profile->save();
-            }
+            $user->profile->avatar = null;
+            $user->profile->save();
 
-            return response()->json([
-                'success' => true,
-                'message' => 'Avatar supprimé',
-            ], 200);
+            $this->logUserAction($actor, 'delete_user_avatar', $user, [
+                'avatar' => 'present',
+            ], [
+                'avatar' => null,
+            ]);
 
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors de la suppression de l\'avatar',
-                'error' => $e->getMessage(),
-            ], 500);
-        }
+            return $oldAvatar;
+        });
+
+        Storage::disk('public')->delete($oldAvatar);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Photo de profil supprimée.',
+        ]);
     }
 
     // ============================================
