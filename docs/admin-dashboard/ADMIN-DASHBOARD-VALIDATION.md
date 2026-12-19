@@ -40,7 +40,7 @@ Ces limites ne sont pas remplacées par des compteurs artificiels à zéro.
 - CI complète Flutter sur le dernier SHA, y compris analyse, tests et non-régression.
 - Revue des tests de permissions, routes non répertoriées, comptes inactifs et versions optimistes.
 - Vérification croisée du contrat JSON API/Dart.
-- Mesure du nombre de requêtes et du temps SQL sur un volume représentatif.
+- Vérification complémentaire des plans d'exécution et de la latence sur un volume de production supérieur au jeu synthétique de 100 annonces et 100 visites.
 - Tests responsive et de navigation sur appareils ciblés.
 - Vérification finale de non-régression des parcours propriétaire et locataire.
 
