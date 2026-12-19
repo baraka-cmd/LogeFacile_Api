@@ -129,7 +129,7 @@ class AdminListingService
                 'reports as reports_count',
                 'reports as open_reports_count' => fn ($reports) => $reports->whereIn('status', ['open', 'in_review']),
             ])
-            ->withAvg('reviews as reviews_average', 'rating')
+            ->withAvg(['reviews as reviews_average' => fn ($reviews) => $reviews->where('status', 'published')], 'rating')
             ->whereKey($listing->id)
             ->firstOrFail();
     }
