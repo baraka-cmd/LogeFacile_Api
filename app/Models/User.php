@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Catalog\Product;
 use App\Models\Catalog\Stock;
 use App\Models\Marketing\Promotion;
+use App\Models\OwnerVerification\OwnerVerificationCase;
 use App\Models\Order\Order;
 use App\Models\Order\OrderItem;
 use App\Models\Review\Favorite;
@@ -184,6 +185,16 @@ class User extends Authenticatable
     public function listings()
     {
         return $this->hasMany(Listing::class, 'owner_id');
+    }
+
+    public function ownerVerificationCases()
+    {
+        return $this->hasMany(OwnerVerificationCase::class, 'owner_id');
+    }
+
+    public function latestOwnerVerificationCase(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(OwnerVerificationCase::class, 'owner_id')->latestOfMany('id');
     }
 
     public function visitsAsTenant()

@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\AnnonceImage;
 use App\Models\Listing;
 use App\Models\Visit;
+use App\Models\OwnerVerification\OwnerVerificationCase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -126,6 +127,24 @@ class ListingService
         if (! $listing->images()->exists()) {
             throw ValidationException::withMessages([
                 'photos' => ['Ajoutez au moins une photo avant la publication.'],
+            ]);
+        }
+
+        $latestVerification = OwnerVerificationCase::query()
+            ->where('owner_id', $listing->owner_id)
+            ->latest('id')
+            ->first();
+
+        $verified = $latestVerification
+            && $latestVerification->status === 'approved'
+            && $latestVerification->identity_status === 'verified'
+            && $latestVerification->authority_status === 'verified';
+
+        if (!$verified) {
+            throw ValidationException::withMessages([
+                'owner_verification' => [
+                    'La vérification de votre identité et de votre droit de proposer un logement doit être approuvée avant toute publication.',
+                ],
             ]);
         }
 
