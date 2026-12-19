@@ -413,9 +413,10 @@ class ListingService
     public function addPhoto(Listing $listing, UploadedFile $photo): AnnonceImage
     {
         $images = $listing->images();
-        if ($images->exists()) {
+        $maxPhotos = max(1, (int) Setting::get('real_estate.max_listing_images', Listing::MAX_PHOTOS));
+        if ($images->count() >= $maxPhotos) {
             throw ValidationException::withMessages([
-                'photo' => ['La première version de LogeFacile accepte une seule photo principale. Utilisez le remplacement pour modifier cette photo.'],
+                'photo' => ["Une annonce ne peut pas dépasser {$maxPhotos} photos."],
             ]);
         }
 
