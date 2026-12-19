@@ -9,6 +9,7 @@ use App\Models\VisitDispute;
 use App\Models\VisitDisputeEvidence;
 use App\Models\Visit;
 use App\Models\Admin\SecurityEvent;
+use App\Services\Admin\AdminVisitService;
 use App\Services\VisitDisputeService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -17,7 +18,10 @@ use Illuminate\Support\Facades\Gate;
 
 class AdminVisitDisputeController extends Controller
 {
-    public function __construct(private readonly VisitDisputeService $disputes) {}
+    public function __construct(
+        private readonly VisitDisputeService $disputes,
+        private readonly AdminVisitService $visits,
+    ) {}
 
     public function index(Request $request): JsonResponse
     {
@@ -77,6 +81,7 @@ class AdminVisitDisputeController extends Controller
 
     public function forVisit(Visit $visit): JsonResponse
     {
+        Gate::authorize('adminView', $visit);
         Gate::authorize('viewAny', VisitDispute::class);
         $rows = $visit->disputes()->with(['opener', 'assignee'])->latest()->paginate(20);
         return response()->json([
@@ -115,6 +120,7 @@ class AdminVisitDisputeController extends Controller
         Gate::authorize('view', $dispute);
         $dispute->loadMissing('visit');
         Gate::authorize('adminView', $dispute->visit);
+        $this->visits->find($dispute->visit, request()->user());
         SecurityEvent::create([
             'user_id' => request()->user()->id, 'event_type' => 'admin_visit_dispute_viewed',
             'severity' => 'info', 'description' => 'Consultation d’un dossier de contestation.',
