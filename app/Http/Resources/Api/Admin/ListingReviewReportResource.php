@@ -29,6 +29,7 @@ class ListingReviewReportResource extends JsonResource
                 'publication_status' => $this->review->status,
                 'listing_id' => $this->review->listing_id,
                 'tenant_name' => $this->review->tenant?->profile?->full_name ?: $this->review->tenant?->name,
+                'owner_name' => $this->review->owner?->profile?->full_name ?: $this->review->owner?->name,
                 'listing' => $this->review->listing ? [
                     'id' => $this->review->listing->id,
                     'title' => $this->review->listing->title,
