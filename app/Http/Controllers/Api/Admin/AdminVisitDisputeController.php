@@ -36,23 +36,37 @@ class AdminVisitDisputeController extends Controller
                 });
             });
         $rows = $query->latest()->paginate($filters['per_page'] ?? 25);
+        $items = $rows->getCollection()->map(fn ($d) => [
+            'id' => $d->id, 'visit_id' => $d->visit_id,
+            'visit_reference' => $d->visit?->reference,
+            'listing_title' => $d->visit?->listing?->title,
+            'category' => $d->category, 'status' => $d->status,
+            'description' => $d->description,
+            'opener_name' => $d->opener?->name,
+            'assignee' => $d->assignee ? ['id' => $d->assignee->id, 'name' => $d->assignee->name] : null,
+            'created_at' => $d->created_at?->toISOString(),
+        ])->values();
         return response()->json([
-            'success' => true, 'data' => $rows->items(),
+            'success' => true, 'data' => $items,
             'pagination' => ['total' => $rows->total(), 'current_page' => $rows->currentPage(), 'last_page' => $rows->lastPage(), 'has_more' => $rows->hasMorePages()],
         ]);
     }
 
-    public function forVisit(\\App\\Models\\Visit $visit): JsonResponse
+    public function forVisit(\App\Models\Visit $visit): JsonResponse
     {
         $rows = $visit->disputes()->with(['opener', 'assignee'])->latest()->paginate(20);
         return response()->json([
             'success' => true,
-            'data' => $rows->items(),
+            'data' => $rows->getCollection()->map(fn ($d) => [
+                'id' => $d->id, 'category' => $d->category, 'status' => $d->status,
+                'description' => $d->description, 'opener_name' => $d->opener?->name,
+                'assigned_to' => $d->assigned_to, 'created_at' => $d->created_at?->toISOString(),
+            ])->values(),
             'pagination' => ['total' => $rows->total(), 'current_page' => $rows->currentPage(), 'last_page' => $rows->lastPage()],
         ]);
     }
 
-    public function open(Request $request, \\App\\Models\\Visit $visit): JsonResponse
+    public function open(Request $request, \App\Models\Visit $visit): JsonResponse
     {
         $data = $request->validate([
             'category' => ['required', Rule::in(VisitDispute::CATEGORIES)],
@@ -69,15 +83,46 @@ class AdminVisitDisputeController extends Controller
     {
         $dispute->load([
             'visit.listing', 'visit.tenant.profile', 'visit.owner.profile',
-            'visit.histories.actor.profile', 'opener', 'subject', 'assignee', 'resolver',
+            'visit.histories.actor.profile', 'visit.disputes',
+            'opener', 'subject', 'assignee', 'resolver',
             'messages.sender', 'messages.recipient', 'evidences.submitter', 'events.actor',
         ]);
-        $data = $dispute->toArray();
-        $data['evidences'] = $dispute->evidences->map(fn ($e) => [
-            'id' => $e->id, 'submitted_by' => $e->submitted_by,
-            'original_name' => $e->original_name, 'mime_type' => $e->mime_type,
-            'size' => $e->size, 'created_at' => $e->created_at?->toISOString(),
-        ])->values();
+        $visitData = (new \\App\\Http\\Resources\\Api\\Admin\\AdminVisitResource($dispute->visit))->resolve(request());
+        $data = [
+            'id' => $dispute->id, 'visit_id' => $dispute->visit_id,
+            'category' => $dispute->category, 'description' => $dispute->description,
+            'status' => $dispute->status, 'subject_type' => $dispute->subject_type,
+            'subject_user_id' => $dispute->subject_user_id,
+            'opened_by' => $dispute->opened_by, 'opener_name' => $dispute->opener?->name,
+            'assigned_to' => $dispute->assigned_to,
+            'assignee_name' => $dispute->assignee?->name,
+            'resolution_type' => $dispute->resolution_type,
+            'resolution_reason' => $dispute->resolution_reason,
+            'resolved_by' => $dispute->resolved_by, 'resolved_at' => $dispute->resolved_at?->toISOString(),
+            'visit' => $visitData,
+            'messages' => $dispute->messages->map(fn ($m) => [
+                'id' => $m->id, 'sender_id' => $m->sender_id, 'recipient_id' => $m->recipient_id,
+                'sender_name' => $m->sender?->name, 'recipient_name' => $m->recipient?->name,
+                'response_to_message_id' => $m->response_to_message_id,
+                'message_type' => $m->message_type, 'visibility' => $m->visibility,
+                'body' => $m->body, 'response_due_at' => $m->response_due_at?->toISOString(),
+                'responded_at' => $m->responded_at?->toISOString(), 'created_at' => $m->created_at?->toISOString(),
+            ])->values(),
+            'evidences' => $dispute->evidences->map(fn ($e) => [
+                'id' => $e->id, 'submitted_by' => $e->submitted_by,
+                'submitter_name' => $e->submitter?->name, 'original_name' => $e->original_name,
+                'mime_type' => $e->mime_type, 'size' => $e->size,
+                'created_at' => $e->created_at?->toISOString(),
+            ])->values(),
+            'events' => $dispute->events->map(fn ($e) => [
+                'id' => $e->id, 'event_type' => $e->event_type,
+                'actor_id' => $e->actor_id, 'actor_name' => $e->actor?->name,
+                'old_values' => $e->old_values, 'new_values' => $e->new_values,
+                'reason' => $e->reason, 'created_at' => $e->created_at?->toISOString(),
+            ])->values(),
+            'created_at' => $dispute->created_at?->toISOString(),
+            'updated_at' => $dispute->updated_at?->toISOString(),
+        ];
         return response()->json(['success' => true, 'data' => $data]);
     }
 
