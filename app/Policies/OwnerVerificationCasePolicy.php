@@ -31,7 +31,10 @@ class OwnerVerificationCasePolicy
     {
         return $user->isAdmin() || (
             $user->hasPermission('admin.owners.verification.review')
-            && (int) $case->assigned_to === (int) $user->id
+            && (
+                (int) $case->assigned_to === (int) $user->id
+                || ($case->assigned_to === null && $user->hasPermission('admin.owners.verification.assign'))
+            )
         );
     }
 
