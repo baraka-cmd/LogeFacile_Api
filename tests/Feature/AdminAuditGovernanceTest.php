@@ -1,0 +1,160 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Admin\AdminLog;
+use App\Models\User;
+use App\Models\User\Role;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Laravel\Sanctum\Sanctum;
+use Tests\TestCase;
+
+class AdminAuditGovernanceTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_admin_audit_filters_and_detail_expose_safe_governance_context(): void
+    {
+        $admin = $this->createAdmin();
+        $log = AdminLog::create([
+            'user_id' => $admin->id,
+            'action' => 'moderate_listing',
+            'module' => 'listings',
+            'description' => 'Modération d’une annonce immobilière.',
+            'target_type' => 'App\\Models\\Listing',
+            'target_id' => '428',
+            'reason' => 'Annonce non conforme.',
+            'old_data' => ['status' => 'published', 'identity_number' => 'ID-SECRET'],
+            'new_data' => ['status' => 'removed', 'access_token' => 'TOKEN-SECRET'],
+            'is_successful' => true,
+        ]);
+
+        Sanctum::actingAs($admin);
+
+        $this->getJson('/api/v1/admin/audit/logs?module=listings&target_id=428&user_id=' . $admin->id)
+            ->assertOk()
+            ->assertJsonPath('data.data.0.reason', 'Annonce non conforme.')
+            ->assertJsonPath('data.data.0.actor', $admin->name)
+            ->assertJsonPath('data.data.0.old_data.identity_number', '[masqué]')
+            ->assertJsonPath('data.data.0.new_data.access_token', '[masqué]');
+
+        $this->getJson('/api/v1/admin/audit/logs/' . $log->id)
+            ->assertOk()
+            ->assertJsonPath('data.id', $log->id)
+            ->assertJsonPath('data.actor_role', 'admin')
+            ->assertJsonPath('data.correlation_id', $log->fresh()->correlation_id);
+    }
+
+    public function test_admin_log_model_snapshots_actor_and_redacts_sensitive_values_before_storage(): void
+    {
+        $admin = $this->createAdmin();
+        $log = AdminLog::create([
+            'user_id' => $admin->id,
+            'action' => 'update_user',
+            'module' => 'users',
+            'description' => 'Modification d’un compte.',
+            'new_data' => [
+                'account_status' => 'deactivated',
+                'password' => 'plain-secret',
+                'email' => 'private@example.test',
+            ],
+        ])->fresh();
+
+        $this->assertSame($admin->name, $log->actor_name_snapshot);
+        $this->assertSame('admin', $log->actor_role_snapshot);
+        $this->assertNotEmpty($log->correlation_id);
+        $this->assertSame('[masqué]', $log->new_data['password']);
+        $this->assertSame('[masqué]', $log->new_data['email']);
+        $this->assertSame('deactivated', $log->new_data['account_status']);
+    }
+
+    public function test_non_admin_staff_cannot_read_audit_details_without_audit_permission(): void
+    {
+        $admin = $this->createAdmin();
+        $log = AdminLog::create([
+            'user_id' => $admin->id,
+            'action' => 'test_event',
+            'module' => 'users',
+            'description' => 'Événement de test.',
+        ]);
+
+        $staffRole = Role::firstOrCreate(
+            ['name' => 'admin_staff'],
+            ['display_name' => 'Personnel administratif', 'is_active' => true, 'is_system' => true],
+        );
+        $staff = User::factory()->create();
+        $staff->roles()->attach($staffRole);
+
+        Sanctum::actingAs($staff);
+
+        $this->getJson('/api/v1/admin/audit/logs/' . $log->id)->assertForbidden();
+    }
+
+    public function test_audit_export_uses_logefacile_filename_and_escapes_formula_cells(): void
+    {
+        $admin = $this->createAdmin();
+        AdminLog::create([
+            'user_id' => $admin->id,
+            'action' => '=HYPERLINK("https://example.test","open")',
+            'module' => 'users',
+            'description' => 'Test CSV.',
+        ]);
+
+        Sanctum::actingAs($admin);
+        $response = $this->get('/api/v1/admin/audit/logs/export');
+
+        $response->assertOk();
+        $this->assertStringContainsString('logefacile-admin-audit.csv', (string) $response->headers->get('content-disposition'));
+        $this->assertStringContainsString("'=HYPERLINK", $response->streamedContent());
+    }
+
+    public function test_admin_staff_cannot_deactivate_another_staff_account(): void
+    {
+        $manager = User::factory()->create(['is_active' => true, 'account_status' => 'active']);
+        $staffRole = Role::firstOrCreate(
+            ['name' => 'admin_staff'],
+            ['display_name' => 'Personnel administratif', 'is_active' => true, 'is_system' => true],
+        );
+        $manager->roles()->attach($staffRole);
+
+        $permission = \App\Models\User\Permission::firstOrCreate(
+            ['name' => 'admin.users.suspend'],
+            ['display_name' => 'Désactiver les utilisateurs', 'group' => 'users', 'action' => 'suspend', 'is_active' => true, 'is_system' => true],
+        );
+        $customRole = Role::firstOrCreate(
+            ['name' => 'admin_custom_user_manager'],
+            ['display_name' => 'Gestion utilisateurs', 'is_active' => true, 'is_system' => false],
+        );
+        $customRole->permissions()->syncWithoutDetaching([$permission->id]);
+        $manager->roles()->attach($customRole);
+
+        $target = User::factory()->create(['is_active' => true, 'account_status' => 'active']);
+        $target->roles()->attach($staffRole);
+
+        Sanctum::actingAs($manager);
+        $this->postJson('/api/v1/admin/users/' . $target->id . '/deactivate', [
+            'reason' => 'Fin de mission administrative.',
+        ])->assertForbidden();
+
+        $this->assertDatabaseHas('users', [
+            'id' => $target->id,
+            'is_active' => true,
+            'account_status' => 'active',
+        ]);
+    }
+
+    private function createAdmin(): User
+    {
+        $role = Role::firstOrCreate(
+            ['name' => 'admin'],
+            ['display_name' => 'Administrateur', 'is_active' => true, 'is_system' => true],
+        );
+        $user = User::factory()->create([
+            'is_active' => true,
+            'account_status' => 'active',
+        ]);
+        $user->roles()->attach($role);
+
+        return $user;
+    }
+}
