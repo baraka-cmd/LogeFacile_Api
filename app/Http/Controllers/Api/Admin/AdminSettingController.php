@@ -499,6 +499,7 @@ class AdminSettingController extends Controller
                     'changed_by' => $history->changedBy?->only(['id', 'name']),
                     'created_at' => $history->created_at?->toIso8601String(),
                     'reason' => $history->reason,
+                    'change_type' => $history->change_type,
                 ]),
         ]);
     }
