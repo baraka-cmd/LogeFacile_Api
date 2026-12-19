@@ -116,6 +116,7 @@ class AdminNotificationCampaignController extends Controller
         abort_unless($campaign->status === 'draft', Response::HTTP_CONFLICT,
             'La prévisualisation est réservée aux brouillons.');
         $preview = $this->campaignService->preview($campaign->audience);
+        $this->logChange($request, 'preview_notification_campaign', $campaign, null, $preview);
 
         return response()->json(['success' => true, 'data' => [
             'campaign_id' => $campaign->id,
@@ -271,6 +272,11 @@ class AdminNotificationCampaignController extends Controller
             ->with('user:id,name');
         if (isset($filters['status'])) $query->where('status', $filters['status']);
         $deliveries = $query->orderBy('id')->paginate($filters['per_page'] ?? 25);
+        $this->logChange($request, 'view_notification_campaign_recipients', $campaign, null, [
+            'status_filter' => $filters['status'] ?? null,
+            'page' => $deliveries->currentPage(),
+            'per_page' => $deliveries->perPage(),
+        ]);
         $deliveries->getCollection()->transform(fn ($delivery) => [
             'id' => $delivery->id,
             'user' => $delivery->user ? ['id' => $delivery->user->id, 'name' => $delivery->user->name] : null,
