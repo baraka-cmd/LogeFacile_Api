@@ -94,8 +94,6 @@ class StoreTicketRequest extends FormRequest
             'description.min' => 'La description doit contenir au moins 10 caractères',
             'description.max' => 'La description ne peut pas dépasser 2000 caractères',
 
-            'order_id.integer' => 'L\'identifiant de la commande est invalide',
-            'order_id.exists' => 'La commande sélectionnée n\'existe pas',
 
             'priority.string' => 'La priorité doit être une chaîne de caractères',
             'priority.in' => 'La priorité sélectionnée est invalide',
