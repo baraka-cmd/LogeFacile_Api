@@ -887,7 +887,7 @@ class AdminUserController extends Controller
     {
         $counts = [
             'total' => User::query()->count(),
-            'active' => User::query()->where('is_active', true)->where('account_status', 'active')->count(),
+            'active' => User::query()->where('is_active', true)->where(fn ($query) => $query->where('account_status', 'active')->orWhereNull('account_status'))->count(),
             'inactive' => User::query()->where(function ($query) {
                 $query->where('account_status', 'deactivated')
                     ->orWhere(fn ($legacy) => $legacy->whereNull('account_status')->where('is_active', false));
