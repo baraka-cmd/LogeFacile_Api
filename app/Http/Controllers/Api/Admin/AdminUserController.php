@@ -321,8 +321,8 @@ class AdminUserController extends Controller
 
         $oldData = [
             'name' => $user->name,
-            'email' => $user->email,
-            'phone' => $user->profile?->phone,
+            'email' => $canViewContact ? $user->email : null,
+            'phone' => $canViewContact ? $user->profile?->phone : null,
             'city' => $user->profile?->city,
             'country' => $user->profile?->country,
         ];
@@ -948,6 +948,9 @@ class AdminUserController extends Controller
 
         $roleNames = $user->roles->pluck('name')->all();
         $profileTypes = [];
+        $actor = request()->user();
+        $canViewContact = $actor && ($actor->isAdmin() || $actor->hasPermission('admin.users.view_contact'));
+        $canViewSensitive = $actor && ($actor->isAdmin() || $actor->hasPermission('admin.users.view_sensitive'));
         if (in_array('owner', $roleNames, true)) {
             $profileTypes[] = 'owner';
         }
@@ -975,9 +978,9 @@ class AdminUserController extends Controller
             'account_status' => $user->account_status ?? (($user->is_active ?? true) ? 'active' : 'deactivated'),
             'suspended_at' => $user->suspended_at?->toIso8601String(),
             'suspension_ends_at' => $user->suspension_ends_at?->toIso8601String(),
-            'suspension_reason' => $user->suspension_reason,
+            'suspension_reason' => $canViewSensitive ? $user->suspension_reason : null,
             'banned_at' => $user->banned_at?->toIso8601String(),
-            'ban_reason' => $user->ban_reason,
+            'ban_reason' => $canViewSensitive ? $user->ban_reason : null,
             'listings_count' => (int) ($user->getAttribute('listings_count') ?? 0),
             'listing_favorites_count' => (int) ($user->getAttribute('listing_favorites_count') ?? 0),
             'listing_reviews_count' => (int) ($user->getAttribute('listing_reviews_count') ?? 0),
@@ -1003,22 +1006,28 @@ class AdminUserController extends Controller
         $user->loadMissing(['profile', 'roles', 'addresses']);
         $data = $this->formatUser($user);
 
+        $actor = request()->user();
+        $canViewContact = $actor && ($actor->isAdmin() || $actor->hasPermission('admin.users.view_contact'));
+        $canViewSensitive = $actor && ($actor->isAdmin() || $actor->hasPermission('admin.users.view_sensitive'));
+
         if ($user->profile) {
             $data['profile'] = [
                 'first_name' => $user->profile->first_name,
                 'last_name' => $user->profile->last_name,
-                'phone' => $user->profile->phone,
-                'birth_date' => $user->profile->birth_date?->toDateString(),
-                'gender' => $user->profile->gender,
+                'phone' => $canViewContact ? $user->profile->phone : null,
+                'birth_date' => $canViewSensitive ? $user->profile->birth_date?->toDateString() : null,
+                'gender' => $canViewSensitive ? $user->profile->gender : null,
                 'country' => $user->profile->country,
                 'city' => $user->profile->city,
-                'address' => $user->profile->address,
+                'address' => $canViewSensitive ? $user->profile->address : null,
                 'language' => $user->profile->language ?? 'fr',
                 'currency' => $user->profile->currency ?? 'FCFA',
             ];
         }
 
-        $data['addresses_count'] = $user->addresses->count();
+        if ($canViewSensitive) {
+            $data['addresses_count'] = $user->addresses->count();
+        }
         $activity = app(AdminUserService::class)->activityFor($user);
 
         $actor = request()->user();
