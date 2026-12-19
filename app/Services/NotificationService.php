@@ -164,9 +164,11 @@ class NotificationService
                 $query->whereHas('roles', fn ($roles) => $roles
                     ->where('roles.name', 'admin')
                     ->where('roles.is_active', true))
-                    ->orWhereHas('roles.permissions', fn ($permissions) => $permissions
-                        ->where('permissions.is_active', true)
-                        ->where('permissions.name', 'admin.support.view'));
+                    ->orWhereHas('roles', fn ($roles) => $roles
+                        ->where('roles.is_active', true)
+                        ->whereHas('permissions', fn ($permissions) => $permissions
+                            ->where('permissions.is_active', true)
+                            ->where('permissions.name', 'admin.support.view')));
             })
             ->get();
 
@@ -310,9 +312,11 @@ class NotificationService
                 $query->whereHas('roles', fn ($roles) => $roles
                     ->where('roles.name', 'admin')
                     ->where('roles.is_active', true))
-                    ->orWhereHas('roles.permissions', fn ($permissions) => $permissions
-                        ->where('permissions.is_active', true)
-                        ->whereIn('permissions.name', ['admin.reviews.view', 'admin.reviews.moderate']));
+                    ->orWhereHas('roles', fn ($roles) => $roles
+                        ->where('roles.is_active', true)
+                        ->whereHas('permissions', fn ($permissions) => $permissions
+                            ->where('permissions.is_active', true)
+                            ->whereIn('permissions.name', ['admin.reviews.view', 'admin.reviews.moderate'])));
             })
             ->get();
 
