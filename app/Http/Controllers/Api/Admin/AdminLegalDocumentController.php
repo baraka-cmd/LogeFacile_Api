@@ -7,9 +7,11 @@ use App\Models\Admin\AdminLog;
 use App\Models\Legal\LegalDocument;
 use App\Models\Legal\LegalDocumentVersion;
 use App\Services\Content\LegalDocumentPublicationService;
+use App\Services\NotificationService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
@@ -322,13 +324,13 @@ class AdminLegalDocumentController extends Controller
         ]);
     }
 
-    public function publish(Request $request, int $id, LegalDocumentPublicationService $publicationService)
+    public function publish(Request $request, int $id, LegalDocumentPublicationService $publicationService, NotificationService $notificationService)
     {
         $data = $request->validate([
             'effective_at' => ['nullable', 'date'],
         ]);
 
-        return DB::transaction(function () use ($request, $id, $data, $publicationService) {
+        return DB::transaction(function () use ($request, $id, $data, $publicationService, $notificationService) {
             // Le verrou empêche deux publications concurrentes de remplacer
             // simultanément la version officielle du même document.
             $document = LegalDocument::query()->lockForUpdate()->findOrFail($id);
@@ -401,6 +403,18 @@ class AdminLegalDocumentController extends Controller
                 'is_active' => true,
                 'status' => 'published',
             ]);
+
+            $publishedDocument = $document->fresh();
+            DB::afterCommit(function () use ($notificationService, $publishedDocument): void {
+                try {
+                    $notificationService->notifyLegalDocumentPublished($publishedDocument);
+                } catch (\Throwable $exception) {
+                    Log::warning('Legal document publication notification failed.', [
+                        'legal_document_id' => $publishedDocument->id,
+                        'exception' => $exception->getMessage(),
+                    ]);
+                }
+            });
 
             $this->logChange($request, 'publish_legal_document', $document, [
                 'status' => 'draft',
