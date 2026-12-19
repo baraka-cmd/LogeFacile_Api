@@ -420,4 +420,28 @@ class AdminSettingsCenterTest extends TestCase
         $this->assertSame('Annonce historique modifiée', $updated->title);
     }
 
+    public function test_group_update_rejects_scheduled_changes_without_a_server_error(): void
+    {
+        $setting = $this->setting('real_estate.max_listing_images', '8', 'real_estate', 'integer');
+        Sanctum::actingAs($this->staff);
+
+        $this->putJson('/api/v1/admin/settings/group/real_estate', [
+            'settings' => [[
+                'key' => 'real_estate.max_listing_images',
+                'value' => 10,
+                'effective_at' => now()->addDay()->toIso8601String(),
+            ]],
+        ])->assertUnprocessable()
+          ->assertJsonValidationErrors(['settings']);
+
+        $this->assertDatabaseHas('settings', [
+            'key' => 'real_estate.max_listing_images',
+            'value' => '8',
+        ]);
+        $this->assertDatabaseMissing('setting_history', [
+            'setting_key' => 'real_estate.max_listing_images',
+            'new_value' => '10',
+        ]);
+    }
+
 }
