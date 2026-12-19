@@ -21,9 +21,13 @@ class SettingManagementService
         ?string $effectiveAt = null,
         ?string $reason = null,
         ?string $expectedUpdatedAt = null,
+        ?int $expectedVersion = null,
     ): Setting {
         $setting = Setting::query()->whereKey($setting->getKey())->lockForUpdate()->firstOrFail();
-        if ($expectedUpdatedAt !== null && $setting->updated_at !== null
+        if ($expectedVersion !== null && (int) $setting->version !== $expectedVersion) {
+            abort(409, 'Ce paramètre a été modifié par un autre administrateur. Rechargez sa valeur avant de réessayer.');
+        }
+        if ($expectedVersion === null && $expectedUpdatedAt !== null && $setting->updated_at !== null
             && ! Carbon::parse($expectedUpdatedAt)->equalTo($setting->updated_at)) {
             abort(409, 'Ce paramètre a été modifié par un autre administrateur. Rechargez sa valeur avant de réessayer.');
         }
@@ -62,7 +66,10 @@ class SettingManagementService
         ]);
 
         if (! $isScheduled) {
-            $setting->update(['value' => $serializedValue]);
+            $setting->update([
+                'value' => $serializedValue,
+                'version' => (int) $setting->version + 1,
+            ]);
         }
 
         AdminLog::log(
@@ -96,6 +103,7 @@ class SettingManagementService
             }
 
             $setting->is_active = $active;
+            $setting->version = (int) $setting->version + 1;
             $setting->save();
 
             SettingHistory::create([
