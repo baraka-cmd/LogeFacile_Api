@@ -83,7 +83,7 @@ class SupportTicketWorkflowService
                 ['priority' => $priority, 'reason' => $reason],
             );
 
-            return $ticket->fresh()->load(['user.profile', 'listing.image', 'latestMessage.user.profile', 'assignedAgent.profile']);
+            return $ticket->fresh()->load(['user.profile', 'listing.image', 'visit.listing', 'latestMessage.user.profile', 'assignedAgent.profile']);
         });
     }
 
@@ -94,7 +94,7 @@ class SupportTicketWorkflowService
             $oldStatus = $ticket->status;
 
             if ($oldStatus === $newStatus) {
-                return $ticket->load(['user.profile', 'listing.image', 'latestMessage.user.profile', 'assignedAgent.profile']);
+                return $ticket->load(['user.profile', 'listing.image', 'visit.listing', 'latestMessage.user.profile', 'assignedAgent.profile']);
             }
 
             abort_unless(
@@ -128,8 +128,9 @@ class SupportTicketWorkflowService
                 ['status' => $newStatus, 'reason' => $reason],
             );
 
-            return $ticket->fresh()->load(['user.profile', 'listing.image', 'latestMessage.user.profile', 'assignedAgent.profile']);
+            return $ticket->fresh()->load(['user.profile', 'listing.image', 'visit.listing', 'latestMessage.user.profile', 'assignedAgent.profile']);
         });
+    }
 
     private function logTicketAction(
         User $actor,
@@ -144,6 +145,5 @@ class SupportTicketWorkflowService
             'target_type' => SupportTicket::class,
             'target_id' => $ticket->id,
         ])->save();
-    }
     }
 }
