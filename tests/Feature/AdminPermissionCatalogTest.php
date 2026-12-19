@@ -427,6 +427,8 @@ class AdminPermissionCatalogTest extends TestCase
             'is_active' => true,
             'is_system' => false,
         ]);
+        // Compatibilité avec les rôles historiques créés avant le versionnement.
+        $role->forceFill(['lock_version' => 0])->save();
         $protected = Permission::firstOrCreate(
             ['name' => 'admin.users.manage_roles'],
             [
