@@ -115,12 +115,14 @@ class AdminDashboardPhaseFourTest extends TestCase
 
     public function test_staff_receives_only_dashboard_groups_allowed_by_permissions(): void
     {
-        $role = Role::query()->create([
-            'name' => 'admin_staff',
-            'display_name' => 'Personnel administratif',
-            'is_active' => true,
-            'is_system' => true,
-        ]);
+        $role = Role::query()->firstOrCreate(
+            ['name' => 'admin_staff'],
+            [
+                'display_name' => 'Personnel administratif',
+                'is_active' => true,
+                'is_system' => true,
+            ],
+        );
 
         foreach (['admin.dashboard.view', 'admin.visits.view'] as $name) {
             $permission = Permission::query()->firstOrCreate(
