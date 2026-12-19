@@ -253,6 +253,11 @@ class OwnerVerificationWorkflowTest extends TestCase
             'verification_case_id' => $case->id,
             'scan_status' => 'unavailable',
         ]);
+        $quarantined = OwnerVerificationDocument::query()
+            ->where('verification_case_id', $case->id)
+            ->where('scan_status', 'unavailable')
+            ->firstOrFail();
+        $this->assertStringContainsString('quarantine', $quarantined->storage_key);
     }
 
     public function test_admin_cannot_approve_before_identity_and_authority_are_separately_verified(): void
