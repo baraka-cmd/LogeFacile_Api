@@ -11,6 +11,7 @@ use App\Services\Notification\AdminNotificationCampaignService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Symfony\Component\HttpFoundation\Response;
 
 class AdminNotificationCampaignController extends Controller
@@ -380,27 +381,21 @@ class AdminNotificationCampaignController extends Controller
     private function requireCampaignView(Request $request): void
     {
         $user = $request->user();
-        abort_unless($user && ($user->isAdmin()
-            || $user->hasPermission('admin.notifications.campaigns.view')
-            || $user->hasPermission('admin.notifications.campaigns.manage')
-            || $user->hasPermission('admin.notifications.manage')),
+        abort_unless($user && Gate::forUser($user)->allows('viewAny', NotificationCampaign::class),
             Response::HTTP_FORBIDDEN, 'Vous ne disposez pas de la permission nécessaire.');
     }
 
     private function requireCampaignManage(Request $request): void
     {
         $user = $request->user();
-        abort_unless($user && ($user->isAdmin()
-            || $user->hasPermission('admin.notifications.campaigns.manage')
-            || $user->hasPermission('admin.notifications.manage')),
+        abort_unless($user && Gate::forUser($user)->allows('manage', NotificationCampaign::class),
             Response::HTTP_FORBIDDEN, 'Vous ne disposez pas de la permission nécessaire.');
     }
 
     private function requireCampaignBroadcast(Request $request): void
     {
         $user = $request->user();
-        abort_unless($user && ($user->isAdmin()
-            || $user->hasPermission('admin.notifications.broadcast')),
+        abort_unless($user && Gate::forUser($user)->allows('broadcast', NotificationCampaign::class),
             Response::HTTP_FORBIDDEN, 'Vous ne disposez pas de la permission nécessaire.');
     }
 
