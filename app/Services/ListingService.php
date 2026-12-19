@@ -357,15 +357,17 @@ class ListingService
             foreach ($images as $image) {
                 $image->update(['position' => $image->position + $offset]);
             }
-            foreach ($requestedIds as $position => $id) {
-                $images->firstWhere('id', $id)->update(['position' => $position]);
+            if ($currentIds !== $requestedIds) {
+                foreach ($requestedIds as $position => $id) {
+                    $images->firstWhere('id', $id)->update(['position' => $position]);
+                }
+                $this->markForModerationReview(
+                    $listing,
+                    'owner_photos_reordered',
+                    ['photo_ids' => $currentIds],
+                    ['photo_ids' => $requestedIds],
+                );
             }
-            $this->markForModerationReview(
-                $listing,
-                'owner_photos_reordered',
-                ['photo_ids' => $currentIds],
-                ['photo_ids' => $requestedIds],
-            );
         });
     }
 
@@ -377,9 +379,19 @@ class ListingService
             ]);
         }
 
-        foreach ($listing->images()->get() as $image) {
+        $deletedPhotos = $listing->images()->get();
+        foreach ($deletedPhotos as $image) {
             $image->delete();
             Storage::disk('public')->delete($image->image_path);
+        }
+
+        if ($deletedPhotos->isNotEmpty()) {
+            $this->markForModerationReview(
+                $listing,
+                'owner_photos_cleared',
+                ['photo_ids' => $deletedPhotos->pluck('id')->all()],
+                [],
+            );
         }
 
         return true;
