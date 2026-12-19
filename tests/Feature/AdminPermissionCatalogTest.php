@@ -98,6 +98,35 @@ class AdminPermissionCatalogTest extends TestCase
         }
     }
 
+    public function test_access_editor_returns_catalog_metadata_and_rejects_non_assignable_permissions(): void
+    {
+        Permission::firstOrCreate(
+            ['name' => 'admin.listings.view'],
+            [
+                'display_name' => 'Consulter les annonces immobilières',
+                'group' => 'listings',
+                'action' => 'read',
+                'is_active' => true,
+                'is_system' => true,
+            ],
+        );
+
+        Sanctum::actingAs($this->createAdmin());
+
+        $this->getJson('/api/v1/admin/access/permissions')
+            ->assertOk()
+            ->assertJsonFragment([
+                'name' => 'admin.listings.view',
+                'assignable' => true,
+                'legacy' => false,
+            ]);
+
+        $this->putJson('/api/v1/admin/access/staff-role/permissions', [
+            'permission_names' => ['admin.users.manage_permissions'],
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors('permission_names.0');
+    }
+
     private function createAdmin(array $attributes = []): User
     {
         $role = Role::firstOrCreate(
