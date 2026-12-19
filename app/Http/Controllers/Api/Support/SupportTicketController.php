@@ -163,7 +163,7 @@ class SupportTicketController extends Controller
     public function show(int $id): JsonResponse
     {
         try {
-            $ticket = SupportTicket::with(['messages', 'order', 'user'])
+            $ticket = SupportTicket::with(['messages', 'order', 'user.profile', 'listing.image', 'visit.listing'])
                 ->forUser(Auth::id())
                 ->findOrFail($id);
 
