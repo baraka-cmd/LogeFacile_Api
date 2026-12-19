@@ -233,6 +233,35 @@ class AdminListingReviewModerationTest extends TestCase
         $this->assertDatabaseHas('listing_reviews', ['id' => $this->review->id, 'status' => 'hidden']);
     }
 
+    public function test_listing_transfer_does_not_transfer_existing_reviews_to_the_new_owner(): void
+    {
+        $ownerRole = Role::firstOrCreate(
+            ['name' => 'owner'],
+            ['display_name' => 'Propriétaire'],
+        );
+        $newOwner = User::factory()->create(['is_active' => true]);
+        $newOwner->roles()->attach($ownerRole);
+
+        // The review keeps the owner snapshot created when the tenant submitted it.
+        $this->listing->update(['owner_id' => $newOwner->id]);
+
+        Sanctum::actingAs($this->owner);
+        $this->getJson('/api/v1/owner/reviews')
+            ->assertOk()
+            ->assertJsonPath('pagination.total', 1)
+            ->assertJsonPath('data.0.id', $this->review->id);
+        $this->getJson('/api/v1/owner/reviews/'.$this->review->id)
+            ->assertOk()
+            ->assertJsonPath('data.id', $this->review->id);
+
+        Sanctum::actingAs($newOwner);
+        $this->getJson('/api/v1/owner/reviews')
+            ->assertOk()
+            ->assertJsonPath('pagination.total', 0);
+        $this->getJson('/api/v1/owner/reviews/'.$this->review->id)
+            ->assertNotFound();
+    }
+
     private function staffWith(array $permissions): User
     {
         $role = Role::firstOrCreate(
