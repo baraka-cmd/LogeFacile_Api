@@ -271,11 +271,11 @@ class OwnerVerificationService
             }
 
             if ($lockedRequest->document_id) {
-                $replacementExists = $lockedCase->documents()
+                $replacement = $lockedCase->documents()
                     ->where('supersedes_document_id', $lockedRequest->document_id)
-                    ->where('scan_status', 'clean')
-                    ->exists();
-                if (!$replacementExists) {
+                    ->latest('id')
+                    ->first();
+                if (!$replacement || $replacement->scan_status !== 'clean') {
                     throw ValidationException::withMessages([
                         'document' => ['Veuillez remplacer le justificatif concerné par un fichier ayant passé l’analyse de sécurité.'],
                     ]);
@@ -445,8 +445,14 @@ class OwnerVerificationService
             if (!$actor->isAdmin() && (int) $locked->assigned_to !== (int) $actor->id) {
                 throw new ForbiddenHttpException('Ce dossier ne vous est pas attribué.');
             }
-            if ($documentId !== null && !$locked->documents()->whereKey($documentId)->exists()) {
-                throw new NotFoundHttpException('Document concerné introuvable dans ce dossier.');
+            if ($documentId !== null) {
+                $targetDocument = $locked->documents()->find($documentId);
+                if (!$targetDocument) {
+                    throw new NotFoundHttpException('Document concerné introuvable dans ce dossier.');
+                }
+                if ($locked->documents()->where('supersedes_document_id', $targetDocument->id)->exists()) {
+                    throw new ConflictHttpException('Le justificatif concerné a déjà été remplacé.');
+                }
             }
 
             $request = $locked->requests()->create([
