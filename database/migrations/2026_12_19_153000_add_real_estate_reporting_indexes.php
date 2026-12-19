@@ -37,7 +37,7 @@ return new class extends Migration
 
         Schema::table('ticket_messages', function (Blueprint $table): void {
             $table->index(
-                ['sender_type', 'deleted_at', 'ticket_id', 'created_at'],
+                ['sender_type', 'ticket_id', 'created_at'],
                 'idx_ticket_messages_first_reply_reports',
             );
         });
