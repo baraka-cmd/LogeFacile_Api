@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Api\Listing;
 
+use App\Models\Admin\Setting;
 use Illuminate\Foundation\Http\FormRequest;
 
 class UploadListingPhotoRequest extends FormRequest
