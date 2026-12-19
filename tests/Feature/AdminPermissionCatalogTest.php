@@ -28,6 +28,37 @@ class AdminPermissionCatalogTest extends TestCase
         $this->assertSame([], $unknown, 'Le middleware référence des permissions absentes du catalogue.');
     }
 
+    public function test_every_admin_panel_route_has_a_known_permission_mapping(): void
+    {
+        $resolver = new \ReflectionMethod(CheckAdminPanelAccess::class, 'permissionsFor');
+        $resolver->setAccessible(true);
+        $unmappedRoutes = [];
+        $middleware = app(CheckAdminPanelAccess::class);
+
+        foreach (Route::getRoutes()->getRoutes() as $route) {
+            if (!in_array('admin.panel', $route->gatherMiddleware(), true)) {
+                continue;
+            }
+
+            $uri = $route->uri();
+            $path = preg_replace('#^api/v1/admin/?#', '', $uri);
+
+            foreach (array_diff($route->methods(), ['HEAD', 'OPTIONS']) as $httpMethod) {
+                $permissions = $resolver->invoke($middleware, $path, $httpMethod);
+
+                if ($permissions === [] || !AdminPermissionCatalog::containsAll($permissions)) {
+                    $unmappedRoutes[] = "{$httpMethod} {$uri}";
+                }
+            }
+        }
+
+        $this->assertSame(
+            [],
+            $unmappedRoutes,
+            'Chaque route admin.panel doit être associée à des permissions connues du catalogue.',
+        );
+    }
+
     public function test_canonical_permissions_are_created_by_the_migration(): void
     {
         $expected = [
