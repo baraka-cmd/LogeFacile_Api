@@ -439,6 +439,7 @@ class AdminSettingController extends Controller
             }
 
             $validated = $request->validate([
+                'reason' => ['nullable', 'string', 'max:500'],
                 'expected_updated_at' => ['nullable', 'date'],
                 'expected_version' => ['nullable', 'integer', 'min:1'],
             ]);
@@ -447,6 +448,7 @@ class AdminSettingController extends Controller
                 $request,
                 $setting,
                 true,
+                $validated['reason'] ?? null,
                 $validated['expected_updated_at'] ?? null,
                 isset($validated['expected_version']) ? (int) $validated['expected_version'] : null,
             );
@@ -487,6 +489,7 @@ class AdminSettingController extends Controller
             }
 
             $validated = $request->validate([
+                'reason' => ['nullable', 'string', 'max:500'],
                 'expected_updated_at' => ['nullable', 'date'],
                 'expected_version' => ['nullable', 'integer', 'min:1'],
             ]);
@@ -495,6 +498,7 @@ class AdminSettingController extends Controller
                 $request,
                 $setting,
                 false,
+                $validated['reason'] ?? null,
                 $validated['expected_updated_at'] ?? null,
                 isset($validated['expected_version']) ? (int) $validated['expected_version'] : null,
             );
