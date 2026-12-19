@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Listing;
 use App\Models\ListingReport;
+use App\Models\ListingModerationEvent;
 use App\Models\User;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
@@ -50,6 +51,19 @@ class ListingReportService
             ->when($filters['reason_code'] ?? null, fn ($query, $reason) => $query->where('reason_code', $reason))
             ->when($filters['listing_id'] ?? null, fn ($query, $listingId) => $query->where('listing_id', $listingId))
             ->when($filters['assigned_to'] ?? null, fn ($query, $userId) => $query->where('assigned_to', $userId))
+            ->when($filters['search'] ?? null, function ($query, $search) {
+                $search = trim($search);
+                $query->where(function ($builder) use ($search) {
+                    $builder->where('description', 'like', '%'.$search.'%')
+                        ->orWhere('reason_code', 'like', '%'.$search.'%')
+                        ->orWhereHas('listing', fn ($listing) => $listing
+                            ->where('title', 'like', '%'.$search.'%')
+                            ->orWhere('neighborhood', 'like', '%'.$search.'%'))
+                        ->orWhereHas('reporter', fn ($reporter) => $reporter
+                            ->where('name', 'like', '%'.$search.'%')
+                            ->orWhere('email', 'like', '%'.$search.'%'));
+                });
+            })
             ->latest('id')
             ->paginate($filters['per_page'] ?? 20);
     }
@@ -61,10 +75,24 @@ class ListingReportService
             abort_if(in_array($locked->status, ['resolved', 'dismissed'], true), 409, 'Ce signalement est déjà clôturé.');
             abort_if($locked->assigned_to !== null && $locked->assigned_to !== $actor->id, 409, 'Ce signalement est déjà attribué à un autre agent.');
 
+            $oldStatus = $locked->status;
+            $oldAssignee = $locked->assigned_to;
             $locked->forceFill([
                 'assigned_to' => $actor->id,
                 'status' => 'in_review',
+                'assigned_at' => $locked->assigned_at ?? now(),
             ])->save();
+
+            ListingModerationEvent::create([
+                'listing_id' => $locked->listing_id,
+                'actor_id' => $actor->id,
+                'action' => 'report_assigned',
+                'old_values' => ['report_status' => $oldStatus, 'assigned_to' => $oldAssignee],
+                'new_values' => ['report_status' => 'in_review', 'assigned_to' => $actor->id],
+                'reason_code' => 'report_assignment',
+                'reason' => 'Le signalement a été attribué à un agent.',
+                'metadata' => ['report_id' => $locked->id],
+            ]);
 
             return $locked->fresh(['listing', 'reporter:id,name', 'assignee:id,name']);
         });
@@ -81,6 +109,8 @@ class ListingReportService
             abort_if(in_array($locked->status, ['resolved', 'dismissed'], true), 409, 'Ce signalement a déjà été traité.');
             abort_if($locked->assigned_to !== null && $locked->assigned_to !== $actor->id, 409, 'Ce signalement est attribué à un autre agent.');
 
+            $oldStatus = $locked->status;
+            $oldAssignee = $locked->assigned_to;
             $locked->forceFill([
                 'status' => $dismiss ? 'dismissed' : 'resolved',
                 'assigned_to' => $locked->assigned_to ?? $actor->id,
@@ -90,6 +120,21 @@ class ListingReportService
                 'resolution' => $data['resolution'],
                 'resolved_at' => now(),
             ])->save();
+
+            ListingModerationEvent::create([
+                'listing_id' => $locked->listing_id,
+                'actor_id' => $actor->id,
+                'action' => $dismiss ? 'report_dismissed' : 'report_resolved',
+                'old_values' => ['report_status' => $oldStatus, 'assigned_to' => $oldAssignee],
+                'new_values' => [
+                    'report_status' => $dismiss ? 'dismissed' : 'resolved',
+                    'assigned_to' => $locked->assigned_to,
+                    'resolution_code' => $locked->resolution_code,
+                ],
+                'reason_code' => $locked->resolution_code,
+                'reason' => $data['resolution'],
+                'metadata' => ['report_id' => $locked->id],
+            ]);
 
             return $locked->fresh(['listing', 'reporter:id,name', 'assignee:id,name', 'reviewer:id,name']);
         });
