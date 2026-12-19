@@ -87,6 +87,7 @@ class ListingReviewTest extends TestCase
         $this->assertDatabaseHas('listing_reviews', [
             'listing_id' => $this->listing->id,
             'tenant_id' => $this->tenant->id,
+            'owner_id' => $this->owner->id,
             'visit_id' => $visit->id,
         ]);
         $this->postJson("/api/v1/me/annonces/{$this->listing->id}/reviews", [
@@ -102,6 +103,7 @@ class ListingReviewTest extends TestCase
         ListingReview::create([
             'listing_id' => $this->listing->id,
             'tenant_id' => $this->tenant->id,
+            'owner_id' => $this->owner->id,
             'visit_id' => $firstVisit->id,
             'rating' => 4,
             'content' => 'Très bonne visite et belle maison.',
@@ -110,6 +112,7 @@ class ListingReviewTest extends TestCase
         ListingReview::create([
             'listing_id' => $this->otherListing->id,
             'tenant_id' => $this->otherTenant->id,
+            'owner_id' => $this->otherOwner->id,
             'visit_id' => $secondVisit->id,
             'rating' => 2,
             'content' => 'Avis relatif à un autre logement.',
@@ -131,6 +134,7 @@ class ListingReviewTest extends TestCase
         $ownedReview = ListingReview::create([
             'listing_id' => $this->listing->id,
             'tenant_id' => $this->tenant->id,
+            'owner_id' => $this->owner->id,
             'visit_id' => $ownedVisit->id,
             'rating' => 5,
             'content' => 'Le logement correspond à la description.',
@@ -139,6 +143,7 @@ class ListingReviewTest extends TestCase
         ListingReview::create([
             'listing_id' => $this->otherListing->id,
             'tenant_id' => $this->otherTenant->id,
+            'owner_id' => $this->otherOwner->id,
             'visit_id' => $foreignVisit->id,
             'rating' => 1,
             'content' => 'Ce logement appartient à une autre personne.',
@@ -233,6 +238,7 @@ class ListingReviewTest extends TestCase
         ListingReview::create([
             'listing_id' => $this->listing->id,
             'tenant_id' => $this->tenant->id,
+            'owner_id' => $this->owner->id,
             'visit_id' => $publishedVisit->id,
             'rating' => 5,
             'content' => 'Avis public du logement.',
@@ -243,6 +249,7 @@ class ListingReviewTest extends TestCase
         ListingReview::create([
             'listing_id' => $this->listing->id,
             'tenant_id' => $this->otherTenant->id,
+            'owner_id' => $this->owner->id,
             'visit_id' => $hiddenVisit->id,
             'rating' => 1,
             'content' => 'Avis masqué non visible publiquement.',
@@ -263,6 +270,7 @@ class ListingReviewTest extends TestCase
         $fiveStarReview = ListingReview::create([
             'listing_id' => $this->listing->id,
             'tenant_id' => $this->tenant->id,
+            'owner_id' => $this->owner->id,
             'visit_id' => $firstVisit->id,
             'rating' => 5,
             'content' => 'Très bonne expérience de visite.',
@@ -276,6 +284,7 @@ class ListingReviewTest extends TestCase
         ListingReview::create([
             'listing_id' => $this->listing->id,
             'tenant_id' => $this->otherTenant->id,
+            'owner_id' => $this->owner->id,
             'visit_id' => $secondVisit->id,
             'rating' => 3,
             'content' => 'Expérience moyenne pendant la visite.',
@@ -297,6 +306,7 @@ class ListingReviewTest extends TestCase
         $review = ListingReview::create([
             'listing_id' => $this->listing->id,
             'tenant_id' => $this->tenant->id,
+            'owner_id' => $this->owner->id,
             'visit_id' => $visit->id,
             'rating' => 4,
             'content' => 'Avis conservé dans l’historique du logement.',
@@ -342,6 +352,7 @@ class ListingReviewTest extends TestCase
         $review = ListingReview::create([
             'listing_id' => $this->listing->id,
             'tenant_id' => $this->tenant->id,
+            'owner_id' => $this->owner->id,
             'visit_id' => $visit->id,
             'rating' => 4,
             'condition_rating' => 3,
@@ -374,6 +385,7 @@ class ListingReviewTest extends TestCase
         $review = ListingReview::create([
             'listing_id' => $this->listing->id,
             'tenant_id' => $this->tenant->id,
+            'owner_id' => $this->owner->id,
             'visit_id' => $visit->id,
             'rating' => 2,
             'content' => 'Contenu à examiner par la plateforme.',
@@ -404,6 +416,7 @@ class ListingReviewTest extends TestCase
         $review = ListingReview::create([
             'listing_id' => $this->listing->id,
             'tenant_id' => $this->tenant->id,
+            'owner_id' => $this->owner->id,
             'visit_id' => $visit->id,
             'rating' => 5,
             'content' => 'Très bonne expérience.',
@@ -435,6 +448,7 @@ class ListingReviewTest extends TestCase
         ListingReview::create([
             'listing_id' => $this->listing->id,
             'tenant_id' => $this->tenant->id,
+            'owner_id' => $this->owner->id,
             'visit_id' => $firstVisit->id,
             'rating' => 5,
             'content' => 'Très bonne expérience.',
@@ -443,6 +457,7 @@ class ListingReviewTest extends TestCase
         ListingReview::create([
             'listing_id' => $this->listing->id,
             'tenant_id' => $this->otherTenant->id,
+            'owner_id' => $this->owner->id,
             'visit_id' => $secondVisit->id,
             'rating' => 2,
             'content' => 'Le logement mérite des améliorations.',
@@ -463,6 +478,7 @@ class ListingReviewTest extends TestCase
         $review = ListingReview::create([
             'listing_id' => $this->listing->id,
             'tenant_id' => $this->tenant->id,
+            'owner_id' => $this->owner->id,
             'visit_id' => $visit->id,
             'rating' => 1,
             'content' => 'Avis à examiner.',
@@ -516,6 +532,7 @@ class ListingReviewTest extends TestCase
         ListingReview::create([
             'listing_id' => $this->listing->id,
             'tenant_id' => $this->tenant->id,
+            'owner_id' => $this->owner->id,
             'visit_id' => $publishedVisit->id,
             'rating' => 5,
             'content' => 'Avis publié.',
@@ -524,6 +541,7 @@ class ListingReviewTest extends TestCase
         ListingReview::create([
             'listing_id' => $this->listing->id,
             'tenant_id' => $this->otherTenant->id,
+            'owner_id' => $this->owner->id,
             'visit_id' => $hiddenVisit->id,
             'rating' => 1,
             'content' => 'Avis masqué.',
