@@ -679,6 +679,9 @@ class AdminSettingController extends Controller
             'key' => $setting->key,
             'label' => PlatformSettingRegistry::definition($setting->key)['label'] ?? $setting->key,
             'value' => $setting->value,
+            'public_url' => $setting->key === 'site_logo' && filled($setting->value)
+                ? (filter_var($setting->value, FILTER_VALIDATE_URL) ? $setting->value : Storage::disk('public')->url($setting->value))
+                : null,
             'group' => PlatformSettingRegistry::definition($setting->key)['domain'] ?? $setting->group,
             'domain' => PlatformSettingRegistry::definition($setting->key)['domain'] ?? null,
             'permission' => PlatformSettingRegistry::definition($setting->key)['permission'] ?? 'admin.settings.update',
