@@ -229,7 +229,7 @@ class AdminSupportController extends Controller
     public function messageAttachment(int $ticketId, int $messageId): BinaryFileResponse|JsonResponse
     {
         $ticket = SupportTicket::query()->findOrFail($ticketId);
-        $this->authorize('viewAttachments', $ticket);
+        Gate::forUser(auth()->user())->authorize('viewAttachments', $ticket);
         $message = $ticket->messages()->findOrFail($messageId);
 
         if (! $message->attachment || ! Storage::disk('local')->exists($message->attachment)) {
