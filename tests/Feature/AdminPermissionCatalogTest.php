@@ -466,7 +466,7 @@ class AdminPermissionCatalogTest extends TestCase
             'description' => 'Permissions historiques conservées',
             'is_active' => true,
             'permission_names' => ['admin.listings.view'],
-            'expected_version' => (int) $role->lock_version,
+            'expected_version' => (int) $role->fresh()->lock_version,
         ])->assertOk();
 
         $this->assertDatabaseHas('permission_role', [
