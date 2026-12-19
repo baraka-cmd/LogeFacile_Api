@@ -206,6 +206,62 @@ class AdminSupportController extends Controller
         }
     }
 
+    public function updateStatus(Request $request, int $ticketId): JsonResponse
+    {
+        $data = $request->validate([
+            'status' => ['required', 'string', 'in:open,pending,resolved,closed,reopened'],
+            'note' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $ticket = DB::transaction(function () use ($request, $ticketId, $data) {
+            $ticket = SupportTicket::query()
+                ->whereKey($ticketId)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $transitions = [
+                'open' => ['pending', 'resolved', 'closed'],
+                'pending' => ['open', 'resolved', 'closed'],
+                'resolved' => ['reopened', 'closed'],
+                'closed' => ['reopened'],
+                'reopened' => ['open', 'pending', 'resolved', 'closed'],
+            ];
+
+            $oldStatus = $ticket->status;
+            $newStatus = $data['status'];
+
+            if ($oldStatus === $newStatus) {
+                return $ticket->load(['user.profile', 'listing.image', 'latestMessage.user.profile']);
+            }
+
+            abort_unless(in_array($newStatus, $transitions[$oldStatus] ?? [], true), Response::HTTP_CONFLICT, 'Transition de statut non autorisée.');
+
+            match ($newStatus) {
+                'open' => $ticket->markAsOpen(),
+                'pending' => $ticket->markAsPending(),
+                'resolved' => $ticket->markAsResolved(),
+                'closed' => $ticket->markAsClosed(),
+                'reopened' => $ticket->markAsReopened(),
+            };
+
+            AdminLog::log(
+                $request->user(),
+                'change_support_ticket_status',
+                'support',
+                'Changement du statut du ticket '.$ticket->ticket_number,
+                ['status' => $oldStatus],
+                ['status' => $newStatus, 'note' => $data['note'] ?? null],
+            );
+
+            return $ticket->fresh()->load(['user.profile', 'listing.image', 'latestMessage.user.profile']);
+        });
+
+        return response()->json([
+            'success' => true,
+            'data' => $this->ticketPayload($ticket, false),
+        ]);
+    }
+
     public function attachment(int $ticketId): BinaryFileResponse|JsonResponse
     {
         $ticket = SupportTicket::query()->findOrFail($ticketId);
