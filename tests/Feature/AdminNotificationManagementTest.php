@@ -13,6 +13,7 @@ use App\Services\Notification\CampaignAudienceService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -195,7 +196,7 @@ class AdminNotificationManagementTest extends TestCase
             'account_status' => 'active',
         ]);
         $tenant->roles()->attach($role->id);
-        \\Illuminate\\Support\\Facades\\DB::table('user_notification_preferences')->insert([
+        DB::table('user_notification_preferences')->insert([
             'user_id' => $tenant->id,
             'event_key' => 'platform_announcements',
             'in_app_enabled' => false,
