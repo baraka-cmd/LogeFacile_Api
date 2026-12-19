@@ -66,7 +66,7 @@ class AdminListingResource extends JsonResource
                     'identity_status' => $verification->identity_status,
                     'authority_status' => $verification->authority_status,
                 ] : null,
-                'telephone' => $canViewContact ? $ownerProfile?->phone : null,
+                'telephone' => $canViewContact ? $ownerProfile?->public_phone : null,
             ] : null,
             'visits' => [
                 'total' => (int) ($this->visits_total ?? 0),
