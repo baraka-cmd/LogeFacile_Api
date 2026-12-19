@@ -232,11 +232,13 @@ class AdminGovernanceWorkflowTest extends TestCase
         );
         $owner = $this->createUser('legal-owner');
         $owner->roles()->attach($ownerRole);
+        auth()->forgetGuards();
         $ownerToken = $owner->createToken('legal-owner-audience-test')->plainTextToken;
         $this->withToken($ownerToken)->getJson('/api/v1/legal/document/type/owner_verification_policy')
             ->assertOk()
             ->assertJsonPath('data.audience', 'owner');
 
+        auth()->forgetGuards();
         $tenant = $this->createClient();
         $tenantToken = $tenant->createToken('legal-tenant-audience-test')->plainTextToken;
         $this->withToken($tenantToken)->getJson('/api/v1/legal/document/type/owner_verification_policy')
@@ -323,6 +325,7 @@ class AdminGovernanceWorkflowTest extends TestCase
             ->assertJsonMissing(['question' => 'Comment suivre ma commande ?']);
 
         $client = $this->createClient();
+        auth()->forgetGuards();
         $token = $client->createToken('faq-audience-test')->plainTextToken;
         $this->withToken($token)->getJson('/api/v1/faqs')
             ->assertOk()
