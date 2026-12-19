@@ -277,8 +277,14 @@ class AdminSettingsCenterTest extends TestCase
         $this->setting('site_name', 'LogeFacile', 'general');
         Sanctum::actingAs($this->staff);
 
-        $this->postJson('/api/v1/admin/settings/site_name/deactivate', ['expected_version' => 1])->assertOk();
-        $this->postJson('/api/v1/admin/settings/site_name/activate', ['expected_version' => 2])->assertOk();
+        $this->postJson('/api/v1/admin/settings/site_name/deactivate', [
+            'expected_version' => 1,
+            'reason' => 'Désactivation temporaire.',
+        ])->assertOk();
+        $this->postJson('/api/v1/admin/settings/site_name/activate', [
+            'expected_version' => 2,
+            'reason' => 'Réactivation après vérification.',
+        ])->assertOk();
 
         Cache::forget('setting_site_name');
         $this->assertSame('LogeFacile', Setting::get('site_name'));
@@ -286,6 +292,7 @@ class AdminSettingsCenterTest extends TestCase
             'setting_key' => 'site_name',
             'change_type' => 'activation',
             'new_value' => 'true',
+            'reason' => 'Réactivation après vérification.',
         ]);
     }
 
