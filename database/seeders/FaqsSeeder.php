@@ -215,7 +215,7 @@ class FaqsSeeder extends Seeder
             }
 
             unset($faq['category']);
-            Faq::query()->updateOrCreate(
+            Faq::query()->firstOrCreate(
                 ['slug' => $faq['slug']],
                 [
                     ...$faq,
