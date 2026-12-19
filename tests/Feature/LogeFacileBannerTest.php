@@ -51,6 +51,38 @@ class LogeFacileBannerTest extends TestCase
             ->assertJsonPath('data.0.target.key', 'listings');
     }
 
+    public function test_public_banner_api_hides_legacy_commercial_targets_and_positions(): void
+    {
+        Banner::create([
+            'title' => 'Commercial product banner',
+            'position' => 'home_top',
+            'target_type' => 'product',
+            'target_id' => 42,
+            'is_active' => true,
+            'image' => 'banners/legacy-product.webp',
+        ]);
+        Banner::create([
+            'title' => 'Commercial product page banner',
+            'position' => 'product_page',
+            'target_type' => 'none',
+            'is_active' => true,
+            'image' => 'banners/legacy-position.webp',
+        ]);
+        Banner::create([
+            'title' => 'LogeFacile information',
+            'position' => 'home_top',
+            'target_type' => 'internal_route',
+            'target_key' => 'listings',
+            'is_active' => true,
+            'image' => 'banners/logefacile.webp',
+        ]);
+
+        $this->getJson('/api/v1/banners')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.title', 'LogeFacile information');
+    }
+
     public function test_public_banner_audience_is_resolved_from_the_authenticated_account_not_query_input(): void
     {
         foreach ([
