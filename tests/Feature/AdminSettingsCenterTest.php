@@ -334,10 +334,10 @@ class AdminSettingsCenterTest extends TestCase
             $this->assertArrayHasKey('currency', $exception->errors());
         }
 
-        $this->assertDatabaseMissing('listings', [
-            'owner_id' => $owner->id,
-            'currency' => 'CDF',
-        ]);
+        $this->assertFalse(Listing::query()
+            ->where('owner_id', $owner->id)
+            ->where('currency', 'CDF')
+            ->exists());
     }
 
 }
