@@ -275,6 +275,32 @@ class AdminListingModerationTest extends TestCase
         ]);
     }
 
+    public function test_owner_content_edit_sends_previously_approved_listing_back_to_review(): void
+    {
+        [, $owner] = $this->createAdminAndOwner();
+        $listing = $this->createListing($owner, 'published', 'available', 'compliant');
+
+        Sanctum::actingAs($owner);
+
+        $this->putJson("/api/v1/owner/listings/{$listing->id}", [
+            'title' => 'Titre immobilier corrigé',
+            'description' => 'Description corrigée après une modification du propriétaire.',
+        ])->assertOk();
+
+        $this->assertDatabaseHas('annonces', [
+            'id' => $listing->id,
+            'status' => 'published',
+            'moderation_status' => 'pending',
+        ]);
+        $this->assertDatabaseHas('listing_moderation_events', [
+            'listing_id' => $listing->id,
+            'actor_id' => $owner->id,
+            'action' => 'owner_content_updated',
+            'reason_code' => 'owner_content_changed',
+        ]);
+        $this->assertFalse(Listing::visibleInCatalog()->whereKey($listing->id)->exists());
+    }
+
     public function test_owner_cannot_set_moderation_or_publication_status_directly(): void
     {
         [, $owner] = $this->createAdminAndOwner();
