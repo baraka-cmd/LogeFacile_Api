@@ -46,10 +46,10 @@ class AdminDashboardService
             $statistics += [
                 'total_utilisateurs' => User::query()->count(),
                 'total_proprietaires' => User::query()
-                    ->whereHas('roles', fn (Builder $query) => $query->whereIn('roles.name', ['owner', 'seller']))
+                    ->whereHas('roles', fn (Builder $query) => $query->where('roles.name', 'owner'))
                     ->count(),
                 'total_locataires' => User::query()
-                    ->whereHas('roles', fn (Builder $query) => $query->whereIn('roles.name', ['tenant', 'client']))
+                    ->whereHas('roles', fn (Builder $query) => $query->where('roles.name', 'tenant'))
                     ->count(),
             ];
         }
@@ -80,17 +80,17 @@ class AdminDashboardService
         if ($canUsers) {
             $owners = fn () => User::query()->whereHas(
                 'roles',
-                fn (Builder $query) => $query->whereIn('roles.name', ['owner', 'seller']),
+                fn (Builder $query) => $query->where('roles.name', 'owner'),
             );
             $tenants = fn () => User::query()->whereHas(
                 'roles',
-                fn (Builder $query) => $query->whereIn('roles.name', ['tenant', 'client']),
+                fn (Builder $query) => $query->where('roles.name', 'tenant'),
             );
 
             $periodStatistics['inscriptions'] = [
-                'total' => User::query()->whereBetween('created_at', [$startUtc, $endUtc])->count(),
-                'proprietaires' => $owners()->whereBetween('created_at', [$startUtc, $endUtc])->count(),
-                'locataires' => $tenants()->whereBetween('created_at', [$startUtc, $endUtc])->count(),
+                'total' => User::query()->where('created_at', '>=', $startUtc)->where('created_at', '<', $endUtc)->count(),
+                'proprietaires' => $owners()->where('created_at', '>=', $startUtc)->where('created_at', '<', $endUtc)->count(),
+                'locataires' => $tenants()->where('created_at', '>=', $startUtc)->where('created_at', '<', $endUtc)->count(),
             ];
 
             $allUsers = $this->bucketCounts(User::query(), 'created_at', $start, $end, $timezone);
@@ -105,10 +105,10 @@ class AdminDashboardService
 
         if ($canListings) {
             $periodStatistics['annonces'] = [
-                'creees' => Listing::query()->whereBetween('created_at', [$startUtc, $endUtc])->count(),
+                'creees' => Listing::query()->where('created_at', '>=', $startUtc)->where('created_at', '<', $endUtc)->count(),
                 // published_at est l'horodatage de publication réel ; aucune reconstitution du stock historique.
                 'publiees' => Listing::query()->whereNotNull('published_at')
-                    ->whereBetween('published_at', [$startUtc, $endUtc])->count(),
+                    ->where('published_at', '>=', $startUtc)->where('published_at', '<', $endUtc)->count(),
             ];
 
             $charts['publications_annonces'] = $this->series(
@@ -162,13 +162,13 @@ class AdminDashboardService
         $visits = [];
         if ($canVisits) {
             $visitCounts = Visit::query()
-                ->whereBetween('created_at', [$startUtc, $endUtc])
+                ->where('created_at', '>=', $startUtc)->where('created_at', '<', $endUtc)
                 ->selectRaw('status, COUNT(*) as aggregate')
                 ->groupBy('status')
                 ->pluck('aggregate', 'status');
 
             $visits = [
-                'created' => Visit::query()->whereBetween('created_at', [$startUtc, $endUtc])->count(),
+                'created' => Visit::query()->where('created_at', '>=', $startUtc)->where('created_at', '<', $endUtc)->count(),
                 'by_status' => collect(self::VISIT_STATUSES)
                     ->mapWithKeys(fn (string $status) => [$status => (int) ($visitCounts[$status] ?? 0)])
                     ->all(),
@@ -205,15 +205,15 @@ class AdminDashboardService
             $reviews = [
                 'publies' => ListingReview::query()
                     ->where('status', 'published')
-                    ->whereBetween('created_at', [$startUtc, $endUtc])->count(),
+                    ->where('created_at', '>=', $startUtc)->where('created_at', '<', $endUtc)->count(),
                 'signalements_ouverts' => ListingReviewReport::query()
                     ->where('status', 'open')
-                    ->whereBetween('created_at', [$startUtc, $endUtc])->count(),
+                    ->where('created_at', '>=', $startUtc)->where('created_at', '<', $endUtc)->count(),
             ];
             $periodStatistics['avis'] = [
-                'crees' => ListingReview::query()->whereBetween('created_at', [$startUtc, $endUtc])->count(),
+                'crees' => ListingReview::query()->where('created_at', '>=', $startUtc)->where('created_at', '<', $endUtc)->count(),
                 'signalements_crees' => ListingReviewReport::query()
-                    ->whereBetween('created_at', [$startUtc, $endUtc])->count(),
+                    ->where('created_at', '>=', $startUtc)->where('created_at', '<', $endUtc)->count(),
             ];
             $charts['avis_crees'] = $this->series(
                 $this->bucketCounts(ListingReview::query(), 'created_at', $start, $end, $timezone),
@@ -238,7 +238,7 @@ class AdminDashboardService
                 'urgents' => (clone $activeTickets)->where('priority', 'urgent')->count(),
             ];
             $periodStatistics['support'] = [
-                'crees' => SupportTicket::query()->whereBetween('created_at', [$startUtc, $endUtc])->count(),
+                'crees' => SupportTicket::query()->where('created_at', '>=', $startUtc)->where('created_at', '<', $endUtc)->count(),
             ];
             $charts['tickets_support_crees'] = $this->series(
                 $this->bucketCounts(SupportTicket::query(), 'created_at', $start, $end, $timezone),
@@ -281,7 +281,8 @@ class AdminDashboardService
                 'key' => $filters['period'],
                 'timezone' => $timezone,
                 'from' => $start->toIso8601String(),
-                'to' => $end->toIso8601String(),
+                'to' => $end->subSecond()->toIso8601String(),
+                'to_exclusive' => $end->toIso8601String(),
                 'granularity' => $granularity,
             ],
             'permissions' => [
@@ -310,14 +311,14 @@ class AdminDashboardService
         $now = CarbonImmutable::now($timezone);
 
         return match ($filters['period']) {
-            '7d' => [$now->startOfDay()->subDays(6), $now->endOfDay()],
-            '90d' => [$now->startOfDay()->subDays(89), $now->endOfDay()],
-            '12m' => [$now->startOfMonth()->subMonths(11), $now->endOfMonth()],
+            '7d' => [$now->startOfDay()->subDays(6), $now->startOfDay()->addDay()],
+            '90d' => [$now->startOfDay()->subDays(89), $now->startOfDay()->addDay()],
+            '12m' => [$now->startOfMonth()->subMonths(11), $now->startOfMonth()->addMonth()],
             'custom' => [
                 CarbonImmutable::parse($filters['from'], $timezone)->startOfDay(),
-                CarbonImmutable::parse($filters['to'], $timezone)->endOfDay(),
+                CarbonImmutable::parse($filters['to'], $timezone)->startOfDay()->addDay(),
             ],
-            default => [$now->startOfDay()->subDays(29), $now->endOfDay()],
+            default => [$now->startOfDay()->subDays(29), $now->startOfDay()->addDay()],
         };
     }
 
@@ -355,7 +356,8 @@ class AdminDashboardService
     private function bucketDefinitions(CarbonImmutable $start, CarbonImmutable $end, string $granularity): array
     {
         $cursor = $granularity === 'month' ? $start->startOfMonth() : $start->startOfDay();
-        $last = $granularity === 'month' ? $end->startOfMonth() : $end->startOfDay();
+        $lastInstant = $end->subSecond();
+        $last = $granularity === 'month' ? $lastInstant->startOfMonth() : $lastInstant->startOfDay();
         $buckets = [];
 
         while ($cursor <= $last) {
@@ -416,7 +418,7 @@ class AdminDashboardService
         $total = 0;
 
         if ($canUsers) {
-            $query = User::query()->whereBetween('created_at', [$startUtc, $endUtc]);
+            $query = User::query()->where('created_at', '>=', $startUtc)->where('created_at', '<', $endUtc);
             $total += (clone $query)->count();
             foreach ((clone $query)->select(['id', 'created_at'])->latest()->limit($limit)->get() as $row) {
                 $events[] = $this->event('user', 'Nouveau compte créé', $row->id, $row->id, $row->created_at, 'user');
@@ -424,7 +426,7 @@ class AdminDashboardService
         }
 
         if ($canListings) {
-            $query = Listing::query()->whereBetween('created_at', [$startUtc, $endUtc]);
+            $query = Listing::query()->where('created_at', '>=', $startUtc)->where('created_at', '<', $endUtc);
             $total += (clone $query)->count();
             foreach ((clone $query)->select(['id', 'created_at'])->latest()->limit($limit)->get() as $row) {
                 $events[] = $this->event('listing', 'Nouvelle annonce créée', $row->id, $row->id, $row->created_at, 'listing');
@@ -434,7 +436,7 @@ class AdminDashboardService
         if ($canListings) {
             $query = Listing::query()
                 ->whereNotNull('published_at')
-                ->whereBetween('published_at', [$startUtc, $endUtc]);
+                ->where('published_at', '>=', $startUtc)->where('published_at', '<', $endUtc);
             $total += (clone $query)->count();
             foreach ((clone $query)->select(['id', 'published_at'])->latest('published_at')->limit($limit)->get() as $row) {
                 $events[] = $this->event(
@@ -449,7 +451,7 @@ class AdminDashboardService
         }
 
         if ($canVisits) {
-            $query = VisitStatusHistory::query()->whereBetween('created_at', [$startUtc, $endUtc]);
+            $query = VisitStatusHistory::query()->where('created_at', '>=', $startUtc)->where('created_at', '<', $endUtc);
             $total += (clone $query)->count();
             foreach ((clone $query)->select(['id', 'visit_id', 'created_at'])->latest()->limit($limit)->get() as $row) {
                 $events[] = $this->event('visit', 'Mise à jour du statut d’une visite', $row->id, $row->visit_id, $row->created_at, 'visit');
@@ -457,7 +459,7 @@ class AdminDashboardService
         }
 
         if ($canReviews) {
-            $query = ListingReviewReport::query()->whereBetween('created_at', [$startUtc, $endUtc]);
+            $query = ListingReviewReport::query()->where('created_at', '>=', $startUtc)->where('created_at', '<', $endUtc);
             $total += (clone $query)->count();
             foreach ((clone $query)->select(['id', 'listing_review_id', 'created_at'])->latest()->limit($limit)->get() as $row) {
                 $events[] = $this->event('review_report', 'Signalement d’avis reçu', $row->id, $row->id, $row->created_at, 'review_report');
@@ -465,7 +467,7 @@ class AdminDashboardService
         }
 
         if ($canSupport) {
-            $query = SupportTicket::query()->whereBetween('created_at', [$startUtc, $endUtc]);
+            $query = SupportTicket::query()->where('created_at', '>=', $startUtc)->where('created_at', '<', $endUtc);
             $total += (clone $query)->count();
             foreach ((clone $query)->select(['id', 'created_at', 'priority'])->latest()->limit($limit)->get() as $row) {
                 $label = $row->priority === 'urgent'
