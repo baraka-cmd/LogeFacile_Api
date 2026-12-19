@@ -13,14 +13,6 @@ return new class extends Migration
                 $table->boolean('requires_acceptance')->default(false)->after('type');
             });
         }
-
-        if (Schema::hasColumn('legal_documents', 'requires_acceptance')) {
-            \Illuminate\Support\Facades\DB::table('legal_document_versions')
-                ->join('legal_documents', 'legal_documents.id', '=', 'legal_document_versions.legal_document_id')
-                ->update([
-                    'legal_document_versions.requires_acceptance' => \Illuminate\Support\Facades\DB::raw('legal_documents.requires_acceptance'),
-                ]);
-        }
     }
 
     public function down(): void
