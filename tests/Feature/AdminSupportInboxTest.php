@@ -250,4 +250,73 @@ class AdminSupportInboxTest extends TestCase
             'note' => 'Le demandeur apporte de nouvelles preuves.',
         ])->assertOk()->assertJsonPath('data.status', 'reopened');
     }
+
+    public function test_agent_without_reply_permission_cannot_send_a_support_message(): void
+    {
+        $baseRole = Role::query()->where('name', 'admin_staff')->firstOrFail();
+        $readerRole = Role::firstOrCreate(
+            ['name' => 'admin_support_reader'],
+            ['display_name' => 'Lecteur support', 'is_active' => true, 'level' => 80, 'is_system' => false],
+        );
+        $readerRole->permissions()->sync(
+            Permission::query()->where('name', 'admin.support.view')->pluck('id'),
+        );
+        $reader = User::factory()->create(['is_active' => true]);
+        $reader->roles()->attach([$baseRole->id, $readerRole->id]);
+
+        Sanctum::actingAs($reader);
+        $this->postJson('/api/v1/admin/support/tickets/'.$this->ticket->id.'/messages', [
+            'message' => 'Cette réponse ne doit pas être autorisée.',
+        ])->assertForbidden();
+    }
+
+    public function test_assignment_rejects_an_ordinary_user_even_when_the_id_exists(): void
+    {
+        $ordinary = User::factory()->create(['is_active' => true]);
+        Sanctum::actingAs($this->staff);
+
+        $this->postJson('/api/v1/admin/support/tickets/'.$this->ticket->id.'/assign', [
+            'assigned_to' => $ordinary->id,
+        ])->assertUnprocessable();
+
+        $this->assertDatabaseMissing('support_tickets', [
+            'id' => $this->ticket->id,
+            'assigned_to' => $ordinary->id,
+        ]);
+    }
+
+    public function test_fraud_ticket_cannot_be_downgraded_from_urgent_priority(): void
+    {
+        $fraudTicket = SupportTicket::create([
+            'user_id' => $this->tenant->id,
+            'subject' => 'Signalement de fraude',
+            'description' => 'Une annonce semble frauduleuse.',
+            'category' => 'fraud_suspicion',
+            'status' => 'open',
+            'priority' => 'urgent',
+        ]);
+
+        Sanctum::actingAs($this->staff);
+        $this->patchJson('/api/v1/admin/support/tickets/'.$fraudTicket->id.'/priority', [
+            'priority' => 'high',
+        ])->assertUnprocessable();
+
+        $this->assertDatabaseHas('support_tickets', [
+            'id' => $fraudTicket->id,
+            'priority' => 'urgent',
+        ]);
+    }
+
+    public function test_ticket_history_is_returned_from_audited_actions(): void
+    {
+        Sanctum::actingAs($this->staff);
+        $this->patchJson('/api/v1/admin/support/tickets/'.$this->ticket->id.'/status', [
+            'status' => 'in_progress',
+        ])->assertOk();
+
+        $this->getJson('/api/v1/admin/support/tickets/'.$this->ticket->id)
+            ->assertOk()
+            ->assertJsonFragment(['action' => 'change_support_ticket_status'])
+            ->assertJsonFragment(['actor' => $this->staff->name]);
+    }
 }
