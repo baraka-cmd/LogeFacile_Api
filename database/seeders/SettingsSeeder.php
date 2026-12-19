@@ -51,7 +51,7 @@ class SettingsSeeder extends Seeder
         ])->update(['is_public' => false, 'is_active' => false]);
 
         foreach ($settings as $setting) {
-            Setting::updateOrCreate(
+            Setting::firstOrCreate(
                 ['key' => $setting['key']],
                 $setting,
             );
