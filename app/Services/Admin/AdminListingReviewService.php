@@ -145,6 +145,7 @@ class AdminListingReviewService
         return ListingReviewReport::query()
             ->with([
                 'reporter.profile',
+                'moderationEvents.actor.profile',
                 'review' => fn ($builder) => $builder->with([
                     'tenant.profile', 'owner.profile', 'images', 'response.owner',
                     'moderationEvents.actor.profile',
@@ -292,7 +293,7 @@ class AdminListingReviewService
             }
 
             return [
-                'report' => $report->fresh(),
+                'report' => $report->fresh(['reporter.profile', 'moderationEvents.actor.profile']),
                 'review' => $review->fresh(['listing', 'tenant']),
                 'event' => $event,
             ];
