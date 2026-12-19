@@ -44,8 +44,10 @@ class AdminVisitDisputeController extends Controller
                     $w->where('description', 'like', '%'.$term.'%')
                         ->orWhereHas('visit', fn ($v) => $v->where('reference', 'like', '%'.$term.'%')
                             ->orWhereHas('listing', fn ($l) => $l->where('title', 'like', '%'.$term.'%'))
-                            ->orWhereHas('tenant', fn ($u) => $u->where('name', 'like', '%'.$term.'%'))
-                            ->orWhereHas('owner', fn ($u) => $u->where('name', 'like', '%'.$term.'%')));
+                            ->orWhereHas('tenant', fn ($u) => $u->where('name', 'like', '%'.$term.'%')
+                                ->orWhereHas('profile', fn ($p) => $p->where('first_name', 'like', '%'.$term.'%')->orWhere('last_name', 'like', '%'.$term.'%')))
+                            ->orWhereHas('owner', fn ($u) => $u->where('name', 'like', '%'.$term.'%')
+                                ->orWhereHas('profile', fn ($p) => $p->where('first_name', 'like', '%'.$term.'%')->orWhere('last_name', 'like', '%'.$term.'%'))));
                 });
             });
         $rows = $query
