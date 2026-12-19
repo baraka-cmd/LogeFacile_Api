@@ -70,6 +70,9 @@ class OwnerVerificationDocumentService
             if ($supersedes->document_type !== $documentType) {
                 throw ValidationException::withMessages(['document_type' => ['Le type du remplacement doit correspondre au document initial.']]);
             }
+            if ($case->documents()->where('supersedes_document_id', $supersedes->id)->exists()) {
+                throw new ConflictHttpException('Ce justificatif a déjà été remplacé.');
+            }
         }
 
         $disk = (string) config('owner_verification.disk', 'local');
@@ -94,8 +97,16 @@ class OwnerVerificationDocumentService
                 if (!in_array($locked->status, ['draft', 'correction_required'], true)) {
                     throw new ConflictHttpException('Le dossier est passé en examen. Le justificatif ne peut plus être remplacé.');
                 }
-                if ($supersedes && !$locked->documents()->whereKey($supersedes->id)->exists()) {
-                    throw new NotFoundHttpException('Le document à remplacer ne fait plus partie de ce dossier.');
+                if ($supersedes) {
+                    $lockedSupersedes = $locked->documents()->lockForUpdate()->find($supersedes->id);
+                    if (!$lockedSupersedes) {
+                        throw new NotFoundHttpException('Le document à remplacer ne fait plus partie de ce dossier.');
+                    }
+                    if ($lockedSupersedes->document_type !== $documentType
+                        || $locked->documents()->where('supersedes_document_id', $lockedSupersedes->id)->exists()) {
+                        throw new ConflictHttpException('Le justificatif a changé ou a déjà été remplacé.');
+                    }
+                    $supersedes = $lockedSupersedes;
                 }
                 if ($locked->documents()->count() >= (int) config('owner_verification.max_documents_per_case', 20)) {
                     throw ValidationException::withMessages(['document' => ['Le nombre maximal de justificatifs pour ce dossier est atteint.']]);
