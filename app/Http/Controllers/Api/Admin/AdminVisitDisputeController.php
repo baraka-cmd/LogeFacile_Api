@@ -64,8 +64,10 @@ class AdminVisitDisputeController extends Controller
             'owner_name' => $d->visit?->owner?->profile?->full_name ?: $d->visit?->owner?->name,
             'assignee' => $d->assignee ? ['id' => $d->assignee->id, 'name' => $d->assignee->name] : null,
             'created_at' => $d->created_at?->toISOString(),
-            'response_due_at' => $d->messages->first()?->response_due_at?->toISOString(),
-            'is_overdue' => $d->messages->first()?->response_due_at?->isPast() ?? false,
+            'response_due_at' => in_array($d->status, ['awaiting_response', 'awaiting_evidence'], true)
+                ? $d->messages->first()?->response_due_at?->toISOString() : null,
+            'is_overdue' => in_array($d->status, ['awaiting_response', 'awaiting_evidence'], true)
+                && ($d->messages->first()?->response_due_at?->isPast() ?? false),
         ])->values();
         return response()->json([
             'success' => true, 'data' => $items,
