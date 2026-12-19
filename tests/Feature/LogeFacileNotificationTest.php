@@ -7,6 +7,7 @@ use App\Models\ListingFavorite;
 use App\Models\Support\Notification;
 use App\Models\User;
 use App\Models\User\Role;
+use App\Services\NotificationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
