@@ -182,6 +182,18 @@ class CheckAdminPanelAccess
             return ['admin.listings.moderate', 'admin.listings.manage'];
         }
 
+        if (preg_match('#^settings(?:/.*)?$#', $path)) {
+            return in_array($method, ['GET', 'HEAD'], true)
+                ? ['admin.settings.view', 'admin.settings.history.view']
+                : [
+                    'admin.settings.update',
+                    'admin.settings.general.update',
+                    'admin.settings.real_estate.update',
+                    'admin.settings.communication.update',
+                    'admin.settings.security.update',
+                ];
+        }
+
         $legacyPermission = $this->permissionFor($path, $method);
         return $legacyPermission === null ? [] : [$legacyPermission];
     }
@@ -292,18 +304,6 @@ class CheckAdminPanelAccess
         }
         if (preg_match('#^stocks(?:/.*)?$#', $path)) {
             return in_array($method, ['GET', 'HEAD'], true) ? 'admin.stocks.view' : 'admin.stocks.adjust';
-        }
-
-        if (preg_match('#^settings(?:/.*)?$#', $path)) {
-            return in_array($method, ['GET', 'HEAD'], true)
-                ? ['admin.settings.view', 'admin.settings.history.view']
-                : [
-                    'admin.settings.update',
-                    'admin.settings.general.update',
-                    'admin.settings.real_estate.update',
-                    'admin.settings.communication.update',
-                    'admin.settings.security.update',
-                ];
         }
 
         if (preg_match('#^audit/(?:logs|security|technical)$#', $path) && $method === 'GET') {
