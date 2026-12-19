@@ -21,7 +21,11 @@ class CheckAdminPermission
             ], Response::HTTP_UNAUTHORIZED);
         }
 
-        if (!$user->canAccessApplication() || !AdminPermissionCatalog::containsAll($permissions)) {
+        if (
+            !$user->canAccessApplication()
+            || (!$user->isAdmin() && !$user->hasRole('admin_staff'))
+            || !AdminPermissionCatalog::containsAll($permissions)
+        ) {
             return response()->json([
                 'success' => false,
                 'message' => 'Vous ne disposez pas de la permission nécessaire.',
