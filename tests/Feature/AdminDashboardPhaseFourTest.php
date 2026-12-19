@@ -91,6 +91,33 @@ class AdminDashboardPhaseFourTest extends TestCase
             'priority' => 'urgent',
             'status' => 'reopened',
         ]);
+        SupportTicket::query()->create([
+            'ticket_number' => 'SUP-DASH-0003',
+            'user_id' => $tenant->id,
+            'subject' => 'Attente de réponse',
+            'description' => 'Ticket en attente.',
+            'category' => 'technical',
+            'priority' => 'high',
+            'status' => 'pending',
+        ]);
+        SupportTicket::query()->create([
+            'ticket_number' => 'SUP-DASH-0004',
+            'user_id' => $tenant->id,
+            'subject' => 'Ticket résolu',
+            'description' => 'Ne doit plus être dans la file active.',
+            'category' => 'technical',
+            'priority' => 'urgent',
+            'status' => 'resolved',
+        ]);
+        SupportTicket::query()->create([
+            'ticket_number' => 'SUP-DASH-0005',
+            'user_id' => $tenant->id,
+            'subject' => 'Ticket fermé',
+            'description' => 'Ne doit plus être dans la file active.',
+            'category' => 'technical',
+            'priority' => 'urgent',
+            'status' => 'closed',
+        ]);
 
         Sanctum::actingAs($admin);
 
@@ -120,7 +147,7 @@ class AdminDashboardPhaseFourTest extends TestCase
             ->assertJsonPath('data.visits.by_status.expired', 1)
             ->assertJsonPath('data.reviews.publies', 1)
             ->assertJsonPath('data.reviews.signalements_ouverts', 1)
-            ->assertJsonPath('data.support.ouverts', 2)
+            ->assertJsonPath('data.support.ouverts', 3)
             ->assertJsonPath('data.support.urgents', 2)
             ->assertJsonPath('data.period.timezone', 'Africa/Kinshasa')
             ->assertJsonPath('data.distributions.visites_par_statut.0.label', 'En attente du propriétaire')
