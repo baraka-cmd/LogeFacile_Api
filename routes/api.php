@@ -620,6 +620,7 @@ Route::prefix('users')->group(function () {
         Route::get('/stats', [AdminFaqController::class, 'stats']);
         Route::get('/', [AdminFaqController::class, 'index']);
         Route::post('/', [AdminFaqController::class, 'store']);
+        Route::put('/reorder', [AdminFaqController::class, 'reorder']);
         Route::get('/{id}', [AdminFaqController::class, 'show'])->whereNumber('id');
         Route::put('/{id}', [AdminFaqController::class, 'update'])->whereNumber('id');
         Route::post('/{id}/publish', [AdminFaqController::class, 'publish'])->whereNumber('id');
