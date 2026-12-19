@@ -504,61 +504,54 @@ class AdminUserController extends Controller
      */
     public function changeRole(Request $request, $id)
     {
-        try {
-            $user = User::find($id);
+        $actor = $request->user();
+        $user = User::with('roles')->findOrFail($id);
+        $this->assertCanManageAdminTarget($actor, $user);
+        $this->assertCanManageRoles($actor);
 
-            if (!$user) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Utilisateur introuvable',
-                ], 404);
+        $validated = $request->validate([
+            'role' => ['required', 'string', 'in:owner,tenant'],
+        ]);
+
+        abort_if($user->isAdmin(), 409, 'Le profil métier d’un administrateur ne peut pas être modifié par cette opération.');
+
+        $role = Role::query()
+            ->where('name', $validated['role'])
+            ->where('is_active', true)
+            ->firstOrFail();
+
+        $oldRoles = $user->roles->pluck('name')->all();
+
+        DB::transaction(function () use ($user, $role, $actor, $oldRoles) {
+            $lockedUser = User::query()->lockForUpdate()->findOrFail($user->id);
+            abort_if($lockedUser->isAdmin(), 409, 'Un compte administratif ne peut pas être converti en profil métier.');
+
+            $businessRoleIds = $lockedUser->roles()
+                ->whereIn('roles.name', ['owner', 'tenant', 'client', 'seller'])
+                ->pluck('roles.id')
+                ->all();
+
+            if ($businessRoleIds !== []) {
+                $lockedUser->roles()->detach($businessRoleIds);
             }
+            $lockedUser->roles()->syncWithoutDetaching([$role->id]);
+            $lockedUser->load('roles');
 
-            $this->assertCanManageAdminTarget($request->user(), $user);
-            $validated = $request->validate([
-                'role' => 'required|string|in:admin,admin_staff,seller,owner,client,tenant,delivery_driver',
-            ]);
-
-            if (in_array($validated['role'], ['admin', 'admin_staff'], true)) {
-                $this->assertCanManageRoles($request->user());
-            }
-
-            if ($user->isAdmin() && $validated['role'] !== 'admin') {
-                abort(409, 'Les rôles sont cumulatifs. Le rôle administrateur doit être retiré par une action dédiée.');
-            }
-
-            $role = Role::where('name', $validated['role'])->first();
-
-            if (!$role) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Rôle introuvable',
-                ], 404);
-            }
-
-            $oldRoles = $user->roles()->pluck('name')->all();
-            $user->roles()->syncWithoutDetaching([$role->id]);
-            $user->load(['roles', 'profile']);
-            $this->logUserAction($request->user(), 'change_user_role', $user, [
+            $this->logUserAction($actor, 'change_user_profile_type', $lockedUser, [
                 'roles' => $oldRoles,
             ], [
-                'roles' => $user->roles->pluck('name')->all(),
+                'roles' => $lockedUser->roles->pluck('name')->all(),
+                'profile_type' => $role->name,
             ]);
+        });
 
-            return response()->json([
-                'success' => true,
-                'message' => 'Rôle changé avec succès',
-                'data' => $this->formatUserDetailed($user),
-            ], 200);
+        $user->refresh()->load(['roles', 'profile', 'addresses']);
 
-        } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
-            throw $e;
-        } catch (\Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Erreur lors du changement de rôle',
-            ], 500);
-        }
+        return response()->json([
+            'success' => true,
+            'message' => 'Profil métier mis à jour.',
+            'data' => $this->formatUserDetailed($user),
+        ]);
     }
 
     // ============================================
@@ -1101,8 +1094,8 @@ class AdminUserController extends Controller
 
     private function assertCanManageRoles(User $actor): void
     {
-        if (!$actor->isAdmin()) {
-            abort(403, 'La gestion des rôles est réservée aux administrateurs.');
+        if (!$actor->isAdmin() && !$actor->hasPermission('admin.users.manage_roles')) {
+            abort(403, 'Vous ne disposez pas de la permission de gestion des profils métier.');
         }
     }
 
