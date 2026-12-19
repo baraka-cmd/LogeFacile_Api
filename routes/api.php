@@ -51,6 +51,8 @@ use App\Http\Controllers\Api\Address\AddressController;
 use App\Http\Controllers\Api\Store\StoreController;
 use App\Http\Controllers\Api\Driver\DriverShipmentLocationController;
 use App\Http\Controllers\Api\Owner\OwnerDashboardController;
+use App\Http\Controllers\Api\Owner\OwnerVerificationController;
+use App\Http\Controllers\Api\Admin\AdminOwnerVerificationController;
 use App\Http\Controllers\Api\Visit\VisitController;
 
 
@@ -183,6 +185,23 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'user.active'])->group(function
         ->middleware('role:owner');
     Route::get('/proprietaire/dashboard', [OwnerDashboardController::class, 'index'])
         ->middleware('role:owner');
+
+    Route::prefix('owner/verification')
+        ->middleware(['role:owner', 'throttle:owner-verification-actions'])
+        ->group(function () {
+            Route::get('/', [OwnerVerificationController::class, 'show']);
+            Route::get('/history', [OwnerVerificationController::class, 'history']);
+            Route::post('/', [OwnerVerificationController::class, 'store']);
+            Route::patch('/{case}', [OwnerVerificationController::class, 'update'])->whereNumber('case');
+            Route::post('/{case}/documents', [OwnerVerificationController::class, 'uploadDocument'])
+                ->middleware('throttle:owner-verification-upload')
+                ->whereNumber('case');
+            Route::delete('/{case}/documents/{document}', [OwnerVerificationController::class, 'removeDocument'])
+                ->whereNumber(['case', 'document']);
+            Route::post('/{case}/submit', [OwnerVerificationController::class, 'submit'])->whereNumber('case');
+            Route::post('/{case}/corrections/{correction}/respond', [OwnerVerificationController::class, 'respondCorrection'])
+                ->whereNumber(['case', 'correction']);
+        });
 
     // ============ FAVORIS IMMOBILIERS (LOCATAIRE) ============
     Route::prefix('me/favoris')
@@ -408,6 +427,25 @@ Route::prefix('v1/admin')->middleware(['auth:sanctum', 'user.active', 'admin.pan
     });
 
     Route::get('/dashboard', [AdminDashboardController::class, 'index']);
+
+    Route::prefix('owner-verifications')->group(function () {
+        Route::get('/agents', [AdminOwnerVerificationController::class, 'agents']);
+        Route::get('/stats', [AdminOwnerVerificationController::class, 'stats']);
+        Route::get('/', [AdminOwnerVerificationController::class, 'index']);
+        Route::get('/cases/{case}', [AdminOwnerVerificationController::class, 'show'])->whereNumber('case');
+        Route::get('/cases/{case}/history', [AdminOwnerVerificationController::class, 'history'])->whereNumber('case');
+        Route::post('/cases/{case}/assign', [AdminOwnerVerificationController::class, 'assign'])->whereNumber('case');
+        Route::post('/cases/{case}/start-review', [AdminOwnerVerificationController::class, 'startReview'])->whereNumber('case');
+        Route::post('/cases/{case}/request-correction', [AdminOwnerVerificationController::class, 'requestCorrection'])->whereNumber('case');
+        Route::patch('/cases/{case}/documents/{document}/review', [AdminOwnerVerificationController::class, 'reviewDocument'])
+            ->whereNumber(['case', 'document']);
+        Route::post('/cases/{case}/approve', [AdminOwnerVerificationController::class, 'approve'])->whereNumber('case');
+        Route::post('/cases/{case}/reject', [AdminOwnerVerificationController::class, 'reject'])->whereNumber('case');
+        Route::get('/cases/{case}/documents/{document}/download', [AdminOwnerVerificationController::class, 'downloadDocument'])
+            ->whereNumber(['case', 'document']);
+        Route::get('/cases/{case}/documents/{document}', [AdminOwnerVerificationController::class, 'document'])
+            ->whereNumber(['case', 'document']);
+    });
 
     Route::prefix('annonces')->group(function () {
         Route::get('/', [AdminListingController::class, 'index']);
