@@ -49,14 +49,15 @@ Aucune nouvelle bibliothèque RBAC ni nouvelle relation de base de données n'a 
 
 ### Contrôles d'accès
 
-- `CheckAdminPanelAccess` refuse les comptes inactifs avant le bypass administrateur et refuse toute permission de route absente du catalogue.
-- `CheckAdminPermission` vérifie l'état actif du compte et l'existence de toutes les permissions demandées avant d'appliquer le bypass administrateur ou les permissions effectives.
+- `CheckAdminPanelAccess` refuse les comptes inactifs avant le bypass administrateur, exige le rôle actif `admin_staff` pour les comptes non-admin et refuse toute permission de route absente du catalogue.
+- `CheckAdminPermission` vérifie l'état actif du compte, l'appartenance à `admin_staff` (sauf administrateur) et l'existence de toutes les permissions demandées avant d'appliquer le bypass administrateur ou les permissions effectives.
 - `AdminListingController::moderate()` accepte désormais l'administrateur ou un membre du personnel possédant `admin.listings.manage`, en complément du contrôle de route.
 - Le contrôle de ressource et le workflow du service de modération existant sont conservés.
 
 ## Tests ajoutés
 
-- `tests/Feature/AdminPermissionCatalogTest.php` : cohérence entre permissions référencées par le middleware et catalogue, sous-ensemble attribuable, refus d'une permission inconnue même pour un administrateur, refus d'un compte administrateur inactif.
+- `tests/Feature/AdminPermissionCatalogTest.php` : cohérence entre permissions référencées par le middleware et catalogue, sous-ensemble attribuable, refus d'une permission inconnue même pour un administrateur, refus d'un compte administrateur inactif, refus d'un propriétaire/locataire même si une permission administrative lui est attachée.
+- `tests/LegacyShopPro/AdminMarketplaceAccessTest.php` : métadonnées du catalogue et refus de l'attribution d'une permission non attribuable.
 - `tests/Feature/AdminLogeFacileTest.php` : vérifie qu'un membre `admin_staff` ayant `admin.listings.manage` peut modérer une annonce sans posséder le rôle `admin`.
 
 **Important :** ces tests ont été ajoutés au dépôt, mais n'ont pas encore été exécutés dans un environnement PHP/Laravel. Leur présence n'est pas une preuve de réussite.
