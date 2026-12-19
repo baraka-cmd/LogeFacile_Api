@@ -30,7 +30,7 @@ class ListingReviewService
     {
         $this->assertTenantCanReview($tenant);
 
-        if (! $listing->isPublished()) {
+        if (! $listing->isVisibleInCatalog()) {
             abort(404, 'Annonce introuvable.');
         }
 
@@ -71,7 +71,7 @@ class ListingReviewService
     ): ListingReview {
         $this->assertTenantCanReview($tenant);
 
-        if (! $listing->isPublished()) {
+        if (! $listing->isVisibleInCatalog()) {
             abort(404, 'Annonce introuvable.');
         }
 
@@ -128,7 +128,7 @@ class ListingReviewService
                     'status' => 'published',
                 ]);
 
-                \\App\\Models\\ListingReviewModerationEvent::create([
+                \App\Models\ListingReviewModerationEvent::create([
                     'listing_review_id' => $review->id,
                     'actor_id' => $tenant->id,
                     'action' => 'published',
@@ -163,7 +163,7 @@ class ListingReviewService
             }
             throw $exception;
         } catch (\Throwable $exception) {
-            Storage::disk('public')->delete($storedPaths);
+            Storage::disk('local')->delete($storedPaths);
             throw $exception;
         }
     }
@@ -384,7 +384,7 @@ class ListingReviewService
             );
 
             if ($report->wasRecentlyCreated) {
-                \\App\\Models\\ListingReviewModerationEvent::create([
+                \App\Models\ListingReviewModerationEvent::create([
                     'listing_review_id' => $review->id,
                     'listing_review_report_id' => $report->id,
                     'actor_id' => $owner->id,
