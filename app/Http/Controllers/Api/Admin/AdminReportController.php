@@ -32,7 +32,7 @@ class AdminReportController extends Controller
         $reports = [];
         foreach ($domains as $domain => $permission) {
             if ($actor->isAdmin() || $actor->hasPermission($permission)) {
-                $reports[$domain] = $this->reportService->generate($domain, $request->validated())['summary'];
+                $reports[$domain] = $this->reportService->generate($domain, $request->validated(), false)['summary'];
             }
         }
 
@@ -87,7 +87,7 @@ class AdminReportController extends Controller
             403,
         );
 
-        $data = $this->reportService->generate($domain, $request->validated());
+        $data = $this->reportService->generate($domain, $request->validated(), false);
         $rows = $this->exportRows($data);
         $format = $request->validated()['format'] ?? 'csv';
         $filename = 'logefacile-' . $domain . '-' . now()->format('Ymd-His');
