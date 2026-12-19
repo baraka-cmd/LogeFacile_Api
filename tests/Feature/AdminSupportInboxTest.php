@@ -414,4 +414,26 @@ class AdminSupportInboxTest extends TestCase
             ->assertJsonPath('data.user.email', null)
             ->assertJsonPath('data.user.phone', null);
     }
+
+    public function test_administrative_closure_requires_a_resolved_ticket(): void
+    {
+        Sanctum::actingAs($this->staff);
+
+        $this->patchJson('/api/v1/admin/support/tickets/'.$this->ticket->id.'/status', [
+            'status' => 'closed',
+        ])->assertStatus(409);
+
+        $this->patchJson('/api/v1/admin/support/tickets/'.$this->ticket->id.'/status', [
+            'status' => 'resolved',
+        ])->assertOk();
+
+        $this->patchJson('/api/v1/admin/support/tickets/'.$this->ticket->id.'/status', [
+            'status' => 'closed',
+        ])->assertOk();
+
+        $this->assertDatabaseHas('support_tickets', [
+            'id' => $this->ticket->id,
+            'status' => 'closed',
+        ]);
+    }
 }
