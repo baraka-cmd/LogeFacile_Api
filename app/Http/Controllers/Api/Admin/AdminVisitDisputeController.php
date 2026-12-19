@@ -42,7 +42,10 @@ class AdminVisitDisputeController extends Controller
             ->when($filters['search'] ?? null, function ($q, $term) {
                 $q->where(function ($w) use ($term) {
                     $w->where('description', 'like', '%'.$term.'%')
-                        ->orWhereHas('visit', fn ($v) => $v->where('reference', 'like', '%'.$term.'%'));
+                        ->orWhereHas('visit', fn ($v) => $v->where('reference', 'like', '%'.$term.'%')
+                            ->orWhereHas('listing', fn ($l) => $l->where('title', 'like', '%'.$term.'%'))
+                            ->orWhereHas('tenant', fn ($u) => $u->where('name', 'like', '%'.$term.'%'))
+                            ->orWhereHas('owner', fn ($u) => $u->where('name', 'like', '%'.$term.'%')));
                 });
             });
         $rows = $query->latest()->paginate($filters['per_page'] ?? 25);
@@ -115,6 +118,7 @@ class AdminVisitDisputeController extends Controller
             'opener', 'subject', 'assignee', 'resolver',
             'messages.sender', 'messages.recipient', 'evidences.submitter', 'events.actor',
         ]);
+        Gate::authorize('adminView', $dispute->visit);
         $visitData = (new \App\Http\Resources\Api\Admin\AdminVisitResource($dispute->visit))->resolve(request());
         $data = [
             'id' => $dispute->id, 'visit_id' => $dispute->visit_id,
@@ -136,12 +140,13 @@ class AdminVisitDisputeController extends Controller
                 'body' => $m->body, 'response_due_at' => $m->response_due_at?->toISOString(),
                 'responded_at' => $m->responded_at?->toISOString(), 'created_at' => $m->created_at?->toISOString(),
             ])->values(),
-            'evidences' => $dispute->evidences->map(fn ($e) => [
+            'evidences' => (request()->user()?->isAdmin() || request()->user()?->hasAnyPermission(['admin.visit_disputes.view_evidence']))
+                ? $dispute->evidences->map(fn ($e) => [
                 'id' => $e->id, 'submitted_by' => $e->submitted_by,
                 'submitter_name' => $e->submitter?->name, 'original_name' => $e->original_name,
                 'mime_type' => $e->mime_type, 'size' => $e->size,
                 'created_at' => $e->created_at?->toISOString(),
-            ])->values(),
+            ])->values() : [],
             'events' => $dispute->events->map(fn ($e) => [
                 'id' => $e->id, 'event_type' => $e->event_type,
                 'actor_id' => $e->actor_id, 'actor_name' => $e->actor?->name,
