@@ -24,7 +24,7 @@ class AdminAccessController extends Controller
                 ->where('is_active', true)
                 ->orderBy('group')
                 ->orderBy('name')
-                ->get(['name', 'display_name', 'group', 'action'])
+                ->get(['name', 'display_name', 'group', 'action', 'is_active'])
                 ->map(fn (Permission $permission) => $this->permissionPayload($permission))
                 ->values(),
         ]);
