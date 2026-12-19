@@ -374,7 +374,7 @@ class AdminGovernanceWorkflowTest extends TestCase
 
         $this->assertDatabaseHas('notifications', [
             'user_id' => $tenant->id,
-            'type' => 'legal_document_published',
+            'type' => 'system',
             'target_type' => 'legal_document',
             'target_id' => (string) $document->id,
             'deduplication_key' => 'legal-document:'.$document->id.':version:1.0',
@@ -384,6 +384,14 @@ class AdminGovernanceWorkflowTest extends TestCase
             'type' => 'legal_document_published',
             'target_id' => (string) $document->id,
         ]);
+        $notification = DB::table('notifications')
+            ->where('user_id', $tenant->id)
+            ->where('deduplication_key', 'legal-document:'.$document->id.':version:1.0')
+            ->first();
+        $this->assertSame(
+            'legal_document_published',
+            json_decode($notification->data, true)['event'] ?? null
+        );
         $this->assertSame(
             1,
             DB::table('notifications')
