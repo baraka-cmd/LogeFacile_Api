@@ -509,12 +509,13 @@ class VisitService
                 continue;
             }
 
-            Notification::create([
+            Notification::withTrashed()->firstOrCreate([
                 'user_id' => $recipientId,
+                'deduplication_key' => "visit:{$visit->id}:history:{$historyId}:user:{$recipientId}",
+            ], [
                 'title' => $title,
                 'body' => trim($body),
                 'data' => ['visit_id' => $visit->id, 'action' => $event],
-                'deduplication_key' => "visit:{$visit->id}:history:{$historyId}:user:{$recipientId}",
                 'type' => 'system',
                 'target_type' => 'visit',
                 'target_id' => (string) $visit->id,
