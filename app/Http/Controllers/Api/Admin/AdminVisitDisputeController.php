@@ -109,6 +109,8 @@ class AdminVisitDisputeController extends Controller
     public function show(VisitDispute $dispute): JsonResponse
     {
         Gate::authorize('view', $dispute);
+        $dispute->loadMissing('visit');
+        Gate::authorize('adminView', $dispute->visit);
         SecurityEvent::create([
             'user_id' => request()->user()->id, 'event_type' => 'admin_visit_dispute_viewed',
             'severity' => 'info', 'description' => 'Consultation d’un dossier de contestation.',
@@ -122,7 +124,6 @@ class AdminVisitDisputeController extends Controller
             'opener', 'subject', 'assignee', 'resolver',
             'messages.sender', 'messages.recipient', 'evidences.submitter', 'events.actor',
         ]);
-        Gate::authorize('adminView', $dispute->visit);
         $visitData = (new \App\Http\Resources\Api\Admin\AdminVisitResource($dispute->visit))->resolve(request());
         $data = [
             'id' => $dispute->id, 'visit_id' => $dispute->visit_id,
@@ -198,6 +199,7 @@ class AdminVisitDisputeController extends Controller
 
     public function messages(VisitDispute $dispute): JsonResponse
     {
+        Gate::authorize('view', $dispute);
         SecurityEvent::create([
             'user_id' => request()->user()->id, 'event_type' => 'admin_visit_dispute_messages_viewed',
             'severity' => 'info', 'description' => 'Consultation des échanges d’une contestation.',
