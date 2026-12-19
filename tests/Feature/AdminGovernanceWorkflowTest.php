@@ -2,7 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Models\Legal\LegalDocument;
 use App\Models\User;
+use Database\Seeders\LegalDocumentsSeeder;
 use App\Models\User\Permission;
 use App\Models\User\Role;
 use Illuminate\Foundation\Testing\RefreshDatabase;
