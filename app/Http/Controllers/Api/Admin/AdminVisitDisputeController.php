@@ -304,12 +304,13 @@ class AdminVisitDisputeController extends Controller
             ->where('id', '!=', $request->user()->id)
             ->where('is_active', true)
             ->where('account_status', 'active')
-            ->whereHas('roles', fn ($query) => $query->where('name', 'admin'))
+            ->whereHas('roles', fn ($query) => $query
+                ->where('roles.name', 'admin')
+                ->where('roles.is_active', true))
             ->orderBy('name')
             ->get(['id', 'name'])
-            ->filter(fn (User $user) => $user->isAdmin() && $user->canAccessApplication())
-            ->values()
-            ->map(fn (User $user) => ['id' => $user->id, 'name' => $user->name]);
+            ->map(fn (User $user) => ['id' => $user->id, 'name' => $user->name])
+            ->values();
 
         return response()->json(['success' => true, 'data' => $recipients]);
     }
