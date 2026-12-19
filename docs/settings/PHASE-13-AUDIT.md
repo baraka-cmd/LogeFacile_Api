@@ -75,3 +75,57 @@ L'écran contient une liste blanche locale de clés éditables et déduit global
 ## Limites de preuve
 
 Cet audit statique ne prouve pas encore le comportement d'exécution. Les tests PHPUnit, les tests Flutter, les migrations et les scénarios d'intégration doivent être exécutés sur un environnement de validation avant toute déclaration de fin de phase.
+
+---
+
+## Résultats après implémentation — classification finale
+
+| Composant | Décision | Traitement réalisé |
+|---|---|---|
+| `AdminSettingController` | Personnaliser | Conservé comme point d'entrée HTTP ; les lectures et écritures sont déléguées au service central. |
+| Modèle `Setting` | Compléter | Conservé ; cast booléen corrigé, version optimiste ajoutée et cache invalidé pour les écritures internes. |
+| Table `settings` | Conserver / compléter | Aucune table parallèle ; ajout ciblé de `version`. |
+| `SettingHistory` | Compléter | Réutilisé avec motif et type d'événement (`value` / `activation`). |
+| `SettingsSeeder` | Corriger | Les valeurs déjà personnalisées ne sont plus réinitialisées par un seeding répété. |
+| RBAC Phase 3 | Compléter | Permissions de lecture et d'écriture par domaine ; aucune logique RBAC parallèle. |
+| Cache Laravel existant | Corriger | Invalidation par clé connue ; pas de purge globale du cache de l'application. |
+| API publique | Personnaliser | Réponse explicite par liste blanche ; aucun dump de la table `settings`. |
+| Écran Flutter existant | Personnaliser | Quatre domaines, métadonnées serveur, droits, motif, historique, conflit 409 et téléversement du logo. |
+| Repository / provider Flutter | Compléter | Transmission de la version attendue et actualisation après succès ; absence de fallback administratif silencieux après erreur API. |
+| ListingService et FormRequests | Personnaliser | Devises, photos et règles de publication consommées côté serveur. |
+| VisitService / ExpireStaleVisits | Personnaliser | Échéance individuelle figée lors de la création ; repli historique pour les demandes sans échéance. |
+| AdminVisitController | Compléter | Délai indicatif de réponse relié aux statistiques sans transition de statut. |
+
+## Paramètres réellement appliqués
+
+1. Une devise retirée est refusée pour les nouvelles annonces et les changements de devise. Les annonces historiques ne sont ni converties ni réécrites.
+2. Le nombre maximal et le poids des photos sont contrôlés par Laravel lors des uploads ; la réorganisation respecte aussi la limite.
+3. Les règles de publication sont vérifiées par le service métier, pas uniquement par Flutter.
+4. Une demande de visite reçoit son échéance propre. Modifier le paramètre ne recalcule pas les demandes déjà créées.
+5. Le délai indicatif de réponse compte les demandes en attente dépassant le seuil dans les statistiques de supervision ; il ne confirme, ne refuse et n'expire jamais une visite.
+6. Les informations officielles sont exposées par l'API publique via une liste blanche.
+7. Le logo est téléversé par un endpoint dédié ; le chemin de stockage est généré côté serveur. L'endpoint générique de mise à jour ne peut pas recevoir un chemin arbitraire.
+
+## Limites délibérées
+
+Les secrets, clés privées, jetons, mots de passe, durées de session Sanctum, protections d'autorisation et mécanismes de sécurité fondamentaux restent côté serveur.
+
+Les éléments suivants ne sont pas exposés comme paramètres mobiles :
+
+- limites de fréquence techniques, tant qu'une politique sûre et bornée par opération n'est pas définie ;
+- politique de conservation des documents d'identité et journaux, en attente d'une politique documentée et validée au regard des obligations applicables en RDC ;
+- mécanisme de maintenance, car l'audit n'a pas établi de mécanisme administrable existant ;
+- interrupteur global de notifications, car il risquerait de neutraliser des notifications transactionnelles ou d'écraser les préférences individuelles de la Phase 11.
+
+Ces fonctions sont explicitement différées plutôt que simulées par de simples champs d'interface.
+
+Les modifications programmées ne sont pas proposées dans l'interface Phase 13. Les anciennes entrées programmées restent compatibles avec la lecture effective existante ; toute nouvelle programmation nécessitera un contrat, une permission et des tests dédiés.
+
+## Documentation livrée
+
+- `docs/settings/PHASE-13-SETTINGS-CATALOG.md` : catalogue, validations, permissions, exposition, consommateurs, effets, cache et procédure d'ajout.
+- Le présent document : inventaire initial, écarts constatés et décisions finales.
+
+## Validation automatisée
+
+Les workflows GitHub Actions exécutent les migrations MariaDB 10.4, PHPUnit, `flutter analyze` ciblé et `flutter test`. Les résultats doivent être contrôlés sur les derniers commits des deux PR avant fusion ; un ancien résultat vert ne valide pas un commit plus récent.
