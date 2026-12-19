@@ -58,7 +58,7 @@ class AdminSettingController extends Controller
                 ->orderBy('group')
                 ->orderBy('key')
                 ->get()
-                ->reject(fn (Setting $setting) => $this->isSecretKey($setting->key));
+                ->reject(fn (Setting $setting) => $this->isSecretKey($setting->key) || ! $this->canViewSetting($setting));
 
             return response()->json([
                 'success' => true,
@@ -90,7 +90,7 @@ class AdminSettingController extends Controller
                 ->orderBy('group')
                 ->orderBy('key')
                 ->get()
-                ->reject(fn (Setting $setting) => $this->isSecretKey($setting->key));
+                ->reject(fn (Setting $setting) => $this->isSecretKey($setting->key) || ! $this->canViewSetting($setting));
 
             $grouped = [];
             foreach ($settings as $setting) {
@@ -130,6 +130,7 @@ class AdminSettingController extends Controller
                 ], 404);
             }
             if ($this->isSecretKey($setting->key) || ! PlatformSettingRegistry::isEditable($setting->key)) {
+                abort_unless($this->canViewSetting($setting), 403);
                 return response()->json([
                     'success' => false,
                     'message' => 'Paramètre introuvable',
@@ -166,7 +167,7 @@ class AdminSettingController extends Controller
             $settings = Setting::whereIn('key', $groupKeys)
                 ->orderBy('key')
                 ->get()
-                ->reject(fn (Setting $setting) => $this->isSecretKey($setting->key));
+                ->reject(fn (Setting $setting) => $this->isSecretKey($setting->key) || ! $this->canViewSetting($setting));
 
             return response()->json([
                 'success' => true,
@@ -255,7 +256,7 @@ class AdminSettingController extends Controller
                 ->orderBy('group')
                 ->orderBy('key')
                 ->get()
-                ->reject(fn (Setting $setting) => $this->isSecretKey($setting->key));
+                ->reject(fn (Setting $setting) => $this->isSecretKey($setting->key) || ! $this->canViewSetting($setting));
 
             return response()->json([
                 'success' => true,
@@ -467,6 +468,7 @@ class AdminSettingController extends Controller
         $setting = Setting::query()->where('key', $key)->firstOrFail();
         $user = request()->user();
         abort_unless($user && ($user->isAdmin() || $user->hasAnyPermission(['admin.settings.history.view', 'admin.settings.view'])), 403);
+        abort_unless($this->canViewSetting($setting), 403);
         abort_unless(PlatformSettingRegistry::isEditable($setting->key), 404);
 
         return response()->json([
@@ -712,6 +714,22 @@ class AdminSettingController extends Controller
         }
     }
 
+    private function canViewSetting(Setting $setting): bool
+    {
+        $definition = PlatformSettingRegistry::definition($setting->key);
+        if ($definition === null) {
+            return false;
+        }
+
+        $user = request()->user();
+        $permission = $definition['view_permission'] ?? 'admin.settings.view';
+
+        return $user !== null && (
+            $user->isAdmin()
+            || $user->hasAnyPermission([$permission, 'admin.settings.view'])
+        );
+    }
+
     private function assertEditable(Setting $setting): void
     {
         $definition = PlatformSettingRegistry::definition($setting->key);
@@ -779,6 +797,7 @@ class AdminSettingController extends Controller
             'group' => PlatformSettingRegistry::definition($setting->key)['domain'] ?? $setting->group,
             'domain' => PlatformSettingRegistry::definition($setting->key)['domain'] ?? null,
             'permission' => PlatformSettingRegistry::definition($setting->key)['permission'] ?? 'admin.settings.update',
+            'view_permission' => PlatformSettingRegistry::definition($setting->key)['view_permission'] ?? 'admin.settings.view',
             'editable' => PlatformSettingRegistry::isEditable($setting->key),
             'is_sensitive' => false,
             'impact' => PlatformSettingRegistry::definition($setting->key)['impact'] ?? 'controlled',
