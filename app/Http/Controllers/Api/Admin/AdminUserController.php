@@ -488,7 +488,7 @@ class AdminUserController extends Controller
             'role' => ['required', 'string', 'in:owner,tenant'],
         ]);
 
-        abort_if($user->isAdmin(), 409, 'Le profil métier d’un administrateur ne peut pas être modifié par cette opération.');
+        abort_if($user->hasRole(['admin', 'admin_staff']), 409, 'Le profil métier d’un compte administratif ne peut pas être modifié par cette opération.');
 
         $role = Role::query()
             ->where('name', $validated['role'])
@@ -499,7 +499,7 @@ class AdminUserController extends Controller
 
         DB::transaction(function () use ($user, $role, $actor, $oldRoles) {
             $lockedUser = User::query()->lockForUpdate()->findOrFail($user->id);
-            abort_if($lockedUser->isAdmin(), 409, 'Un compte administratif ne peut pas être converti en profil métier.');
+            abort_if($lockedUser->hasRole(['admin', 'admin_staff']), 409, 'Un compte administratif ne peut pas être converti en profil métier.');
 
             $businessRoleIds = $lockedUser->roles()
                 ->whereIn('roles.name', ['owner', 'tenant', 'client', 'seller'])
@@ -1057,11 +1057,8 @@ class AdminUserController extends Controller
             abort(403, 'Le compte administrateur principal est protégé.');
         }
 
-        if (
-            $target->isAdmin()
-            && !$actor->isAdmin()
-        ) {
-            abort(403, 'Vous ne pouvez pas modifier un compte administrateur.');
+        if ($target->hasRole(['admin', 'admin_staff']) && !$actor->isAdmin()) {
+            abort(403, 'Vous ne pouvez pas modifier un compte du personnel administratif.');
         }
     }
 
