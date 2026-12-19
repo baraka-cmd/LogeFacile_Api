@@ -17,22 +17,22 @@ final class PlatformSettingRegistry
         'general' => [
             'label' => 'Général',
             'description' => 'Identité et présentation officielle de LogeFacile.',
-            'permission' => 'admin.settings.update',
+            'permission' => 'admin.settings.general.update',
         ],
         'real_estate' => [
             'label' => 'Immobilier',
             'description' => 'Règles métier des annonces, médias et demandes de visite.',
-            'permission' => 'admin.settings.update',
+            'permission' => 'admin.settings.real_estate.update',
         ],
         'communication' => [
             'label' => 'Communication',
             'description' => 'Coordonnées publiques et liens officiels de contact.',
-            'permission' => 'admin.settings.update',
+            'permission' => 'admin.settings.communication.update',
         ],
         'security' => [
             'label' => 'Sécurité',
             'description' => 'Les protections techniques et secrets restent gérés côté serveur.',
-            'permission' => null,
+            'permission' => 'admin.settings.security.update',
         ],
     ];
 
@@ -74,7 +74,13 @@ final class PlatformSettingRegistry
 
     public static function definition(string $key): ?array
     {
-        return self::DEFINITIONS[$key] ?? null;
+        $definition = self::DEFINITIONS[$key] ?? null;
+        if ($definition === null) {
+            return null;
+        }
+
+        $definition['permission'] = self::DOMAINS[$definition['domain']]['permission'] ?? 'admin.settings.update';
+        return $definition;
     }
 
     public static function isEditable(string $key): bool
