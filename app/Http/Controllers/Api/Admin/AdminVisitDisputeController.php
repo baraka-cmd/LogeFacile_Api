@@ -87,7 +87,7 @@ class AdminVisitDisputeController extends Controller
             'opener', 'subject', 'assignee', 'resolver',
             'messages.sender', 'messages.recipient', 'evidences.submitter', 'events.actor',
         ]);
-        $visitData = (new \\App\\Http\\Resources\\Api\\Admin\\AdminVisitResource($dispute->visit))->resolve(request());
+        $visitData = (new \App\Http\Resources\Api\Admin\AdminVisitResource($dispute->visit))->resolve(request());
         $data = [
             'id' => $dispute->id, 'visit_id' => $dispute->visit_id,
             'category' => $dispute->category, 'description' => $dispute->description,
@@ -150,7 +150,13 @@ class AdminVisitDisputeController extends Controller
 
     public function messages(VisitDispute $dispute): JsonResponse
     {
-        return response()->json(['success' => true, 'data' => $dispute->messages()->with(['sender', 'recipient'])->get()]);
+        return response()->json(['success' => true, 'data' => $dispute->messages()->with(['sender', 'recipient'])->get()->map(fn ($m) => [
+            'id' => $m->id, 'sender_id' => $m->sender_id, 'recipient_id' => $m->recipient_id,
+            'sender_name' => $m->sender?->name, 'recipient_name' => $m->recipient?->name,
+            'message_type' => $m->message_type, 'body' => $m->body,
+            'response_due_at' => $m->response_due_at?->toISOString(),
+            'responded_at' => $m->responded_at?->toISOString(), 'created_at' => $m->created_at?->toISOString(),
+        ])->values()]);
     }
 
     public function requestEvidence(Request $request, VisitDispute $dispute): JsonResponse
@@ -193,6 +199,13 @@ class AdminVisitDisputeController extends Controller
     public function downloadEvidence(VisitDispute $dispute, VisitDisputeEvidence $evidence)
     {
         abort_unless($evidence->dispute_id === $dispute->id, 404);
+        \\App\\Models\\Admin\\SecurityEvent::create([
+            'user_id' => request()->user()->id, 'event_type' => 'admin_visit_dispute_evidence_downloaded',
+            'severity' => 'warning', 'description' => 'Téléchargement d’une preuve de contestation de visite.',
+            'ip_address' => request()->ip(), 'user_agent' => request()->userAgent(),
+            'url' => request()->fullUrl(), 'method' => request()->method(),
+            'metadata' => ['dispute_id' => $dispute->id, 'evidence_id' => $evidence->id], 'created_at' => now(),
+        ]);
         return $this->disputes->download($evidence);
     }
 }
