@@ -67,7 +67,7 @@ class SupportTicketWorkflowService
         if ($oldStatus !== null && $oldStatus !== $ticket->status) {
             try {
                 app(NotificationService::class)->notifySupportTicketStatusChanged($ticket, $oldStatus, $ticket->status);
-            } catch (\\Throwable $notificationException) {
+            } catch (\Throwable $notificationException) {
                 report($notificationException);
             }
         }
@@ -147,7 +147,7 @@ class SupportTicketWorkflowService
         if ($oldStatus !== null && $oldStatus !== $ticket->status) {
             try {
                 app(NotificationService::class)->notifySupportTicketStatusChanged($ticket, $oldStatus, $ticket->status);
-            } catch (\\Throwable $notificationException) {
+            } catch (\Throwable $notificationException) {
                 report($notificationException);
             }
         }
