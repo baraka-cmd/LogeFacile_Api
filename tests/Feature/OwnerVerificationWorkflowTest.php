@@ -318,6 +318,7 @@ class OwnerVerificationWorkflowTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.id', $otherCase->id)
             ->assertJsonPath('data.documents.0.access_available', false);
+        $this->assertNull($this->getJson('/api/v1/admin/owner-verifications/cases/' . $otherCase->id)->json('data.documents.0.original_filename'));
         $this->assertNull($this->getJson('/api/v1/admin/owner-verifications/cases/' . $otherCase->id)->json('data.owner.email'));
     }
 
