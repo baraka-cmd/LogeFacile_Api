@@ -21,6 +21,7 @@ class SupportTicket extends Model
         'user_id',
         'order_id',
         'annonce_id',
+        'visit_id',
         'subject',
         'description',
         'attachment',
@@ -84,6 +85,11 @@ class SupportTicket extends Model
     public function listing(): BelongsTo
     {
         return $this->belongsTo(Listing::class, 'annonce_id');
+    }
+
+    public function visit(): BelongsTo
+    {
+        return $this->belongsTo(Visit::class, 'visit_id');
     }
 
     public function messages(): HasMany
