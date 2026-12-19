@@ -52,6 +52,14 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        RateLimiter::for('owner-verification-actions', function (Request $request) {
+            return Limit::perMinute(30)->by('owner-verification:' . ($request->user()?->getAuthIdentifier() ?? $request->ip()));
+        });
+
+        RateLimiter::for('owner-verification-upload', function (Request $request) {
+            return Limit::perMinute(8)->by('owner-verification-upload:' . ($request->user()?->getAuthIdentifier() ?? $request->ip()));
+        });
+
         RateLimiter::for('auth', function (Request $request) {
             $email = strtolower(trim((string) $request->input('email', '')));
             $credentialKey = hash('sha256', $email . '|' . (string) $request->ip());
