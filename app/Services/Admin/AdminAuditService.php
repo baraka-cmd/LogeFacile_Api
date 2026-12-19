@@ -11,7 +11,7 @@ use Illuminate\Support\Str;
 
 class AdminAuditService
 {
-    private const SENSITIVE_KEY_PATTERN = '/password|secret|token|authorization|credential|email|phone|address|identity|document(?:_number|_path|_content)?|file(?:_path)?|private_key|api[_-]?key/i';
+    private const SENSITIVE_KEY_PATTERN = '/password|secret|token|authorization|credential|email|phone|address|identity|document(?:_number|_path|_content)?|file(?:_path)?|private[_-]?key|api[_-]?key|access[_-]?key|encryption[_-]?key|signing[_-]?key|service[_-]?account/i';
 
     public function record(
         Request $request,
