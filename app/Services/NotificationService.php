@@ -94,6 +94,42 @@ class NotificationService
         }
     }
 
+    public function notifySupportTicketStatusChanged(
+        SupportTicket $ticket,
+        string $previousStatus,
+        string $newStatus,
+    ): void {
+        if ($previousStatus === $newStatus || ! $ticket->user_id) {
+            return;
+        }
+
+        $labels = [
+            'open' => 'ouvert',
+            'pending' => 'en attente de traitement',
+            'in_progress' => 'en cours de traitement',
+            'waiting_user' => 'en attente de votre réponse',
+            'resolved' => 'résolu',
+            'closed' => 'fermé',
+            'reopened' => 'rouvert',
+        ];
+        $label = $labels[$newStatus] ?? $newStatus;
+
+        $this->createOnce(
+            (int) $ticket->user_id,
+            'system',
+            'Mise à jour de votre demande',
+            'Le statut de votre ticket '.$ticket->ticket_number.' est maintenant : '.$label.'.',
+            [
+                'support_ticket_id' => $ticket->id,
+                'previous_status' => $previousStatus,
+                'status' => $newStatus,
+            ],
+            'support-ticket:'.$ticket->id.':status:'.$newStatus.':'.now()->format('YmdHis.u'),
+            'support_ticket',
+            (string) $ticket->id,
+        );
+    }
+
     public function notifyUrgentSupportTicketCreated(SupportTicket $ticket): void
     {
         if ($ticket->priority !== 'urgent') {
