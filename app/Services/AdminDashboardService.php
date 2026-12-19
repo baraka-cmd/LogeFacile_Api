@@ -339,10 +339,10 @@ class AdminDashboardService
         }
 
         $sourceTimezone = (string) config('app.timezone', 'UTC');
-        foreach ($query->select([$column])->whereBetween($column, [
-            $start->setTimezone('UTC')->toDateTimeString(),
-            $end->setTimezone('UTC')->toDateTimeString(),
-        ])->orderBy($column)->cursor() as $row) {
+        foreach ($query->select([$column])
+            ->where($column, '>=', $start->setTimezone('UTC')->toDateTimeString())
+            ->where($column, '<', $end->setTimezone('UTC')->toDateTimeString())
+            ->orderBy($column)->cursor() as $row) {
             $date = CarbonImmutable::parse($row->{$column}, $sourceTimezone)->setTimezone($timezone);
             $key = $granularity === 'month' ? $date->format('Y-m') : $date->format('Y-m-d');
             if (array_key_exists($key, $counts)) {
