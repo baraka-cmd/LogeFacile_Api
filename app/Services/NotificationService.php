@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\Listing;
 use App\Models\ListingFavorite;
 use App\Models\ListingReview;
+use App\Models\VisitDispute;
 use App\Models\Support\Notification;
 use App\Models\User\UserNotificationPreference;
 use Illuminate\Support\Facades\DB;
@@ -132,6 +133,35 @@ class NotificationService
             'review:'.$review->id.':response',
             'listing',
             (string) $listing->id,
+        );
+    }
+
+    public function notifyVisitDisputeUpdate(
+        VisitDispute $dispute,
+        int $userId,
+        string $event,
+        string $title,
+        string $body,
+        array $extraData = [],
+    ): void {
+        if (! $this->notificationsEnabled($userId, 'visit_disputes')) {
+            return;
+        }
+
+        $deduplicationReference = $extraData['message_id']
+            ?? $extraData['evidence_id']
+            ?? $extraData['event_id']
+            ?? $event;
+
+        $this->createOnce(
+            $userId,
+            'system',
+            $title,
+            $body,
+            ['visit_dispute_id' => $dispute->id, 'visit_id' => $dispute->visit_id] + $extraData,
+            'visit-dispute:'.$dispute->id.':'.$event.':'.$deduplicationReference.':'.$userId,
+            'visit_dispute',
+            (string) $dispute->id,
         );
     }
 

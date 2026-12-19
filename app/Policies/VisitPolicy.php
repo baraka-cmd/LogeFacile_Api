@@ -89,6 +89,26 @@ class VisitPolicy
         return $this->complete($user, $visit);
     }
 
+    public function adminViewAny(User $user): bool
+    {
+        return $user->isAdmin() || $user->hasAnyPermission(['admin.visits.view']);
+    }
+
+    public function adminView(User $user, Visit $visit): bool
+    {
+        return $user->isAdmin() || $user->hasAnyPermission(['admin.visits.view_details']);
+    }
+
+    public function adminViewHistory(User $user, Visit $visit): bool
+    {
+        return $user->isAdmin() || $user->hasAnyPermission(['admin.visits.view_history']);
+    }
+
+    public function adminViewSensitiveDetails(User $user, Visit $visit): bool
+    {
+        return $user->isAdmin() || $user->hasAnyPermission(['admin.visits.view_sensitive_details']);
+    }
+
     private function isParticipant(User $user, Visit $visit): bool
     {
         return $user->id === $visit->tenant_id
