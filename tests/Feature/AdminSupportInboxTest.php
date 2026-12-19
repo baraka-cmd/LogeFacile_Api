@@ -404,4 +404,14 @@ class AdminSupportInboxTest extends TestCase
             'target_id' => $this->ticket->id,
         ]);
     }
+
+    public function test_sensitive_contact_fields_are_hidden_without_the_dedicated_permission(): void
+    {
+        Sanctum::actingAs($this->staff);
+
+        $this->getJson('/api/v1/admin/support/tickets/'.$this->ticket->id)
+            ->assertOk()
+            ->assertJsonPath('data.user.email', null)
+            ->assertJsonPath('data.user.phone', null);
+    }
 }
