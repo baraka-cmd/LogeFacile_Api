@@ -168,7 +168,16 @@ class AdminReportService
                 'currently_removed_by_moderation' => (clone $baseListings)->where('moderation_status', 'removed')->count(),
             ],
             'series' => $this->series($created, 'created_at', $start, $end, $tz, $group),
-            'breakdown' => ['neighborhoods' => $neighborhoods, 'property_types' => $types],
+            'breakdown' => [
+                'neighborhoods' => $neighborhoods,
+                'property_types' => $types,
+                'listing_statuses' => (clone $baseListings)->selectRaw('status as label, COUNT(*) as value')
+                    ->groupBy('status')->orderByDesc('value')->get()
+                    ->map(fn ($r) => ['label' => (string) $r->label, 'value' => (int) $r->value])->all(),
+                'moderation_statuses' => (clone $baseListings)->selectRaw('moderation_status as label, COUNT(*) as value')
+                    ->groupBy('moderation_status')->orderByDesc('value')->get()
+                    ->map(fn ($r) => ['label' => (string) $r->label, 'value' => (int) $r->value])->all(),
+            ],
             'unavailable_metrics' => [
                 'withdrawals_in_period' => 'Les transitions historiques de retrait volontaire et d’archivage ne sont pas conservées de façon démontrée.',
                 'moderation_removals_in_period' => 'Le statut courant et moderated_at ne permettent pas de reconstituer toutes les transitions historiques.',
@@ -180,6 +189,8 @@ class AdminReportService
                 'published_at_in_period' => 'Annonces dont le champ published_at se situe dans la période ; ce champ ne prouve pas chaque republication historique.',
                 'currently_published' => 'Instantané des annonces publiées et de modération normale à la génération du rapport.',
                 'currently_available' => 'Annonces publiées et déclarées disponibles au moment du rapport.',
+                'neighborhoods' => 'Répartition des annonces publiées actuellement, regroupées par quartier ; les quartiers vides sont regroupés sous Non renseigné.',
+                'property_types' => 'Répartition des annonces publiées actuellement selon le type de logement enregistré.',
             ],
         ];
     }
