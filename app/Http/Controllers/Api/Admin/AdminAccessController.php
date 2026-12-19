@@ -40,6 +40,7 @@ class AdminAccessController extends Controller
                 'id' => $role->id,
                 'name' => $role->name,
                 'display_name' => $role->display_name,
+                'lock_version' => (int) $role->lock_version,
                 'permissions' => $role->permissions()
                     ->orderBy('permissions.group')
                     ->orderBy('permissions.name')
@@ -56,37 +57,48 @@ class AdminAccessController extends Controller
         $data = $request->validate([
             'permission_names' => ['present', 'array', 'max:50'],
             'permission_names.*' => ['required', 'string', 'distinct', 'in:' . implode(',', AdminPermissionCatalog::assignableNames())],
+            'expected_version' => ['required', 'integer', 'min:1'],
         ]);
 
         $role = Role::query()->where('name', 'admin_staff')->firstOrFail();
-        $permissionIds = Permission::query()
-            ->whereIn('name', $data['permission_names'])
-            ->where('is_active', true)
-            ->pluck('id');
 
-        if ($permissionIds->count() !== count($data['permission_names'])) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Une ou plusieurs permissions sont indisponibles.',
-                'code' => 'INVALID_PERMISSIONS',
-            ], 422);
-        }
+        $result = DB::transaction(function () use ($role, $data, $request): string {
+            $lockedRole = Role::query()
+                ->whereKey($role->id)
+                ->lockForUpdate()
+                ->firstOrFail();
 
-        $oldNames = $role->permissions()->pluck('permissions.name')->all();
-        $preservedPermissionIds = $role->permissions()
+            if ((int) $lockedRole->lock_version !== (int) $data['expected_version']) {
+                return 'stale';
+            }
+
+            $permissionIds = Permission::query()
+                ->whereIn('name', $data['permission_names'])
+                ->where('is_active', true)
+                ->pluck('id');
+
+            if ($permissionIds->count() !== count($data['permission_names'])) {
+                return 'invalid';
+            }
+
+            $oldNames = $lockedRole->permissions()->pluck('permissions.name')->all();
+            $preservedPermissionIds = $lockedRole->permissions()
                 ->where(function ($query) {
                     $query->whereNotIn('permissions.name', AdminPermissionCatalog::assignableNames())
                         ->orWhere('permissions.is_active', false);
                 })
                 ->pluck('permissions.id');
 
-        DB::transaction(function () use ($role, $permissionIds, $preservedPermissionIds, $oldNames, $request) {
             $syncPermissionIds = $permissionIds
                 ->merge($preservedPermissionIds)
                 ->unique()
                 ->values();
-            $role->permissions()->sync($syncPermissionIds);
-            $newNames = $role->permissions()->pluck('permissions.name')->all();
+            $lockedRole->permissions()->sync($syncPermissionIds);
+            $lockedRole->forceFill([
+                'lock_version' => (int) $lockedRole->lock_version + 1,
+            ])->save();
+
+            $newNames = $lockedRole->permissions()->pluck('permissions.name')->all();
 
             AdminLog::create([
                 'user_id' => $request->user()->id,
@@ -94,7 +106,7 @@ class AdminAccessController extends Controller
                 'module' => 'users',
                 'description' => 'Modification des permissions du rôle personnel administratif.',
                 'target_type' => Role::class,
-                'target_id' => (string) $role->id,
+                'target_id' => (string) $lockedRole->id,
                 'old_data' => ['permission_names' => $oldNames],
                 'new_data' => ['permission_names' => $newNames],
                 'ip_address' => $request->ip(),
@@ -103,7 +115,21 @@ class AdminAccessController extends Controller
                 'method' => $request->method(),
                 'is_successful' => true,
             ]);
+
+            return 'updated';
         });
+
+        if ($result === 'stale') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Les accès ont été modifiés par un autre administrateur. Rechargez le rôle avant de réessayer.',
+                'code' => 'STALE_ROLE_VERSION',
+            ], 409);
+        }
+
+        if ($result === 'invalid') {
+            return $this->invalidPermissionsResponse();
+        }
 
         return $this->staffRole();
     }
@@ -181,22 +207,31 @@ class AdminAccessController extends Controller
             return $this->invalidPermissionsResponse();
         }
 
-        $oldData = [
-            'display_name' => $role->display_name,
-            'description' => $role->description,
-            'is_active' => $role->is_active,
-            'permission_names' => $role->permissions()->pluck('permissions.name')->all(),
-        ];
+        $result = DB::transaction(function () use ($role, $data, $permissions, $request): string {
+            $lockedRole = Role::query()
+                ->whereKey($role->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+            $this->assertCustomRole($lockedRole);
 
-        DB::transaction(function () use ($role, $data, $permissions, $request, $oldData) {
-            $preservedPermissionIds = $role->permissions()
+            if ((int) $lockedRole->lock_version !== (int) $data['expected_version']) {
+                return 'stale';
+            }
+
+            $oldData = [
+                'display_name' => $lockedRole->display_name,
+                'description' => $lockedRole->description,
+                'is_active' => $lockedRole->is_active,
+                'permission_names' => $lockedRole->permissions()->pluck('permissions.name')->all(),
+            ];
+            $preservedPermissionIds = $lockedRole->permissions()
                 ->where(function ($query) {
                     $query->whereNotIn('permissions.name', AdminPermissionCatalog::assignableNames())
                         ->orWhere('permissions.is_active', false);
                 })
                 ->pluck('permissions.id');
 
-            $role->update([
+            $lockedRole->update([
                 'display_name' => $data['display_name'],
                 'description' => $data['description'] ?? null,
                 'is_active' => $data['is_active'],
@@ -205,20 +240,33 @@ class AdminAccessController extends Controller
                 ->merge($preservedPermissionIds)
                 ->unique()
                 ->values();
-            $role->permissions()->sync($syncPermissionIds);
-            $newPermissionNames = $role->permissions()->pluck('permissions.name')->all();
+            $lockedRole->permissions()->sync($syncPermissionIds);
+            $lockedRole->forceFill([
+                'lock_version' => (int) $lockedRole->lock_version + 1,
+            ])->save();
+            $newPermissionNames = $lockedRole->permissions()->pluck('permissions.name')->all();
 
-            $this->logAccessChange($request, 'update_admin_role', $role, $oldData, [
+            $this->logAccessChange($request, 'update_admin_role', $lockedRole, $oldData, [
                 'display_name' => $data['display_name'],
                 'description' => $data['description'] ?? null,
                 'is_active' => $data['is_active'],
                 'permission_names' => $newPermissionNames,
             ]);
+
+            return 'updated';
         });
+
+        if ($result === 'stale') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Ce rôle a été modifié par un autre administrateur. Rechargez-le avant de réessayer.',
+                'code' => 'STALE_ROLE_VERSION',
+            ], 409);
+        }
 
         return response()->json([
             'success' => true,
-            'data' => $this->rolePayload($role->fresh()->load('permissions')),
+            'data' => $this->rolePayload(Role::query()->with('permissions')->findOrFail($id)),
         ]);
     }
 
@@ -394,6 +442,7 @@ class AdminAccessController extends Controller
             $rules['slug'] = ['required', 'string', 'alpha_dash', 'max:40'];
         } else {
             $rules['is_active'] = ['required', 'boolean'];
+            $rules['expected_version'] = ['required', 'integer', 'min:1'];
         }
 
         return $request->validate($rules);
@@ -432,6 +481,7 @@ class AdminAccessController extends Controller
         return [
             'id' => $role->id,
             'name' => $role->name,
+            'lock_version' => (int) $role->lock_version,
             'display_name' => $role->display_name,
             'description' => $role->description,
             'is_active' => (bool) $role->is_active,
