@@ -390,4 +390,34 @@ class AdminSettingsCenterTest extends TestCase
         $this->assertTrue($visit->fresh()->expires_at->isFuture());
     }
 
+    public function test_existing_listing_keeps_its_historical_currency_when_that_currency_is_disabled(): void
+    {
+        $ownerRole = Role::firstOrCreate(['name' => 'owner'], ['display_name' => 'Propriétaire', 'is_active' => true]);
+        $owner = User::factory()->create(['is_active' => true]);
+        $owner->roles()->attach($ownerRole);
+        $this->setting('real_estate.allowed_currencies', json_encode(['USD']), 'real_estate', 'json');
+
+        $listing = Listing::create([
+            'owner_id' => $owner->id,
+            'title' => 'Annonce historique',
+            'property_type' => 'house',
+            'neighborhood' => 'Himbi',
+            'monthly_rent' => 300,
+            'currency' => 'CDF',
+            'bedrooms' => 3,
+            'description' => 'Annonce déjà enregistrée avant la désactivation de la devise.',
+            'status' => 'draft',
+            'availability_status' => 'available',
+            'moderation_status' => 'normal',
+        ]);
+
+        $updated = app(ListingService::class)->update($listing, [
+            'title' => 'Annonce historique modifiée',
+            'currency' => 'CDF',
+        ]);
+
+        $this->assertSame('CDF', $updated->currency);
+        $this->assertSame('Annonce historique modifiée', $updated->title);
+    }
+
 }
