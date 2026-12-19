@@ -103,7 +103,9 @@ class SendNotificationCampaignJob implements ShouldQueue
             'completed_at' => now(),
             'last_error' => $campaign->total_recipients === 0
                 ? 'Aucun destinataire admissible au moment du lancement.'
-                : ($notSent > 0 ? 'Certains destinataires ont été exclus ou leur notification a échoué.' : null),
+                : ($pending > 0
+                    ? 'Certaines livraisons restent en attente et nécessitent une reprise.'
+                    : ($notSent > 0 ? 'Certains destinataires ont été exclus ou leur notification a échoué.' : null)),
         ])->save();
     }
 
@@ -195,8 +197,10 @@ class SendNotificationCampaignJob implements ShouldQueue
             ->first();
 
         if ($campaign) {
+            $sentCount = $campaign->deliveries()->where('status', 'sent')->count();
             $campaign->forceFill([
-                'status' => $campaign->sent_count > 0 ? 'partially_sent' : 'failed',
+                'sent_count' => $sentCount,
+                'status' => $sentCount > 0 ? 'partially_sent' : 'failed',
                 'last_error' => 'Le traitement de la campagne a échoué.',
                 'completed_at' => now(),
             ])->save();
