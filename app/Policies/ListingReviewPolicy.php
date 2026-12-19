@@ -10,9 +10,9 @@ class ListingReviewPolicy
 {
     public function viewOwner(User $user, ListingReview $review): Response
     {
-        return $review->tenant_id !== $user->id
+        return $review->listing()->withTrashed()->where('owner_id', $user->id)->exists()
             ? Response::allow()
-            : Response::deny('Vous ne pouvez pas signaler votre propre avis.');
+            : Response::denyAsNotFound();
     }
 
     public function report(User $user, ListingReview $review): Response
@@ -21,9 +21,9 @@ class ListingReviewPolicy
             return Response::deny('Seuls les avis publiés peuvent être signalés.');
         }
 
-        return $review->listing()->withTrashed()->where('owner_id', $user->id)->exists()
+        return $review->tenant_id !== $user->id
             ? Response::allow()
-            : Response::denyAsNotFound();
+            : Response::deny('Vous ne pouvez pas signaler votre propre avis.');
     }
 
     public function viewAdmin(User $user, ListingReview $review): Response
