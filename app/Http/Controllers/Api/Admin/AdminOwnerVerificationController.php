@@ -56,7 +56,7 @@ class AdminOwnerVerificationController extends Controller
             ->when($filters['identity_status'] ?? null, fn (Builder $q, $v) => $q->where('identity_status', $v))
             ->when($filters['authority_status'] ?? null, fn (Builder $q, $v) => $q->where('authority_status', $v))
             ->when($filters['assigned_to'] ?? null, fn (Builder $q, $v) => $q->where('assigned_to', $v))
-            ->when(($filters['unassigned'] ?? false) === true, fn (Builder $q) => $q->whereNull('assigned_to'))
+            ->when(filter_var($filters['unassigned'] ?? false, FILTER_VALIDATE_BOOLEAN), fn (Builder $q) => $q->whereNull('assigned_to'))
             ->when($filters['submitted_from'] ?? null, fn (Builder $q, $v) => $q->whereDate('submitted_at', '>=', $v))
             ->when($filters['submitted_to'] ?? null, fn (Builder $q, $v) => $q->whereDate('submitted_at', '<=', $v))
             ->when($filters['search'] ?? null, function (Builder $q, string $search) {
