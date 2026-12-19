@@ -2,7 +2,7 @@
 
 namespace App\Http\Middleware;
 
-use App\Models\Admin\SecurityEvent;
+use App\Services\Admin\AdminAuditService;
 use App\Support\AdminPermissionCatalog;
 use Closure;
 use Illuminate\Http\Request;
@@ -22,6 +22,8 @@ class CheckAdminPanelAccess
         }
 
         if (!$user->canAccessApplication()) {
+            $this->recordDeniedAccess($request, $request->path(), 'account_inactive');
+
             return response()->json([
                 'success' => false,
                 'message' => 'Votre compte ne dispose plus d’un accès actif.',
@@ -41,10 +43,7 @@ class CheckAdminPanelAccess
 
             $permissions = $this->permissionsFor($path, $method);
             if ($permissions === [] || !AdminPermissionCatalog::containsAll($permissions)) {
-                $this->recordDeniedAccess(
-                    $request,
-                    $user->id,
-                    $path,
+                $this->recordDeniedAccess($request, $path,
                     $permissions === [] ? null : implode('|', $permissions),
                 );
 
@@ -59,7 +58,7 @@ class CheckAdminPanelAccess
         }
 
         if (!$user->hasRole('admin_staff')) {
-            $this->recordDeniedAccess($request, $user->id, $request->path());
+            $this->recordDeniedAccess($request, $request->path());
             return response()->json([
                 'success' => false,
                 'message' => 'Un accès réservé au personnel administratif est requis.',
@@ -68,7 +67,7 @@ class CheckAdminPanelAccess
         }
 
         if (str_starts_with($path, 'access/') || preg_match('#^users/[^/]+/role$#', $path)) {
-            $this->recordDeniedAccess($request, $user->id, $path);
+            $this->recordDeniedAccess($request, $path);
             return response()->json([
                 'success' => false,
                 'message' => 'Cette action est réservée aux administrateurs.',
@@ -83,10 +82,7 @@ class CheckAdminPanelAccess
             || !AdminPermissionCatalog::containsAll($permissions)
             || !$user->hasAnyPermission($permissions)
         ) {
-            $this->recordDeniedAccess(
-                $request,
-                $user->id,
-                $path,
+            $this->recordDeniedAccess($request, $path,
                 $permissions === [] ? null : implode('|', $permissions),
             );
             return response()->json([
@@ -298,6 +294,9 @@ class CheckAdminPanelAccess
                 : 'admin.settings.update';
         }
 
+        if (preg_match('#^audit/logs/\\d+$#', $path) && $method === 'GET') {
+            return 'admin.audit.view';
+        }
         if (preg_match('#^audit/(?:logs|security|technical)$#', $path) && $method === 'GET') {
             return 'admin.audit.view';
         }
@@ -367,22 +366,21 @@ class CheckAdminPanelAccess
         return null;
     }
 
-    private function recordDeniedAccess(Request $request, int $userId, string $path, ?string $permission = null): void
+    private function recordDeniedAccess(Request $request, string $path, ?string $permission = null): void
     {
-        SecurityEvent::create([
-            'user_id' => $userId,
-            'event_type' => 'admin_access_denied',
-            'severity' => 'warning',
-            'description' => 'Accès administratif refusé.',
-            'ip_address' => $request->ip(),
-            'user_agent' => $request->userAgent(),
-            'url' => $request->fullUrl(),
-            'method' => $request->method(),
-            'metadata' => [
-                'path' => $path,
-                'required_permission' => $permission,
-            ],
-            'created_at' => now(),
-        ]);
+        try {
+            app(AdminAuditService::class)->recordSecurityEvent(
+                $request,
+                $request->user(),
+                'admin_access_denied',
+                'warning',
+                'Accès administratif refusé.',
+                ['path' => $path, 'required_permission' => $permission],
+            );
+        } catch (\Throwable $exception) {
+            report($exception);
+        }
     }
+
+
 }

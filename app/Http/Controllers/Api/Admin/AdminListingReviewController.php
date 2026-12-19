@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\ListingReview\ResolveListingReviewReportRequest;
 use App\Models\ListingReviewReport;
+use App\Services\Admin\AdminAuditService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 
@@ -50,12 +51,12 @@ class AdminListingReviewController extends Controller
                 'Ce signalement a déjà été traité.',
             );
             $review = $lockedReport->review()->lockForUpdate()->firstOrFail();
+            $beforeReviewStatus = $review->status;
+            $beforeReportStatus = $lockedReport->status;
 
-            if ($request->validated('decision') === 'hide') {
-                $review->update(['status' => 'hidden']);
-            } else {
-                $review->update(['status' => 'published']);
-            }
+            $review->update([
+                'status' => $request->validated('decision') === 'hide' ? 'hidden' : 'published',
+            ]);
 
             $lockedReport->update([
                 'status' => 'resolved',
@@ -63,14 +64,30 @@ class AdminListingReviewController extends Controller
                 'resolved_at' => now(),
             ]);
 
+            app(AdminAuditService::class)->record(
+                request: $request,
+                actor: $request->user(),
+                action: 'resolve_listing_review_report',
+                module: 'listing_reviews',
+                target: $lockedReport,
+                before: [
+                    'report_status' => $beforeReportStatus,
+                    'review_status' => $beforeReviewStatus,
+                ],
+                after: [
+                    'report_status' => 'resolved',
+                    'review_status' => $review->status,
+                ],
+                reason: $request->validated('admin_note'),
+                description: 'Traitement administratif d’un signalement d’avis immobilier.',
+            );
+
             return [$lockedReport->fresh(), $review->fresh()];
         });
 
         return response()->json([
             'success' => true,
-            'message' => $result[0]->status === 'resolved'
-                ? 'Le signalement a été traité.'
-                : 'Le signalement n’a pas pu être traité.',
+            'message' => 'Le signalement a été traité.',
             'data' => [
                 'report_id' => $result[0]->id,
                 'report_status' => $result[0]->status,

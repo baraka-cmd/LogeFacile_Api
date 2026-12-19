@@ -5,7 +5,7 @@ namespace App\Http\Controllers\Api\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Admin\Setting;
 use App\Models\Admin\SettingHistory;
-use App\Models\Admin\AdminLog;
+use App\Services\Admin\AdminAuditService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -409,8 +409,8 @@ class AdminSettingController extends Controller
                 ->limit(100)
                 ->get()
                 ->map(fn (SettingHistory $history) => [
-                    'old_value' => $history->old_value,
-                    'new_value' => $history->new_value,
+                    'old_value' => $this->auditValue($setting, $history->old_value),
+                    'new_value' => $this->auditValue($setting, $history->new_value),
                     'effective_at' => $history->effective_at?->toIso8601String(),
                     'status' => $history->status,
                     'changed_by' => $history->changedBy?->only(['id', 'name']),
@@ -451,10 +451,15 @@ class AdminSettingController extends Controller
             }
 
             $this->assertEditable($setting);
-            $oldValue = (bool) $setting->is_active;
-            $setting->is_active = true;
-            $setting->save();
-            $this->logActivation($request, $setting, $oldValue);
+            $setting = DB::transaction(function () use ($setting, $request): Setting {
+                $locked = Setting::query()->lockForUpdate()->findOrFail($setting->id);
+                $oldValue = (bool) $locked->is_active;
+                $locked->is_active = true;
+                $locked->save();
+                $this->logActivation($request, $locked, $oldValue);
+
+                return $locked;
+            });
 
             return response()->json([
                 'success' => true,
@@ -490,10 +495,15 @@ class AdminSettingController extends Controller
             }
 
             $this->assertEditable($setting);
-            $oldValue = (bool) $setting->is_active;
-            $setting->is_active = false;
-            $setting->save();
-            $this->logActivation($request, $setting, $oldValue);
+            $setting = DB::transaction(function () use ($setting, $request): Setting {
+                $locked = Setting::query()->lockForUpdate()->findOrFail($setting->id);
+                $oldValue = (bool) $locked->is_active;
+                $locked->is_active = false;
+                $locked->save();
+                $this->logActivation($request, $locked, $oldValue);
+
+                return $locked;
+            });
 
             return response()->json([
                 'success' => true,
@@ -651,7 +661,7 @@ class AdminSettingController extends Controller
     private function assertEditable(Setting $setting): void
     {
         abort_unless(
-            in_array($setting->key, self::EDITABLE_KEYS, true),
+            in_array($setting->key, self::EDITABLE_KEYS, true) && !$this->isSecretKey($setting->key),
             403,
             'Ce paramètre est géré par le système et ne peut pas être modifié ici.'
         );
@@ -659,7 +669,7 @@ class AdminSettingController extends Controller
 
     private function isSecretKey(string $key): bool
     {
-        return preg_match('/password|secret|token|private|api[_-]?key/i', $key) === 1;
+        return preg_match('/password|secret|token|credential|private[_-]?key|api[_-]?key|access[_-]?key|encryption[_-]?key|signing[_-]?key/i', $key) === 1;
     }
 
     private function isValidJson(string $value): bool
@@ -716,6 +726,11 @@ class AdminSettingController extends Controller
         mixed $value,
         ?string $effectiveAt
     ): Setting {
+        $setting = Setting::query()
+            ->whereKey($setting->getKey())
+            ->lockForUpdate()
+            ->firstOrFail();
+
         $serializedValue = is_array($value) || is_object($value)
             ? json_encode($value, JSON_THROW_ON_ERROR)
             : (string) $value;
@@ -745,15 +760,18 @@ class AdminSettingController extends Controller
             $setting->update(['value' => $serializedValue]);
         }
 
-        AdminLog::log(
-            $request->user(),
+        $this->recordSettingAudit(
+            $request,
+            $setting,
             $isScheduled ? 'schedule_setting_update' : 'update_setting',
-            'settings',
+            ['value' => $this->auditValue($setting, $oldValue)],
+            [
+                'value' => $this->auditValue($setting, $serializedValue),
+                'effective_at' => $scheduledAt?->toIso8601String(),
+            ],
             $isScheduled
                 ? 'Modification planifiée du paramètre ' . $setting->key
                 : 'Modification du paramètre ' . $setting->key,
-            ['value' => $oldValue],
-            ['value' => $serializedValue, 'effective_at' => $scheduledAt?->toIso8601String()]
         );
 
         Cache::forget('settings_all');
@@ -764,16 +782,41 @@ class AdminSettingController extends Controller
 
     private function logActivation(Request $request, Setting $setting, bool $oldValue): void
     {
-        AdminLog::log(
-            $request->user(),
+        $this->recordSettingAudit(
+            $request,
+            $setting,
             $setting->is_active ? 'activate_setting' : 'deactivate_setting',
-            'settings',
-            'Modification du statut du paramètre ' . $setting->key,
             ['is_active' => $oldValue],
-            ['is_active' => (bool) $setting->is_active]
+            ['is_active' => (bool) $setting->is_active],
+            'Modification du statut du paramètre ' . $setting->key,
         );
         Cache::forget('settings_all');
         Cache::forget('setting_' . $setting->key);
+    }
+
+    private function recordSettingAudit(
+        Request $request,
+        Setting $setting,
+        string $action,
+        array $before,
+        array $after,
+        string $description
+    ): void {
+        app(AdminAuditService::class)->record(
+            request: $request,
+            actor: $request->user(),
+            action: $action,
+            module: 'settings',
+            target: $setting,
+            before: $before,
+            after: $after,
+            description: $description,
+        );
+    }
+
+    private function auditValue(Setting $setting, mixed $value): mixed
+    {
+        return $this->isSecretKey($setting->key) ? '[masqué]' : $value;
     }
 
     /**
@@ -784,7 +827,7 @@ class AdminSettingController extends Controller
         return [
             'id' => $setting->id,
             'key' => $setting->key,
-            'value' => $setting->value,
+            'value' => $this->auditValue($setting, $setting->value),
             'group' => $setting->group,
             'type' => $setting->type,
             'description' => $setting->description,

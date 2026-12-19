@@ -6,7 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Models\User\UserProfile;
 use App\Models\User\Role;
-use App\Models\Admin\AdminLog;
+use App\Services\Admin\AdminAuditService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -429,6 +429,13 @@ class AdminUserController extends Controller
             }
 
             if (
+                array_key_exists('is_active', $validated)
+                && (bool) $validated['is_active'] !== (bool) $user->is_active
+            ) {
+                abort(409, 'Utilisez l’action dédiée pour activer ou désactiver un compte.');
+            }
+
+            if (
                 isset($validated['is_active'])
                 && $user->account_status !== 'active'
                 && $validated['is_active']
@@ -564,28 +571,16 @@ class AdminUserController extends Controller
     public function destroy($id)
     {
         try {
-            $user = User::find($id);
-
-            if (!$user) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Utilisateur introuvable',
-                ], 404);
-            }
-
-            // Empêcher la suppression de soi-même
-            if (auth()->id() === $user->id) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Vous ne pouvez pas supprimer votre propre compte',
-                ], 422);
-            }
-
             $actor = request()->user();
-            $this->assertCanManageAdminTarget($actor, $user);
-            $this->assertAdminRemainsOperational($user);
 
-            DB::transaction(function () use ($user, $actor) {
+            DB::transaction(function () use ($id, $actor): void {
+                $this->lockAdminRoleForGovernance();
+                $user = User::query()->lockForUpdate()->findOrFail($id);
+
+                abort_if($actor->is($user), 422, 'Vous ne pouvez pas supprimer votre propre compte.');
+                $this->assertCanManageAdminTarget($actor, $user);
+                $this->assertAdminRemainsOperational($user);
+
                 $oldStatus = $user->account_status;
                 $this->revokeUserTokens($user);
                 $user->update([
@@ -602,10 +597,10 @@ class AdminUserController extends Controller
                 'success' => true,
                 'message' => 'Utilisateur supprimé avec succès',
             ], 200);
-
         } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
             throw $e;
         } catch (\Exception $e) {
+            report($e);
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de la suppression de l\'utilisateur',
@@ -613,11 +608,8 @@ class AdminUserController extends Controller
         }
     }
 
-    /**
-     * Restaurer un utilisateur supprimé.
-     *
-     * Endpoint : POST /api/v1/admin/users/{id}/restore
-     */
+
+
     public function restore($id)
     {
         try {
@@ -792,39 +784,52 @@ class AdminUserController extends Controller
      *
      * Endpoint : POST /api/v1/admin/users/{id}/deactivate
      */
-    public function deactivate($id)
+    public function deactivate(Request $request, $id)
     {
         try {
-            $user = User::find($id);
+            $data = $request->validate([
+                'reason' => ['nullable', 'string', 'min:5', 'max:1000'],
+            ]);
+            $actor = $request->user();
 
-            if (!$user) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Utilisateur introuvable',
-                ], 404);
-            }
+            $user = DB::transaction(function () use ($id, $actor, $data): User {
+                $this->lockAdminRoleForGovernance();
+                $user = User::query()->lockForUpdate()->findOrFail($id);
+                $this->assertCanManageAdminTarget($actor, $user);
+                $this->assertAdminRemainsOperational($user);
+                abort_if($actor->is($user), 422, 'Vous ne pouvez pas désactiver votre propre compte.');
+                abort_if(
+                    !$user->is_active && $user->account_status === 'deactivated',
+                    409,
+                    'Ce compte est déjà désactivé.',
+                );
 
-            $this->assertCanManageAdminTarget(request()->user(), $user);
-            $this->assertAdminRemainsOperational($user);
-            abort_if($user->id === request()->user()->id, 422, 'Vous ne pouvez pas désactiver votre propre compte.');
-            $oldStatus = $user->account_status;
-            $user->is_active = false;
-            $user->account_status = 'deactivated';
-            $user->save();
-            $this->revokeUserTokens($user);
-            $this->logUserAction(request()->user(), 'deactivate_user', $user, [
-                'account_status' => $oldStatus,
-            ], ['account_status' => 'deactivated']);
+                $oldStatus = $user->account_status;
+                $reason = trim((string) ($data['reason'] ?? ''));
+                $user->update([
+                    'is_active' => false,
+                    'account_status' => 'deactivated',
+                ]);
+                $this->revokeUserTokens($user);
+                $this->logUserAction($actor, 'deactivate_user', $user, [
+                    'account_status' => $oldStatus,
+                ], [
+                    'account_status' => 'deactivated',
+                    'reason' => $reason !== '' ? $reason : 'Désactivation administrative.',
+                ]);
+
+                return $user->fresh(['roles', 'profile']);
+            });
 
             return response()->json([
                 'success' => true,
                 'message' => 'Utilisateur désactivé',
                 'data' => $this->formatUser($user),
             ], 200);
-
         } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
             throw $e;
         } catch (\Exception $e) {
+            report($e);
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de la désactivation',
@@ -832,45 +837,54 @@ class AdminUserController extends Controller
         }
     }
 
+
+
     public function suspend(Request $request, $id)
     {
-        $user = User::findOrFail($id);
-        $this->assertCanManageAdminTarget($request->user(), $user);
-        $this->assertAdminRemainsOperational($user);
-        abort_if($user->id === $request->user()->id, 422, 'Vous ne pouvez pas suspendre votre propre compte.');
-
         $data = $request->validate([
             'reason' => ['required', 'string', 'min:5', 'max:1000'],
             'duration_days' => ['required', 'integer', 'min:1', 'max:365'],
         ]);
+        $actor = $request->user();
 
-        if ($user->account_status === 'banned') {
-            abort(409, 'Un compte banni ne peut pas être suspendu.');
-        }
+        $user = DB::transaction(function () use ($id, $actor, $data): User {
+            $this->lockAdminRoleForGovernance();
+            $user = User::query()->lockForUpdate()->findOrFail($id);
+            $this->assertCanManageAdminTarget($actor, $user);
+            $this->assertAdminRemainsOperational($user);
+            abort_if($actor->is($user), 422, 'Vous ne pouvez pas suspendre votre propre compte.');
+            abort_if($user->account_status === 'banned', 409, 'Un compte banni ne peut pas être suspendu.');
+            abort_if($user->account_status === 'suspended', 409, 'Ce compte est déjà suspendu.');
 
-        $oldStatus = $user->account_status;
-        $user->update([
-            'is_active' => false,
-            'account_status' => 'suspended',
-            'suspended_at' => now(),
-            'suspension_ends_at' => now()->addDays($data['duration_days']),
-            'suspension_reason' => trim($data['reason']),
-        ]);
-        $this->revokeUserTokens($user);
-        $this->logUserAction($request->user(), 'suspend_user', $user, [
-            'account_status' => $oldStatus,
-        ], [
-            'account_status' => 'suspended',
-            'reason' => trim($data['reason']),
-            'suspension_ends_at' => $user->suspension_ends_at?->toIso8601String(),
-        ]);
+            $oldStatus = $user->account_status;
+            $reason = trim($data['reason']);
+            $user->update([
+                'is_active' => false,
+                'account_status' => 'suspended',
+                'suspended_at' => now(),
+                'suspension_ends_at' => now()->addDays($data['duration_days']),
+                'suspension_reason' => $reason,
+            ]);
+            $this->revokeUserTokens($user);
+            $this->logUserAction($actor, 'suspend_user', $user, [
+                'account_status' => $oldStatus,
+            ], [
+                'account_status' => 'suspended',
+                'reason' => $reason,
+                'suspension_ends_at' => $user->suspension_ends_at?->toIso8601String(),
+            ]);
+
+            return $user->fresh(['roles', 'profile']);
+        });
 
         return response()->json([
             'success' => true,
             'message' => 'Utilisateur suspendu temporairement.',
-            'data' => $this->formatUser($user->load('roles', 'profile')),
+            'data' => $this->formatUser($user),
         ]);
     }
+
+
 
     public function unsuspend(Request $request, $id)
     {
@@ -900,40 +914,50 @@ class AdminUserController extends Controller
 
     public function ban(Request $request, $id)
     {
-        $user = User::findOrFail($id);
-        $this->assertCanManageAdminTarget($request->user(), $user);
-        $this->assertAdminRemainsOperational($user);
-        abort_if($user->id === $request->user()->id, 422, 'Vous ne pouvez pas bannir votre propre compte.');
-
         $data = $request->validate([
             'reason' => ['required', 'string', 'min:5', 'max:1000'],
         ]);
+        $actor = $request->user();
 
-        $oldStatus = $user->account_status;
-        $user->update([
-            'is_active' => false,
-            'account_status' => 'banned',
-            'banned_at' => now(),
-            'ban_reason' => trim($data['reason']),
-            'banned_by' => $request->user()->id,
-            'suspended_at' => null,
-            'suspension_ends_at' => null,
-            'suspension_reason' => null,
-        ]);
-        $this->revokeUserTokens($user);
-        $this->logUserAction($request->user(), 'ban_user', $user, [
-            'account_status' => $oldStatus,
-        ], [
-            'account_status' => 'banned',
-            'reason' => trim($data['reason']),
-        ]);
+        $user = DB::transaction(function () use ($id, $actor, $data): User {
+            $this->lockAdminRoleForGovernance();
+            $user = User::query()->lockForUpdate()->findOrFail($id);
+            $this->assertCanManageAdminTarget($actor, $user);
+            $this->assertAdminRemainsOperational($user);
+            abort_if($actor->is($user), 422, 'Vous ne pouvez pas bannir votre propre compte.');
+            abort_if($user->account_status === 'banned', 409, 'Ce compte est déjà banni.');
+
+            $oldStatus = $user->account_status;
+            $reason = trim($data['reason']);
+            $user->update([
+                'is_active' => false,
+                'account_status' => 'banned',
+                'banned_at' => now(),
+                'ban_reason' => $reason,
+                'banned_by' => $actor->id,
+                'suspended_at' => null,
+                'suspension_ends_at' => null,
+                'suspension_reason' => null,
+            ]);
+            $this->revokeUserTokens($user);
+            $this->logUserAction($actor, 'ban_user', $user, [
+                'account_status' => $oldStatus,
+            ], [
+                'account_status' => 'banned',
+                'reason' => $reason,
+            ]);
+
+            return $user->fresh(['roles', 'profile']);
+        });
 
         return response()->json([
             'success' => true,
             'message' => 'Utilisateur banni.',
-            'data' => $this->formatUser($user->load('roles', 'profile')),
+            'data' => $this->formatUser($user),
         ]);
     }
+
+
 
     public function unban(Request $request, $id)
     {
@@ -1311,11 +1335,19 @@ private function formatUserDetailed(User $user): array
         }
 
         if (
-            $target->isAdmin()
+            ($target->isAdmin() || $target->hasRole('admin_staff'))
             && !$actor->isAdmin()
         ) {
-            abort(403, 'Vous ne pouvez pas modifier un compte administrateur.');
+            abort(403, 'Vous ne pouvez pas modifier un compte du personnel administratif.');
         }
+    }
+
+    private function lockAdminRoleForGovernance(): void
+    {
+        Role::query()
+            ->where('name', 'admin')
+            ->lockForUpdate()
+            ->first();
     }
 
     private function assertAdminRemainsOperational(User $target): void
@@ -1362,20 +1394,17 @@ private function formatUserDetailed(User $user): array
         ?array $oldData,
         ?array $newData
     ): void {
-        AdminLog::create([
-            'user_id' => $actor->id,
-            'action' => $action,
-            'module' => 'users',
-            'description' => 'Action administrative sur un compte utilisateur.',
-            'target_type' => User::class,
-            'target_id' => (string) $target->id,
-            'old_data' => $oldData,
-            'new_data' => $newData,
-            'ip_address' => request()->ip(),
-            'user_agent' => request()->userAgent(),
-            'url' => request()->fullUrl(),
-            'method' => request()->method(),
-            'is_successful' => true,
-        ]);
+        $reason = is_string($newData['reason'] ?? null) ? $newData['reason'] : null;
+        app(AdminAuditService::class)->record(
+            request: request(),
+            actor: $actor,
+            action: $action,
+            module: 'users',
+            target: $target,
+            before: $oldData,
+            after: $newData,
+            reason: $reason,
+            description: 'Action administrative sur un compte utilisateur.',
+        );
     }
 }
