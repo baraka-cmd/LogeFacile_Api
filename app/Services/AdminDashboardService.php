@@ -262,6 +262,7 @@ class AdminDashboardService
         $unavailableMetrics = [];
         if ($canUsers) {
             $unavailableMetrics['owners_pending_verification'] = 'owner_verification_workflow_not_available';
+            $unavailableMetrics['account_suspension_history'] = 'account_suspension_history_not_available';
         }
         if ($canVisits) {
             $unavailableMetrics['visits_disputed'] = 'visit_dispute_workflow_not_available';
@@ -271,6 +272,7 @@ class AdminDashboardService
         }
         if ($canListings) {
             $unavailableMetrics['available_homes_historical'] = 'listing_availability_history_not_available';
+            $unavailableMetrics['listing_publication_history'] = 'listing_published_at_is_not_a_complete_publication_event_log';
         }
         if ($canReviews) {
             $unavailableMetrics['review_publication_history'] = 'review_published_at_not_available';
