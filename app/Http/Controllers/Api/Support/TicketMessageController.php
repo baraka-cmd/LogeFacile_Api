@@ -100,7 +100,7 @@ class TicketMessageController extends Controller
 
             try {
                 app(NotificationService::class)->notifySupportTicketRequesterReply($message);
-            } catch (\\Throwable $notificationException) {
+            } catch (\Throwable $notificationException) {
                 report($notificationException);
             }
 
