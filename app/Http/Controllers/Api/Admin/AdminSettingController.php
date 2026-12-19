@@ -758,11 +758,23 @@ class AdminSettingController extends Controller
 
         $user = request()->user();
         $permission = $definition['permission'] ?? 'admin.settings.update';
-        abort_unless(
-            $user && ($user->isAdmin() || $user->hasAnyPermission([$permission, 'admin.settings.update'])),
-            403,
-            'Vous ne disposez pas de la permission nécessaire pour ce domaine.',
+        $authorized = $user && (
+            $user->isAdmin()
+            || $user->hasAnyPermission([$permission, 'admin.settings.update'])
         );
+        if (! $authorized) {
+            if ($user) {
+                AdminLog::log(
+                    $user,
+                    'denied_setting_update',
+                    'settings',
+                    'Tentative de modification non autorisée du paramètre '.$setting->key,
+                    null,
+                    ['key' => $setting->key, 'required_permission' => $permission],
+                );
+            }
+            abort(403, 'Vous ne disposez pas de la permission nécessaire pour ce domaine.');
+        }
     }
 
     private function isSecretKey(string $key): bool
