@@ -325,7 +325,7 @@ class AdminSettingsCenterTest extends TestCase
                 'currency' => 'CDF',
             ], $owner->id);
             $this->fail('La devise désactivée aurait dû être refusée.');
-        } catch (\\Illuminate\\Validation\\ValidationException $exception) {
+        } catch (\Illuminate\Validation\ValidationException $exception) {
             $this->assertArrayHasKey('currency', $exception->errors());
         }
 
