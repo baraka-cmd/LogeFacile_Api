@@ -116,6 +116,53 @@ class AdminVisitSupervisionTest extends TestCase
         $this->getJson('/api/v1/visit-disputes/'.$disputeId)->assertForbidden();
     }
 
+    public function test_admin_dispute_messages_require_the_dispute_view_permission(): void
+    {
+        $dispute = VisitDispute::create([
+            'visit_id' => $this->visit->id,
+            'opened_by' => $this->tenant->id,
+            'subject_type' => 'participant',
+            'subject_user_id' => $this->owner->id,
+            'category' => 'completion_contested',
+            'description' => 'La déclaration de fin de visite est contestée.',
+            'status' => 'open',
+        ]);
+
+        Sanctum::actingAs($this->staff(['admin.visits.view_details']));
+        $this->getJson('/api/v1/admin/visit-disputes/'.$dispute->id.'/messages')
+            ->assertForbidden();
+
+        Sanctum::actingAs($this->staff(['admin.visit_disputes.view']));
+        $this->getJson('/api/v1/admin/visit-disputes/'.$dispute->id.'/messages')
+            ->assertOk()
+            ->assertJsonPath('data', []);
+    }
+
+    public function test_has_dispute_filter_includes_resolved_disputes(): void
+    {
+        VisitDispute::create([
+            'visit_id' => $this->visit->id,
+            'opened_by' => $this->tenant->id,
+            'subject_type' => 'participant',
+            'subject_user_id' => $this->owner->id,
+            'category' => 'completion_contested',
+            'description' => 'La déclaration de fin de visite est contestée.',
+            'status' => 'resolved',
+            'resolution_type' => 'insufficient_evidence',
+            'resolution_reason' => 'Les éléments sont insuffisants.',
+            'resolved_by' => $this->owner->id,
+            'resolved_at' => now(),
+        ]);
+
+        Sanctum::actingAs($this->staff(['admin.visits.view']));
+        $this->getJson('/api/v1/admin/visits?has_dispute=1')
+            ->assertOk()
+            ->assertJsonPath('pagination.total', 1);
+        $this->getJson('/api/v1/admin/visits?has_dispute=0')
+            ->assertOk()
+            ->assertJsonPath('pagination.total', 0);
+    }
+
     public function test_resolution_is_audited_and_never_rewrites_the_visit_history(): void
     {
         $dispute = VisitDispute::create([
