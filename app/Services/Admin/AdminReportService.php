@@ -62,6 +62,9 @@ class AdminReportService
         $registrations = User::query()->where('created_at', '>=', $from)->where('created_at', '<', $to);
         if (($f['role'] ?? null) === 'owner') $registrations->whereHas('roles', fn (Builder $q) => $q->where('roles.name', 'owner')->where('roles.is_active', true));
         if (($f['role'] ?? null) === 'tenant') $registrations->whereHas('roles', fn (Builder $q) => $q->where('roles.name', 'tenant')->where('roles.is_active', true));
+        if (($f['status'] ?? null) === 'active') $registrations->where('is_active', true)->where(fn (Builder $q) => $q->where('account_status', 'active')->orWhereNull('account_status'));
+        if (($f['status'] ?? null) === 'suspended') $registrations->where(fn (Builder $q) => $q->where('account_status', 'suspended')->orWhereNotNull('suspended_at'));
+        if (($f['status'] ?? null) === 'banned') $registrations->where(fn (Builder $q) => $q->where('account_status', 'banned')->orWhereNotNull('banned_at'));
 
         return [
             'summary' => [
@@ -71,10 +74,14 @@ class AdminReportService
                 'tenant_accounts' => $tenants()->count(),
                 'authorized_accounts' => User::query()->where('is_active', true)
                     ->where(fn (Builder $q) => $q->where('account_status', 'active')->orWhereNull('account_status'))->count(),
-                'currently_suspended_accounts' => User::query()->where('account_status', 'suspended')->count(),
+                'currently_suspended_accounts' => User::query()->where(fn (Builder $q) => $q->where('account_status', 'suspended')->orWhereNotNull('suspended_at'))->count(),
+                'currently_banned_accounts' => User::query()->where(fn (Builder $q) => $q->where('account_status', 'banned')->orWhereNotNull('banned_at'))->count(),
             ],
             'series' => $this->series($registrations, 'created_at', $start, $end, $tz, $group),
             'breakdown' => [
+                'account_states' => User::query()->selectRaw("CASE WHEN banned_at IS NOT NULL OR account_status = 'banned' THEN 'Bannis' WHEN suspended_at IS NOT NULL OR account_status = 'suspended' THEN 'Suspendus' WHEN is_active = 1 AND (account_status = 'active' OR account_status IS NULL) THEN 'Autorisés' ELSE 'Autres' END as label, COUNT(*) as value")
+                    ->groupByRaw("CASE WHEN banned_at IS NOT NULL OR account_status = 'banned' THEN 'Bannis' WHEN suspended_at IS NOT NULL OR account_status = 'suspended' THEN 'Suspendus' WHEN is_active = 1 AND (account_status = 'active' OR account_status IS NULL) THEN 'Autorisés' ELSE 'Autres' END")
+                    ->get()->map(fn ($r) => ['label' => (string) $r->label, 'value' => (int) $r->value])->all(),
                 'roles' => [
                     ['label' => 'Propriétaires', 'value' => $owners()->count()],
                     ['label' => 'Locataires', 'value' => $tenants()->count()],
@@ -328,8 +335,8 @@ class AdminReportService
 
     private function userRows(array $f, string $from, string $to, int $page, int $perPage)
     {
-        $query = User::query()->with('roles:id,name')
-            ->select(['id', 'account_status', 'is_active', 'created_at'])
+        $query = User::query()->with(['roles' => fn (Builder $q) => $q->where('roles.is_active', true)->select(['roles.id', 'roles.name'])])
+            ->select(['id', 'account_status', 'is_active', 'suspended_at', 'banned_at', 'created_at'])
             ->where('created_at', '>=', $from)->where('created_at', '<', $to);
         if (($f['role'] ?? null) === 'owner') $query->whereHas('roles', fn (Builder $q) => $q->where('roles.name', 'owner')->where('roles.is_active', true));
         if (($f['role'] ?? null) === 'tenant') $query->whereHas('roles', fn (Builder $q) => $q->where('roles.name', 'tenant')->where('roles.is_active', true));
@@ -340,6 +347,8 @@ class AdminReportService
                 'roles' => $user->roles->pluck('name')->values()->all(),
                 'account_status' => $user->account_status,
                 'is_active' => (bool) $user->is_active,
+                'is_suspended' => $user->account_status === 'suspended' || $user->suspended_at !== null,
+                'is_banned' => $user->account_status === 'banned' || $user->banned_at !== null,
                 'created_at' => $user->created_at?->toIso8601String(),
             ]);
     }
