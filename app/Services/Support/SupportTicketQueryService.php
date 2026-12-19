@@ -67,7 +67,7 @@ class SupportTicketQueryService
     public function paginate(array $filters): LengthAwarePaginator
     {
         $query = SupportTicket::query()
-            ->with(['user.profile', 'listing.image', 'visit.listing', 'visit.tenant.profile', 'visit.owner.profile', 'assignedAgent.profile', 'latestMessage.user.profile'])
+            ->with(['user.profile', 'listing.image', 'listing.owner.profile', 'visit.listing', 'visit.tenant.profile', 'visit.owner.profile', 'assignedAgent.profile', 'latestMessage.user.profile'])
             ->withCount([
                 'messages',
                 'messages as unread_user_messages_count' => fn ($messages) => $messages
