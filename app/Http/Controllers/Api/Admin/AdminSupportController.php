@@ -333,6 +333,15 @@ class AdminSupportController extends Controller
             return response()->json(['success' => false, 'message' => 'Pièce jointe introuvable.'], Response::HTTP_NOT_FOUND);
         }
 
+        $this->logTicketAction(
+            auth()->user(),
+            $ticket,
+            'view_support_ticket_attachment',
+            'Consultation de la pièce jointe initiale du ticket '.$ticket->ticket_number,
+            null,
+            ['attachment_kind' => 'ticket_initial'],
+        );
+
         return response()->file(Storage::disk('local')->path($ticket->attachment), [
             'X-Content-Type-Options' => 'nosniff',
             'Content-Disposition' => 'inline',
@@ -347,6 +356,15 @@ class AdminSupportController extends Controller
         if (! $message->attachment || ! Storage::disk('local')->exists($message->attachment)) {
             return response()->json(['success' => false, 'message' => 'Pièce jointe introuvable.'], Response::HTTP_NOT_FOUND);
         }
+
+        $this->logTicketAction(
+            auth()->user(),
+            $ticket,
+            'view_support_ticket_attachment',
+            'Consultation d’une pièce jointe du ticket '.$ticket->ticket_number,
+            null,
+            ['attachment_kind' => 'message', 'message_id' => $message->id],
+        );
 
         return response()->file(Storage::disk('local')->path($message->attachment), [
             'X-Content-Type-Options' => 'nosniff',
