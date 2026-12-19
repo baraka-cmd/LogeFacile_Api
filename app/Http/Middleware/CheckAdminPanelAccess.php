@@ -58,8 +58,21 @@ class CheckAdminPanelAccess
         if (
             $permissions === []
             || !AdminPermissionCatalog::containsAll($permissions)
-            || !$user->hasAnyPermission($permissions)
         ) {
+            $this->recordDeniedAccess(
+                $request,
+                $user->id,
+                $path,
+                $permissions === [] ? null : implode('|', $permissions),
+            );
+            return response()->json([
+                'success' => false,
+                'message' => 'Vous ne disposez pas de la permission nécessaire.',
+                'code' => 'FORBIDDEN',
+            ], Response::HTTP_FORBIDDEN);
+        }
+
+        if (!$user->isAdmin() && !$user->hasAnyPermission($permissions)) {
             $this->recordDeniedAccess(
                 $request,
                 $user->id,
