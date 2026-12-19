@@ -386,6 +386,67 @@ class AdminVisitSupervisionTest extends TestCase
         ]);
     }
 
+    public function test_dispute_message_content_cannot_be_rewritten_or_deleted(): void
+    {
+        $dispute = VisitDispute::create([
+            'visit_id' => $this->visit->id,
+            'opened_by' => $this->tenant->id,
+            'subject_type' => 'participant',
+            'subject_user_id' => $this->owner->id,
+            'category' => 'other',
+            'description' => 'Un incident est signalé.',
+            'status' => 'open',
+        ]);
+        $message = VisitDisputeMessage::create([
+            'dispute_id' => $dispute->id,
+            'sender_id' => $this->tenant->id,
+            'recipient_id' => $this->owner->id,
+            'message_type' => 'request',
+            'visibility' => 'recipient',
+            'body' => 'Description initiale non modifiable.',
+            'created_at' => now(),
+        ]);
+
+        try {
+            $message->update(['body' => 'Contenu remplacé.']);
+            $this->fail('Le contenu d’un message ne doit pas être modifiable.');
+        } catch (\\LogicException) {
+            $this->assertDatabaseHas('visit_dispute_messages', [
+                'id' => $message->id,
+                'body' => 'Description initiale non modifiable.',
+            ]);
+        }
+
+        $this->expectException(\\LogicException::class);
+        $message->delete();
+    }
+
+    public function test_evidence_metadata_cannot_be_modified_or_deleted(): void
+    {
+        $dispute = VisitDispute::create([
+            'visit_id' => $this->visit->id,
+            'opened_by' => $this->tenant->id,
+            'subject_type' => 'participant',
+            'subject_user_id' => $this->owner->id,
+            'category' => 'other',
+            'description' => 'Une preuve est conservée.',
+            'status' => 'open',
+        ]);
+        $evidence = \\App\\Models\\VisitDisputeEvidence::create([
+            'dispute_id' => $dispute->id,
+            'submitted_by' => $this->tenant->id,
+            'storage_disk' => 'local',
+            'storage_path' => 'visit-disputes/test/proof.pdf',
+            'original_name' => 'proof.pdf',
+            'mime_type' => 'application/pdf',
+            'size' => 1024,
+            'created_at' => now(),
+        ]);
+
+        $this->expectException(\\LogicException::class);
+        $evidence->delete();
+    }
+
     public function test_dispute_event_history_is_append_only(): void
     {
         $dispute = VisitDispute::create([
