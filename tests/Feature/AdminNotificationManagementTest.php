@@ -500,7 +500,16 @@ class AdminNotificationManagementTest extends TestCase
 
             return $permission->id;
         });
-        $staffRole->permissions()->sync($permissionIds);
+        // Keep the system admin_staff role shared, but isolate each fixture's
+        // permissions so creating another staff member cannot mutate the first one.
+        $permissionRole = Role::create([
+            'name' => 'admin_staff_test_' . uniqid(),
+            'display_name' => 'Personnel test permissions',
+            'level' => 80,
+            'is_active' => true,
+            'is_system' => true,
+        ]);
+        $permissionRole->permissions()->sync($permissionIds);
         $staff = User::create([
             'name' => 'Personnel test',
             'email' => uniqid('campaign-staff-', true) . '@shoppro.test',
@@ -508,7 +517,7 @@ class AdminNotificationManagementTest extends TestCase
             'is_active' => true,
             'account_status' => 'active',
         ]);
-        $staff->roles()->attach($staffRole->id);
+        $staff->roles()->attach([$staffRole->id, $permissionRole->id]);
 
         return $staff;
     }
