@@ -199,7 +199,7 @@ class AdminVisitDisputeController extends Controller
     public function downloadEvidence(VisitDispute $dispute, VisitDisputeEvidence $evidence)
     {
         abort_unless($evidence->dispute_id === $dispute->id, 404);
-        \\App\\Models\\Admin\\SecurityEvent::create([
+        SecurityEvent::create([
             'user_id' => request()->user()->id, 'event_type' => 'admin_visit_dispute_evidence_downloaded',
             'severity' => 'warning', 'description' => 'Téléchargement d’une preuve de contestation de visite.',
             'ip_address' => request()->ip(), 'user_agent' => request()->userAgent(),
