@@ -44,14 +44,7 @@ class AdminReportService
             $previousEnd = $start;
             $previousFromUtc = $previousStart->setTimezone('UTC')->toDateTimeString();
             $previousToUtc = $previousEnd->setTimezone('UTC')->toDateTimeString();
-            $previous = match ($domain) {
-                'users' => $this->users($filters, $previousStart, $previousEnd, $previousFromUtc, $previousToUtc, $timezone, $groupBy),
-                'listings' => $this->listings($filters, $previousStart, $previousEnd, $previousFromUtc, $previousToUtc, $timezone, $groupBy),
-                'visits' => $this->visits($filters, $previousStart, $previousEnd, $previousFromUtc, $previousToUtc, $timezone, $groupBy),
-                'reviews' => $this->reviews($filters, $previousStart, $previousEnd, $previousFromUtc, $previousToUtc, $timezone, $groupBy),
-                'support' => $this->support($filters, $previousStart, $previousEnd, $previousFromUtc, $previousToUtc, $timezone, $groupBy),
-                default => abort(404),
-            };
+            $previousSummary = $this->comparisonSummary($domain, $filters, $previousFromUtc, $previousToUtc);
             $comparisonKeys = [
                 'users' => ['registrations'],
                 'listings' => ['created', 'published_at_in_period'],
@@ -62,7 +55,7 @@ class AdminReportService
             $comparisonMetrics = [];
             foreach ($comparisonKeys as $key) {
                 $currentValue = (int) ($result['summary'][$key] ?? 0);
-                $previousValue = (int) ($previous['summary'][$key] ?? 0);
+                $previousValue = (int) ($previousSummary[$key] ?? 0);
                 $comparisonMetrics[$key] = [
                     'current' => $currentValue,
                     'previous' => $previousValue,
@@ -361,6 +354,101 @@ class AdminReportService
         ];
     }
 
+
+
+    private function comparisonSummary(string $domain, array $f, string $from, string $to): array
+    {
+        if ($domain === 'users') {
+            $query = User::query()->where('created_at', '>=', $from)->where('created_at', '<', $to);
+            if (($f['role'] ?? null) === 'owner') $query->whereHas('roles', fn (Builder $q) => $q->where('roles.name', 'owner')->where('roles.is_active', true));
+            if (($f['role'] ?? null) === 'tenant') $query->whereHas('roles', fn (Builder $q) => $q->where('roles.name', 'tenant')->where('roles.is_active', true));
+            if (($f['status'] ?? null) === 'active') $query->where('is_active', true)->where(fn (Builder $q) => $q->where('account_status', 'active')->orWhereNull('account_status'));
+            if (($f['status'] ?? null) === 'suspended') $query->where(fn (Builder $q) => $q->where('account_status', 'suspended')->orWhereNotNull('suspended_at'));
+            if (($f['status'] ?? null) === 'banned') $query->where(fn (Builder $q) => $q->where('account_status', 'banned')->orWhereNotNull('banned_at'));
+            return ['registrations' => $query->count()];
+        }
+
+        if ($domain === 'listings') {
+            $query = Listing::query();
+            foreach (['neighborhood', 'property_type', 'availability_status', 'moderation_status'] as $filter) {
+                if (!empty($f[$filter])) $query->where($filter, $f[$filter]);
+            }
+            return [
+                'created' => (clone $query)->where('created_at', '>=', $from)->where('created_at', '<', $to)->count(),
+                'published_at_in_period' => (clone $query)->whereNotNull('published_at')->where('published_at', '>=', $from)->where('published_at', '<', $to)->count(),
+            ];
+        }
+
+        if ($domain === 'visits') {
+            $created = Visit::query()->where('created_at', '>=', $from)->where('created_at', '<', $to);
+            $history = VisitStatusHistory::query()->where('created_at', '>=', $from)->where('created_at', '<', $to);
+            if (!empty($f['status'])) {
+                $created->where('status', $f['status']);
+                $history->where('new_status', $f['status']);
+            }
+            if (!empty($f['listing_id'])) {
+                $created->where('listing_id', (int) $f['listing_id']);
+                $history->whereHas('visit', fn (Builder $q) => $q->where('listing_id', (int) $f['listing_id']));
+            }
+            $events = $history->selectRaw('new_status, COUNT(*) as total')->groupBy('new_status')->pluck('total', 'new_status');
+            return [
+                'requests_received' => $created->count(),
+                'confirmations_in_period' => (int) ($events['confirmed'] ?? 0),
+                'completed_in_period' => (int) ($events['completed'] ?? 0),
+                'cancellations_in_period' => (int) ($events['cancelled'] ?? 0),
+                'expirations_in_period' => (int) ($events['expired'] ?? 0),
+                'rejections_in_period' => (int) ($events['rejected'] ?? 0),
+                'no_show_declarations_in_period' => (int) ($events['no_show'] ?? 0),
+            ];
+        }
+
+        if ($domain === 'reviews') {
+            $created = ListingReview::query()->where('created_at', '>=', $from)->where('created_at', '<', $to);
+            $reports = ListingReviewReport::query()->where('created_at', '>=', $from)->where('created_at', '<', $to);
+            $responses = DB::table('listing_review_responses as responses')
+                ->join('listing_reviews as reviews', 'reviews.id', '=', 'responses.listing_review_id')
+                ->where('reviews.created_at', '>=', $from)->where('reviews.created_at', '<', $to);
+            if (!empty($f['rating'])) $created->where('rating', (int) $f['rating']);
+            if (!empty($f['status'])) $created->where('status', $f['status']);
+            if (!empty($f['listing_id'])) {
+                $created->where('listing_id', (int) $f['listing_id']);
+                $reports->whereHas('review', fn (Builder $q) => $q->where('listing_id', (int) $f['listing_id']));
+                $responses->where('reviews.listing_id', (int) $f['listing_id']);
+            }
+            return [
+                'created' => $created->count(),
+                'reports_received_in_period' => $reports->count(),
+                'owner_responses_in_period' => $responses->count(),
+            ];
+        }
+
+        if ($domain === 'support') {
+            $created = SupportTicket::query()->where('created_at', '>=', $from)->where('created_at', '<', $to);
+            $resolved = SupportTicket::query()->whereNotNull('resolved_at')->where('resolved_at', '>=', $from)->where('resolved_at', '<', $to);
+            foreach (['category', 'priority', 'status'] as $filter) {
+                if (!empty($f[$filter])) {
+                    $created->where($filter, $f[$filter]);
+                    $resolved->where($filter, $f[$filter]);
+                }
+            }
+            $firstReplies = DB::table('ticket_messages')
+                ->selectRaw('ticket_id, MIN(created_at) as first_response_at')
+                ->where('sender_type', 'admin')->whereNull('deleted_at')->groupBy('ticket_id');
+            $replyQuery = DB::table('support_tickets as tickets')
+                ->joinSub($firstReplies, 'first_replies', fn ($join) => $join->on('first_replies.ticket_id', '=', 'tickets.id'))
+                ->where('tickets.created_at', '>=', $from)->where('tickets.created_at', '<', $to);
+            foreach (['category', 'priority', 'status'] as $filter) {
+                if (!empty($f[$filter])) $replyQuery->where('tickets.' . $filter, $f[$filter]);
+            }
+            return [
+                'created' => $created->count(),
+                'resolved_at_timestamp_in_period' => $resolved->count(),
+                'human_first_reply_count' => $replyQuery->count(),
+            ];
+        }
+
+        abort(404);
+    }
 
     private function detailRows(string $domain, array $filters, string $from, string $to): array
     {
