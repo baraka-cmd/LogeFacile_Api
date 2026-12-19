@@ -55,6 +55,18 @@ class SupportTicketResource extends JsonResource
                     'status' => $this->listing?->status,
                 ];
             }),
+            'visit' => $this->whenLoaded('visit', function () {
+                return $this->visit ? [
+                    'id' => $this->visit->id,
+                    'reference' => $this->visit->reference,
+                    'status' => $this->visit->status,
+                    'scheduled_at' => $this->visit->scheduled_at?->toISOString(),
+                    'listing' => $this->visit->listing ? [
+                        'id' => $this->visit->listing->id,
+                        'title' => $this->visit->listing->title,
+                    ] : null,
+                ] : null;
+            }),
 
             'user' => $this->whenLoaded('user', function () {
                 return [
