@@ -293,6 +293,60 @@ class AdminVisitSupervisionTest extends TestCase
         $event->update(['reason' => 'Tentative de réécriture']);
     }
 
+    public function test_mixed_pending_requests_keep_the_correct_waiting_status(): void
+    {
+        Storage::fake('local');
+        $staff = $this->staff(['admin.visit_disputes.view', 'admin.visit_disputes.request_information']);
+        $dispute = VisitDispute::create([
+            'visit_id' => $this->visit->id,
+            'opened_by' => $staff->id,
+            'subject_type' => 'administrative',
+            'subject_user_id' => null,
+            'category' => 'other',
+            'description' => 'L’administration examine un incident signalé sur cette visite.',
+            'status' => 'open',
+        ]);
+
+        Sanctum::actingAs($staff);
+        $explanation = $this->postJson('/api/v1/admin/visit-disputes/'.$dispute->id.'/requests', [
+            'recipient_id' => $this->tenant->id,
+            'body' => 'Veuillez expliquer votre présence lors de cette visite.',
+        ])->assertCreated();
+        $evidenceRequest = $this->postJson('/api/v1/admin/visit-disputes/'.$dispute->id.'/requests/evidence', [
+            'recipient_id' => $this->owner->id,
+            'body' => 'Veuillez transmettre un justificatif de présence.',
+        ])->assertCreated();
+
+        $this->assertDatabaseHas('visit_disputes', [
+            'id' => $dispute->id,
+            'status' => 'awaiting_evidence',
+        ]);
+
+        Sanctum::actingAs($this->tenant);
+        $this->postJson('/api/v1/visit-dispute-messages/'.$explanation->json('data.id').'/response', [
+            'body' => 'Je confirme avoir participé à la visite.',
+        ])->assertCreated();
+
+        $this->assertDatabaseHas('visit_disputes', [
+            'id' => $dispute->id,
+            'status' => 'awaiting_evidence',
+        ]);
+
+        Sanctum::actingAs($this->owner);
+        $this->postJson('/api/v1/visit-disputes/'.$dispute->id.'/evidence', [
+            'file' => UploadedFile::fake()->image('presence.png'),
+        ])->assertCreated();
+
+        $this->assertDatabaseMissing('visit_dispute_messages', [
+            'id' => $evidenceRequest->json('data.id'),
+            'responded_at' => null,
+        ]);
+        $this->assertDatabaseHas('visit_disputes', [
+            'id' => $dispute->id,
+            'status' => 'under_review',
+        ]);
+    }
+
     public function test_uploading_requested_evidence_completes_the_pending_request(): void
     {
         Storage::fake('local');
