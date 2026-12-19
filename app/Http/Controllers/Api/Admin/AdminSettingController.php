@@ -669,7 +669,7 @@ class AdminSettingController extends Controller
 
     private function isSecretKey(string $key): bool
     {
-        return preg_match('/password|secret|token|private|api[_-]?key/i', $key) === 1;
+        return preg_match('/password|secret|token|credential|private[_-]?key|api[_-]?key|access[_-]?key|encryption[_-]?key|signing[_-]?key/i', $key) === 1;
     }
 
     private function isValidJson(string $value): bool
