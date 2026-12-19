@@ -8,6 +8,7 @@ use App\Models\User\Permission;
 use App\Models\Support\SupportTicket;
 use App\Models\User\UserProfile;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Hash;
 use Laravel\Sanctum\Sanctum;
