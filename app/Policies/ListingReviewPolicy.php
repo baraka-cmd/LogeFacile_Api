@@ -46,7 +46,7 @@ class ListingReviewPolicy
 
     public function viewSensitiveData(User $user, ListingReview $review): Response
     {
-        return $user->isAdmin() || $user->hasPermission('admin.listing_reviews.view_sensitive_data')
+        return $user->isAdmin() || ($user->hasRole('admin_staff') && $user->hasPermission('admin.listing_reviews.view_sensitive_data'))
             ? Response::allow() : Response::denyAsNotFound();
     }
 
