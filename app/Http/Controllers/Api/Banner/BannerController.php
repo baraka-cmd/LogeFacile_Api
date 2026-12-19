@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class BannerController extends Controller
 {
@@ -139,7 +140,7 @@ class BannerController extends Controller
                 ]);
                 return $banner;
             });
-        } catch (\\Throwable $exception) {
+        } catch (Throwable $exception) {
             foreach ([$image, $imageMobile, $thumbnail] as $storedPath) {
                 if ($storedPath) Storage::disk('public')->delete($storedPath);
             }
