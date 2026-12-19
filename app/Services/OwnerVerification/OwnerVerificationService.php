@@ -120,6 +120,14 @@ class OwnerVerificationService
         if (($file->getSize() ?: 0) > $maxBytes) {
             throw ValidationException::withMessages(['document' => ['Le fichier dépasse la taille maximale autorisée.']]);
         }
+        $maxDocuments = (int) config('owner_verification.max_documents_per_case', 20);
+        $maxTotalBytes = ((int) config('owner_verification.max_total_kilobytes', 51200)) * 1024;
+        if ($case->documents()->count() >= $maxDocuments) {
+            throw ValidationException::withMessages(['document' => ['Le nombre maximal de justificatifs pour ce dossier est atteint.']]);
+        }
+        if (((int) $case->documents()->sum('file_size') + (int) $file->getSize()) > $maxTotalBytes) {
+            throw ValidationException::withMessages(['document' => ['La taille totale des justificatifs dépasse la limite autorisée.']]);
+        }
 
         $supersedes = null;
         if ($replacesDocumentId !== null) {
@@ -156,6 +164,13 @@ class OwnerVerificationService
                 }
                 if ($supersedes && !$locked->documents()->whereKey($supersedes->id)->exists()) {
                     throw new NotFoundHttpException('Le document à remplacer ne fait plus partie de ce dossier.');
+                }
+                if ($locked->documents()->count() >= (int) config('owner_verification.max_documents_per_case', 20)) {
+                    throw ValidationException::withMessages(['document' => ['Le nombre maximal de justificatifs pour ce dossier est atteint.']]);
+                }
+                $maxTotalBytes = ((int) config('owner_verification.max_total_kilobytes', 51200)) * 1024;
+                if (((int) $locked->documents()->sum('file_size') + (int) $file->getSize()) > $maxTotalBytes) {
+                    throw ValidationException::withMessages(['document' => ['La taille totale des justificatifs dépasse la limite autorisée.']]);
                 }
                 if ($supersedes) {
                     $supersedes->update(['review_status' => 'superseded']);
