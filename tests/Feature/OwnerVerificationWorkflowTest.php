@@ -148,6 +148,12 @@ class OwnerVerificationWorkflowTest extends TestCase
             'verification_case_id' => $previous->id,
             'event_type' => 'reverification_requested',
         ]);
+        $this->assertDatabaseHas('admin_logs', [
+            'user_id' => $this->admin->id,
+            'action' => 'owner_verification_reverification_requested',
+            'module' => 'owner_verification',
+            'target_id' => (string) $previous->id,
+        ]);
 
         Sanctum::actingAs($this->owner);
         $this->getJson('/api/v1/owner/verification')
