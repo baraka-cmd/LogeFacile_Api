@@ -38,6 +38,7 @@ class ListingReport extends Model
         'description',
         'status',
         'assigned_to',
+        'assigned_at',
         'reviewed_by',
         'reviewed_at',
         'resolution_code',
@@ -46,6 +47,7 @@ class ListingReport extends Model
     ];
 
     protected $casts = [
+        'assigned_at' => 'datetime',
         'reviewed_at' => 'datetime',
         'resolved_at' => 'datetime',
     ];
