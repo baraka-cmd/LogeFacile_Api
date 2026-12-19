@@ -875,6 +875,7 @@ Route::prefix('users')->group(function () {
             Route::post('/{id}/schedule', [AdminNotificationCampaignController::class, 'schedule'])->whereNumber('id');
             Route::post('/{id}/send', [AdminNotificationCampaignController::class, 'send'])->whereNumber('id');
             Route::post('/{id}/cancel', [AdminNotificationCampaignController::class, 'cancel'])->whereNumber('id');
+            Route::post('/{id}/retry', [AdminNotificationCampaignController::class, 'retry'])->whereNumber('id');
         });
         Route::get('/', [AdminNotificationController::class, 'index']);
         Route::get('/unread', [AdminNotificationController::class, 'unread']);
