@@ -76,6 +76,34 @@ class CheckAdminPanelAccess
             return 'moderate-review';
         }
 
+        if (preg_match('#^owner-verifications(?:/stats)?$#', $path) && $method === 'GET') {
+            return 'admin.owners.verification.view';
+        }
+        if (preg_match('#^owner-verifications/cases/[^/]+(?:/history)?$#', $path) && $method === 'GET') {
+            return 'admin.owners.verification.view';
+        }
+        if (preg_match('#^owner-verifications/cases/[^/]+/documents/[^/]+$#', $path) && $method === 'GET') {
+            return 'admin.owners.verification.documents.view';
+        }
+        if (preg_match('#^owner-verifications/cases/[^/]+/documents/[^/]+/review$#', $path)) {
+            return 'admin.owners.verification.review';
+        }
+        if (preg_match('#^owner-verifications/cases/[^/]+/assign$#', $path)) {
+            return 'admin.owners.verification.assign';
+        }
+        if (preg_match('#^owner-verifications/cases/[^/]+/start-review$#', $path)) {
+            return 'admin.owners.verification.review';
+        }
+        if (preg_match('#^owner-verifications/cases/[^/]+/request-correction$#', $path)) {
+            return 'admin.owners.verification.correct';
+        }
+        if (preg_match('#^owner-verifications/cases/[^/]+/approve$#', $path)) {
+            return 'admin.owners.verification.approve';
+        }
+        if (preg_match('#^owner-verifications/cases/[^/]+/reject$#', $path)) {
+            return 'admin.owners.verification.reject';
+        }
+
         if (preg_match('#^sellers(?:/[^/]+)?$#', $path) && $method === 'GET') {
             return 'admin.sellers.view';
         }
