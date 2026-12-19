@@ -148,13 +148,18 @@ class NotificationService
             return;
         }
 
+        $deduplicationReference = $extraData['message_id']
+            ?? $extraData['evidence_id']
+            ?? $extraData['event_id']
+            ?? $event;
+
         $this->createOnce(
             $userId,
             'visit_dispute_'.$event,
             $title,
             $body,
             ['visit_dispute_id' => $dispute->id, 'visit_id' => $dispute->visit_id] + $extraData,
-            'visit-dispute:'.$dispute->id.':'.$event.':'.$userId,
+            'visit-dispute:'.$dispute->id.':'.$event.':'.$deduplicationReference.':'.$userId,
             'visit_dispute',
             (string) $dispute->id,
         );
