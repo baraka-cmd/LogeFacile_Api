@@ -2,23 +2,14 @@
 
 namespace App\Models\Admin;
 
-use Illuminate\Database\Eloquent\Model;
 use App\Models\User;
+use App\Services\Admin\AdminAuditService;
+use Illuminate\Database\Eloquent\Model;
 
 class AdminLog extends Model
 {
-    /**
-     * Table associée au modèle
-     * 
-     * @var string
-     */
     protected $table = 'admin_logs';
 
-    /**
-     * Attributs assignables en masse
-     * 
-     * @var array<int, string>
-     */
     protected $fillable = [
         'user_id',
         'action',
@@ -34,52 +25,69 @@ class AdminLog extends Model
         'method',
         'is_successful',
         'error_message',
+        'reason',
+        'actor_name_snapshot',
+        'actor_role_snapshot',
+        'correlation_id',
     ];
 
-    /**
-     * Attributs à caster
-     * 
-     * @var array<string, string>
-     */
     protected $casts = [
         'old_data' => 'array',
         'new_data' => 'array',
         'is_successful' => 'boolean',
     ];
 
-    /**
-     * Relation : Le log appartient à un utilisateur (admin)
-     * 
-     * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
-     */
-    public function user()
+    protected static function booted(): void
     {
-        return $this->belongsTo(User::class);
+        static::creating(function (self $log): void {
+            $audit = app(AdminAuditService::class);
+            $request = app()->bound('request') ? request() : null;
+
+            $log->correlation_id ??= $audit->correlationId($request);
+
+            if ($log->user_id && (!$log->actor_name_snapshot || !$log->actor_role_snapshot)) {
+                $actor = User::withTrashed()->with('roles')->find($log->user_id);
+                if ($actor) {
+                    $log->actor_name_snapshot ??= $actor->name;
+                    $log->actor_role_snapshot ??= $actor->roles->pluck('name')->implode(', ');
+                }
+            }
+
+            $log->old_data = $audit->sanitizeSnapshot((array) ($log->old_data ?? []));
+            $log->new_data = $audit->sanitizeSnapshot((array) ($log->new_data ?? []));
+            if ($log->reason !== null) {
+                $log->reason = $audit->sanitizeText((string) $log->reason);
+            }
+            if ($log->error_message !== null) {
+                $log->error_message = $audit->sanitizeText((string) $log->error_message);
+            }
+            if ($log->url !== null) {
+                $log->url = $audit->safeRequestPath((string) $log->url);
+            }
+        });
     }
 
-    /**
-     * Accesseur : Module en français
-     * 
-     * @return string
-     */
+    public function user()
+    {
+        return $this->belongsTo(User::class)->withTrashed();
+    }
+
     public function getModuleLabelAttribute(): string
     {
-        return match($this->module) {
+        return match ($this->module) {
             'products' => 'Produits',
             'orders' => 'Commandes',
             'users' => 'Utilisateurs',
             'categories' => 'Catégories',
             'payments' => 'Paiements',
             'settings' => 'Paramètres',
+            'listings' => 'Annonces',
+            'visits' => 'Visites',
+            'listing_reviews' => 'Avis sur les logements',
             default => $this->module ?? 'Général',
         };
     }
 
-    /**
-     * Accesseur : Différence entre old_data et new_data
-     * 
-     * @return array
-     */
     public function getChangesAttribute(): array
     {
         if (!$this->old_data || !$this->new_data) {
@@ -98,17 +106,6 @@ class AdminLog extends Model
         return $changes;
     }
 
-    /**
-     * Méthode : Créer un log d'action
-     * 
-     * @param User $user
-     * @param string $action
-     * @param string $module
-     * @param string|null $description
-     * @param array|null $oldData
-     * @param array|null $newData
-     * @return AdminLog
-     */
     public static function log(
         User $user,
         string $action,
@@ -126,53 +123,27 @@ class AdminLog extends Model
             'new_data' => $newData,
             'ip_address' => request()->ip(),
             'user_agent' => request()->userAgent(),
-            'url' => request()->fullUrl(),
+            'url' => request()->url(),
             'method' => request()->method(),
             'is_successful' => true,
         ]);
     }
 
-    /**
-     * Scope : Logs par module
-     * 
-     * @param \Illuminate\Database\Eloquent\Builder $query
-     * @param string $module
-     * @return \Illuminate\Database\Eloquent\Builder
-     */
     public function scopeByModule($query, string $module)
     {
         return $query->where('module', $module);
     }
 
-    /**
-     * Scope : Logs par action
-     * 
-     * @param \Illuminate\Database\Eloquent\Builder $query
-     * @param string $action
-     * @return \Illuminate\Database\Eloquent\Builder
-     */
     public function scopeByAction($query, string $action)
     {
         return $query->where('action', $action);
     }
 
-    /**
-     * Scope : Logs réussis
-     * 
-     * @param \Illuminate\Database\Eloquent\Builder $query
-     * @return \Illuminate\Database\Eloquent\Builder
-     */
     public function scopeSuccessful($query)
     {
         return $query->where('is_successful', true);
     }
 
-    /**
-     * Scope : Logs échoués
-     * 
-     * @param \Illuminate\Database\Eloquent\Builder $query
-     * @return \Illuminate\Database\Eloquent\Builder
-     */
     public function scopeFailed($query)
     {
         return $query->where('is_successful', false);
