@@ -149,9 +149,16 @@ class VisitDisputeService
                 $dispute->save();
             }
             $this->event($dispute, $actor, 'explanation_received', null, ['message_id' => $response->id]);
-            if ($locked->sender_id) {
+            $staffRecipients = array_unique(array_filter([
+                $dispute->assigned_to,
+                $locked->sender_id,
+            ]));
+            foreach ($staffRecipients as $recipientId) {
+                if ((int) $recipientId === $actor->id) {
+                    continue;
+                }
                 $this->notifications->notifyVisitDisputeUpdate(
-                    $dispute, (int) $locked->sender_id, 'response_received',
+                    $dispute, (int) $recipientId, 'response_received',
                     'Réponse reçue sur une contestation',
                     'Un participant a répondu à votre demande d’explications ou de preuve.',
                     ['message_id' => $response->id],
@@ -266,10 +273,17 @@ class VisitDisputeService
                     'request_message_id' => $pendingEvidenceRequest?->id,
                 ]);
 
-                $notifyUserId = $locked->assigned_to ?: $locked->opened_by;
-                if ($notifyUserId && $notifyUserId !== $actor->id) {
+                $staffRecipients = array_unique(array_filter([
+                    $locked->assigned_to,
+                    $pendingEvidenceRequest?->sender_id,
+                    $locked->opened_by,
+                ]));
+                foreach ($staffRecipients as $recipientId) {
+                    if ((int) $recipientId === $actor->id) {
+                        continue;
+                    }
                     $this->notifications->notifyVisitDisputeUpdate(
-                        $locked, (int) $notifyUserId, 'evidence_received',
+                        $locked, (int) $recipientId, 'evidence_received',
                         'Nouvelle preuve reçue',
                         'Un participant a ajouté une pièce justificative à un dossier de contestation.',
                         ['evidence_id' => $evidence->id],
