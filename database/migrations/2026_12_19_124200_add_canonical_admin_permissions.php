@@ -5,6 +5,8 @@ use Illuminate\Support\Facades\DB;
 
 return new class extends Migration
 {
+    private const MIGRATION_MARKER = 'Created by migration 2026_12_19_124200_add_canonical_admin_permissions.';
+
     private const PERMISSIONS = [
         'admin.dashboard.view',
         'admin.listing_reviews.view',
@@ -29,7 +31,7 @@ return new class extends Migration
                 DB::table('permissions')->insertOrIgnore([
                     'name' => $name,
                     'display_name' => $definition['label'],
-                    'description' => null,
+                    'description' => self::MIGRATION_MARKER,
                     'group' => $definition['group'],
                     'action' => $definition['action'],
                     'is_active' => true,
@@ -46,6 +48,7 @@ return new class extends Migration
         DB::transaction(function (): void {
             $permissionIds = DB::table('permissions')
                 ->whereIn('name', self::PERMISSIONS)
+                ->where('description', self::MIGRATION_MARKER)
                 ->pluck('id');
 
             DB::table('permission_role')
