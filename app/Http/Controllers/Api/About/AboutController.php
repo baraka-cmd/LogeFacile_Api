@@ -24,6 +24,7 @@ class AboutController extends Controller
             'website_url',
             'contact_email',
             'contact_phone',
+            'contact_address',
             'facebook_url',
             'instagram_url',
             'whatsapp_number',
@@ -103,6 +104,7 @@ class AboutController extends Controller
                 'website' => $httpsUrl($value('website_url')),
                 'contact_email' => $email,
                 'contact_phone' => $phone,
+                'contact_address' => $value('contact_address'),
                 'social_links' => $socialLinks,
                 'features' => array_values($features),
                 'real_estate' => [
