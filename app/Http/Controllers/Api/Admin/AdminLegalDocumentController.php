@@ -289,6 +289,11 @@ class AdminLegalDocumentController extends Controller
                 : now();
 
             if ($effectiveAt->isFuture()) {
+                $document->versions()
+                    ->where('status', 'scheduled')
+                    ->where('id', '<>', $draft->id)
+                    ->update(['status' => 'archived', 'is_active' => false]);
+
                 $draft->update([
                     'status' => 'scheduled',
                     'published_at' => now(),
