@@ -248,6 +248,7 @@ class AdminSettingController extends Controller
                 'value' => ['present', 'nullable'],
                 'effective_at' => ['nullable', 'date', 'after:now'],
                 'reason' => ['nullable', 'string', 'max:500'],
+                'expected_updated_at' => ['nullable', 'date'],
             ]);
 
             $this->validateTypedValue($setting, $validated['value']);
@@ -263,6 +264,7 @@ class AdminSettingController extends Controller
                 $validated['value'],
                 $validated['effective_at'] ?? null,
                 $validated['reason'] ?? null,
+                $validated['expected_updated_at'] ?? null,
             ));
 
             return response()->json([
@@ -301,6 +303,7 @@ class AdminSettingController extends Controller
                 'settings.*.value' => ['present', 'nullable'],
                 'settings.*.effective_at' => ['nullable', 'date', 'after:now'],
                 'settings.*.reason' => ['nullable', 'string', 'max:500'],
+                'settings.*.expected_updated_at' => ['nullable', 'date'],
             ]);
 
             $count = DB::transaction(function () use ($data, $request) {
@@ -315,7 +318,7 @@ class AdminSettingController extends Controller
                                 'Une date d’effet est réservée aux paramètres financiers.',
                         ]);
                     }
-                    $this->applySettingUpdate($request, $setting, $item['value'], $effectiveAt, $item['reason'] ?? null);
+                    $this->applySettingUpdate($request, $setting, $item['value'], $effectiveAt, $item['reason'] ?? null, $item['expected_updated_at'] ?? null);
                 }
 
                 return count($data['settings']);
@@ -685,6 +688,7 @@ class AdminSettingController extends Controller
         mixed $value,
         ?string $effectiveAt,
         ?string $reason = null,
+        ?string $expectedUpdatedAt = null,
     ): Setting {
         return app(SettingManagementService::class)->update(
             $request,
@@ -692,6 +696,7 @@ class AdminSettingController extends Controller
             $value,
             $effectiveAt,
             $reason,
+            $expectedUpdatedAt,
         );
     }
 
