@@ -65,9 +65,14 @@ class AdminListingService
 
         if (! empty($filters['owner_search'])) {
             $ownerSearch = trim($filters['owner_search']);
-            $query->whereHas('owner', fn ($owner) => $owner
-                ->where('name', 'like', '%'.$ownerSearch.'%')
-                ->orWhere('email', 'like', '%'.$ownerSearch.'%'));
+            $query->where(function ($builder) use ($ownerSearch) {
+                $builder->whereHas('owner', fn ($owner) => $owner
+                    ->where('name', 'like', '%'.$ownerSearch.'%')
+                    ->orWhere('email', 'like', '%'.$ownerSearch.'%'));
+                if (ctype_digit($ownerSearch)) {
+                    $builder->orWhere('owner_id', (int) $ownerSearch);
+                }
+            });
         }
 
         if (! empty($filters['report_status'])) {
