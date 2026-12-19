@@ -103,6 +103,8 @@ class AdminOwnerVerificationController extends Controller
 
     public function stats()
     {
+        Gate::authorize('viewAny', OwnerVerificationCase::class);
+
         $counts = OwnerVerificationCase::query()
             ->selectRaw('status, COUNT(*) as aggregate')
             ->groupBy('status')
