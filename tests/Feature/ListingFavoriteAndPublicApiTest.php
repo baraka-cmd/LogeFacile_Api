@@ -149,7 +149,7 @@ class ListingFavoriteAndPublicApiTest extends TestCase
         $this->getJson('/api/v1/annonces')
             ->assertOk()
             ->assertJsonCount(0, 'data');
-        $this->assertDatabaseHas('listings', [
+        $this->assertDatabaseHas('annonces', [
             'id' => $listing->id,
             'status' => 'published',
             'availability_status' => 'available',
