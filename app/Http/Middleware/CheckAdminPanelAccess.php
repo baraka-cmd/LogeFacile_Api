@@ -132,8 +132,24 @@ class CheckAdminPanelAccess
             return ['admin.visits.view'];
         }
 
-        if (preg_match('#^listing-reviews(?:/.*)?$#', $path) && in_array($method, ['GET', 'HEAD'], true)) {
-            return ['admin.reviews.view'];
+        if (preg_match('#^listing-reviews/\\d+/history$#', $path)) {
+            return ['admin.listing_reviews.view_history', 'moderate-review'];
+        }
+        if (preg_match('#^listing-reviews/\\d+/reports$#', $path)) {
+            return ['admin.listing_reviews.view_reports', 'moderate-review'];
+        }
+        if (preg_match('#^listing-reviews/\\d+/moderation$#', $path)) {
+            return match ($request?->input('action')) {
+                'hide' => ['admin.listing_reviews.hide', 'moderate-review'],
+                'restore' => ['admin.listing_reviews.restore', 'moderate-review'],
+                default => ['admin.listing_reviews.moderate', 'moderate-review'],
+            };
+        }
+        if (preg_match('#^listing-reviews/\\d+$#', $path)) {
+            return ['admin.listing_reviews.view_details', 'moderate-review'];
+        }
+        if ($path === 'listing-reviews') {
+            return ['admin.listing_reviews.view', 'moderate-review'];
         }
 
         if (preg_match('#^listing-review-reports(?:/.*)?$#', $path)) {
