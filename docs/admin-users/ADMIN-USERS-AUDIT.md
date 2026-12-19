@@ -79,7 +79,7 @@ La fiche contient les données communes, le profil métier et les compteurs corr
 ### Locataire
 - favoris de logements ;
 - visites demandées, en attente, confirmées, terminées et annulées/rejetées/expirées ;
-- avis publiés ;
+- avis publiés et avis signalés ;
 - tickets de support.
 
 Les compteurs sont agrégés sur les relations du compte ciblé. Ils ne sont pas confondus avec des listes individuelles.
@@ -169,6 +169,7 @@ L’administrateur principal conserve le bypass administratif déjà prévu par 
 - création avec lien de définition du mot de passe ;
 - liste blanche de modification ;
 - historique conditionné par permission ;
+- protection du dernier administrateur opérationnel, y compris simulation d’un acteur concurrent obsolète ;
 - masquage des coordonnées ;
 - activité paginée et permission dédiée.
 
