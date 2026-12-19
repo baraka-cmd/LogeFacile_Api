@@ -103,6 +103,9 @@ class CheckAdminPanelAccess
         if (preg_match('#^owner-verifications/cases/[^/]+/request-correction$#', $path)) {
             return 'admin.owners.verification.correct';
         }
+        if (preg_match('#^owner-verifications/cases/[^/]+/request-reverification$#', $path)) {
+            return 'admin.owners.verification.reverify';
+        }
         if (preg_match('#^owner-verifications/cases/[^/]+/approve$#', $path)) {
             return 'admin.owners.verification.approve';
         }
