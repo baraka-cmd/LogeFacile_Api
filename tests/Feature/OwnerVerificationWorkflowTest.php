@@ -281,7 +281,7 @@ class OwnerVerificationWorkflowTest extends TestCase
             ->assertStatus(409);
     }
 
-    public function test_staff_member_cannot_read_an_unassigned_case_by_changing_its_id(): void
+    public function test_consultation_agent_can_view_non_sensitive_details_but_not_unassigned_documents(): void
     {
         $staffRole = Role::firstOrCreate(['name' => 'admin_staff'], ['display_name' => 'Agent administratif', 'is_active' => true]);
         $permission = Permission::firstOrCreate([
@@ -296,13 +296,16 @@ class OwnerVerificationWorkflowTest extends TestCase
 
         $assignedCase = $this->createCase();
         $otherCase = $this->createCase();
+        $document = $this->upload($otherCase, 'identity_document', 'private-identity.jpg');
         $staff = User::factory()->create(['is_active' => true, 'account_status' => 'active']);
         $staff->roles()->attach($staffRole->id);
         $assignedCase->update(['assigned_to' => $staff->id]);
 
         Sanctum::actingAs($staff);
         $this->getJson('/api/v1/admin/owner-verifications/cases/' . $otherCase->id)
-            ->assertNotFound();
+            ->assertOk()
+            ->assertJsonPath('data.id', $otherCase->id)
+            ->assertJsonPath('data.documents.0.access_available', false);
     }
 
     public function test_document_access_requires_the_separate_sensitive_document_permission(): void
