@@ -26,6 +26,18 @@ class CheckAdminPanelAccess
 
         $path = preg_replace('#^api/v1/admin/?#', '', $request->path());
         $method = $request->method();
+
+        // Les permissions administratives personnalisées sont réservées aux
+        // comptes portant aussi le rôle système admin_staff.
+        if (!$user->hasRole('admin_staff')) {
+            $this->recordDeniedAccess($request, $user->id, $path);
+            return response()->json([
+                'success' => false,
+                'message' => 'Cette ressource est réservée au personnel administratif.',
+                'code' => 'FORBIDDEN',
+            ], Response::HTTP_FORBIDDEN);
+        }
+
         if (str_starts_with($path, 'access/') || preg_match('#^users/[^/]+/role$#', $path)) {
             $this->recordDeniedAccess($request, $user->id, $path);
             return response()->json([
