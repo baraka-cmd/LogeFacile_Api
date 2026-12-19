@@ -104,7 +104,7 @@ class LegalDocumentController extends Controller
                         ->orWhereHas('versions', fn ($versions) => $versions
                             ->where('type', $type)
                             ->where('status', 'scheduled')
-                            ->where('published_at', '<=', now()));
+                            ->where('effective_at', '<=', now()));
                 })
                 ->with('versions')
                 ->latest()
