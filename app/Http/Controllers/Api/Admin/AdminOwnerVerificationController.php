@@ -174,7 +174,7 @@ class AdminOwnerVerificationController extends Controller
         return response()->json(['success' => true, 'data' => $this->formatCase($case, true)]);
     }
 
-    public function reviewDocument(Request $request, OwnerVerificationCase $case, OwnerVerificationDocument $document)
+    public function reviewDocument(ReviewOwnerVerificationDocumentRequest $request, OwnerVerificationCase $case, OwnerVerificationDocument $document)
     {
         $this->assertCaseVisible($request->user(), $case);
         Gate::authorize('review', $case);
@@ -204,10 +204,7 @@ class AdminOwnerVerificationController extends Controller
         }
         Gate::authorize('viewDocument', [$case, $document]);
         Gate::authorize('view', $document);
-        $data = $request->validate([
-            'review_status => ['required', Rule::in(['accepted', 'insufficient', 'replacement_required'])],
-            'reason' => ['nullable', 'string', 'min:5', 'max:1000'],
-        ]);
+        $data = $request->validated();
         $case = $this->service->reviewDocument($case, $document, $request->user(), $data['review_status'], $data['reason'] ?? null);
 
         return response()->json(['success' => true, 'data' => $this->formatCase($case, true)]);
