@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\AnnonceImage;
 use App\Models\Listing;
 use App\Models\ListingFavorite;
+use App\Models\OwnerVerification\OwnerVerificationCase;
 use App\Models\User;
 use App\Models\User\Role;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -39,6 +40,15 @@ class ListingFavoriteAndPublicApiTest extends TestCase
             'phone' => '+243810000000',
             'public_phone' => '+243810000000',
             'contact_phone_visible' => true,
+        ]);
+
+        OwnerVerificationCase::create([
+            'owner_id' => $this->owner->id,
+            'reference' => 'OV-TEST-' . $this->owner->id,
+            'representation_type' => 'owner',
+            'status' => 'approved',
+            'identity_status' => 'verified',
+            'authority_status' => 'verified',
         ]);
 
         $this->tenant = User::factory()->create(['is_active' => true]);
