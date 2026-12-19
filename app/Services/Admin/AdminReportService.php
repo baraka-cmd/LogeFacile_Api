@@ -213,7 +213,7 @@ class AdminReportService
             'summary' => [
                 'created' => (clone $created)->count(),
                 'currently_published' => (clone $published)->count(),
-                'currently_hidden' => (clone $published)->where('status', '!=', 'published')->count(),
+                'currently_hidden' => ListingReview::query()->where('status', '!=', 'published')->when(!empty($f['listing_id']), fn ($q) => $q->where('listing_id', (int) $f['listing_id']))->count(),
                 'published_average_rating' => round((float) ((clone $published)->avg('rating') ?? 0), 2),
                 'period_average_rating' => round((float) (ListingReview::query()->where('status', 'published')->when(!empty($f['listing_id']), fn ($q) => $q->where('listing_id', (int) $f['listing_id']))->where('created_at', '>=', $from)->where('created_at', '<', $to)->avg('rating') ?? 0), 2),
                 'reviews_with_reports_in_period' => (clone $reports)->distinct('listing_review_id')->count('listing_review_id'),
