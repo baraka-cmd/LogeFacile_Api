@@ -94,7 +94,8 @@ class AdminSettingsCenterTest extends TestCase
         ])
             ->assertOk()
             ->assertJsonPath('data.setting.value', '10')
-            ->assertJsonPath('data.setting.domain', 'real_estate');
+            ->assertJsonPath('data.setting.domain', 'real_estate')
+            ->assertJsonPath('data.setting.version', 2);
 
         $this->assertDatabaseHas('settings', [
             'key' => 'real_estate.max_listing_images',
@@ -112,11 +113,13 @@ class AdminSettingsCenterTest extends TestCase
         $this->putJson('/api/v1/admin/settings/real_estate.max_listing_images', [
             'value' => 11,
             'expected_updated_at' => $staleTimestamp,
+            'expected_version' => 1,
         ])->assertStatus(409);
 
         $this->assertDatabaseHas('settings', [
             'key' => 'real_estate.max_listing_images',
             'value' => '10',
+            'version' => 2,
         ]);
     }
 
