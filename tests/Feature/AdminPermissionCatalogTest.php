@@ -553,7 +553,7 @@ class AdminPermissionCatalogTest extends TestCase
             'is_active' => true,
             'is_system' => false,
         ]);
-        $expectedVersion = (int) $role->lock_version;
+        $expectedVersion = (int) $role->fresh()->lock_version;
 
         Sanctum::actingAs($this->createAdmin());
 
