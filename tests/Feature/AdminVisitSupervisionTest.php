@@ -350,8 +350,8 @@ class AdminVisitSupervisionTest extends TestCase
         ]);
         Sanctum::actingAs($this->staff(['admin.visit_disputes.view', 'admin.visit_disputes.escalate']));
         $recipientRole = Role::firstOrCreate(
-            ['name' => 'admin_staff'],
-            ['display_name' => 'Personnel administratif', 'level' => 80, 'is_active' => true, 'is_system' => true],
+            ['name' => 'admin'],
+            ['display_name' => 'Administrateur', 'level' => 100, 'is_active' => true, 'is_system' => true],
         );
         $recipient = User::factory()->create(['is_active' => true, 'account_status' => 'active']);
         $recipient->roles()->attach($recipientRole->id);
