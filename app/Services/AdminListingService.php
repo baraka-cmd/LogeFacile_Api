@@ -1,15 +1,15 @@
 <?php
 
-namespace App\\Services;
+namespace App\Services;
 
-use App\\Models\\Admin\\AdminLog;
-use App\\Models\\Listing;
-use App\\Models\\ListingModerationEvent;
-use App\\Models\\ListingReport;
-use App\\Models\\User;
-use Illuminate\\Contracts\\Pagination\\LengthAwarePaginator;
-use Illuminate\\Support\\Facades\\DB;
-use Illuminate\\Validation\\ValidationException;
+use App\Models\Admin\AdminLog;
+use App\Models\Listing;
+use App\Models\ListingModerationEvent;
+use App\Models\ListingReport;
+use App\Models\User;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class AdminListingService
 {
