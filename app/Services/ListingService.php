@@ -121,6 +121,14 @@ class ListingService
 
             $listing->update(['availability_status' => $availabilityStatus]);
             $listing->refresh();
+            $this->recordOwnerEvent(
+                $listing,
+                'owner_availability_changed',
+                ['availability_status' => $previousStatus],
+                ['availability_status' => $availabilityStatus],
+                'owner_availability_changed',
+                'Le propriétaire a modifié la disponibilité du logement.',
+            );
             $this->notifications->notifyAvailabilityChanged(
                 $listing,
                 $availabilityStatus,
@@ -190,8 +198,18 @@ class ListingService
             ]);
         }
 
+        $previousPublicationStatus = $listing->status;
         if ($listing->status !== 'published') {
             $listing->update(['status' => 'published']);
+            $listing = $listing->refresh();
+            $this->recordOwnerEvent(
+                $listing,
+                'owner_published',
+                ['publication_status' => $previousPublicationStatus],
+                ['publication_status' => 'published'],
+                'owner_published',
+                'Le propriétaire a publié son annonce après validation.',
+            );
         }
         $listing = $listing->refresh();
         $this->notifications->notifyListingPublished($listing);
@@ -201,8 +219,18 @@ class ListingService
 
     public function unpublish(Listing $listing): Listing
     {
+        $previousPublicationStatus = $listing->status;
         if ($listing->status !== 'draft') {
             $listing->update(['status' => 'draft']);
+            $listing = $listing->refresh();
+            $this->recordOwnerEvent(
+                $listing,
+                'owner_unpublished',
+                ['publication_status' => $previousPublicationStatus],
+                ['publication_status' => 'draft'],
+                'owner_unpublished',
+                'Le propriétaire a volontairement dépublié son annonce.',
+            );
         }
 
         return $listing->refresh();
@@ -355,6 +383,26 @@ class ListingService
         }
 
         return true;
+    }
+
+    private function recordOwnerEvent(
+        Listing $listing,
+        string $action,
+        array $oldValues,
+        array $newValues,
+        string $reasonCode,
+        string $reason,
+    ): void {
+        ListingModerationEvent::create([
+            'listing_id' => $listing->id,
+            'actor_id' => $listing->owner_id,
+            'action' => $action,
+            'old_values' => $oldValues,
+            'new_values' => $newValues,
+            'reason_code' => $reasonCode,
+            'reason' => $reason,
+            'metadata' => ['source' => 'owner'],
+        ]);
     }
 
     private function markForModerationReview(
