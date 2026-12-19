@@ -24,27 +24,27 @@ class VisitDisputePolicy
 
     public function assign(User $user, VisitDispute $dispute): bool
     {
-        return $user->isAdmin() || $user->hasAnyPermission(['admin.visit_disputes.assign']);
+        return $user->isAdmin() || ($user->hasAnyPermission(['admin.visit_disputes.view']) && $user->hasAnyPermission(['admin.visit_disputes.assign']));
     }
 
     public function requestInformation(User $user, VisitDispute $dispute): bool
     {
-        return $user->isAdmin() || $user->hasAnyPermission(['admin.visit_disputes.request_information']);
+        return $user->isAdmin() || ($user->hasAnyPermission(['admin.visit_disputes.view']) && $user->hasAnyPermission(['admin.visit_disputes.request_information']));
     }
 
     public function viewEvidence(User $user, VisitDispute $dispute): bool
     {
-        return $user->isAdmin() || $user->hasAnyPermission(['admin.visit_disputes.view_evidence']);
+        return $user->isAdmin() || ($user->hasAnyPermission(['admin.visit_disputes.view']) && $user->hasAnyPermission(['admin.visit_disputes.view_evidence']));
     }
 
     public function resolve(User $user, VisitDispute $dispute): bool
     {
-        return $user->isAdmin() || $user->hasAnyPermission(['admin.visit_disputes.resolve']);
+        return $user->isAdmin() || ($user->hasAnyPermission(['admin.visit_disputes.view']) && $user->hasAnyPermission(['admin.visit_disputes.resolve']));
     }
 
     public function escalate(User $user, VisitDispute $dispute): bool
     {
-        return $user->isAdmin() || $user->hasAnyPermission(['admin.visit_disputes.escalate']);
+        return $user->isAdmin() || ($user->hasAnyPermission(['admin.visit_disputes.view']) && $user->hasAnyPermission(['admin.visit_disputes.escalate']));
     }
 
     public function viewParticipant(User $user, VisitDispute $dispute): bool
