@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Listing;
 use App\Models\ListingReview;
+use App\Models\ListingReviewImage;
 use App\Models\ListingReviewModerationEvent;
 use App\Models\ListingReviewReport;
 use App\Models\User;
@@ -11,6 +12,7 @@ use App\Models\User\Permission;
 use App\Models\User\Role;
 use App\Models\Visit;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
