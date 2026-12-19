@@ -123,6 +123,58 @@ class OwnerVerificationWorkflowTest extends TestCase
         ]);
     }
 
+    public function test_admin_can_request_reverification_without_overwriting_the_previous_approval(): void
+    {
+        $previous = $this->createCase();
+        $previous->update([
+            'status' => 'approved',
+            'identity_status' => 'verified',
+            'authority_status' => 'verified',
+            'decided_at' => now(),
+        ]);
+
+        Sanctum::actingAs($this->admin);
+        $response = $this->postJson('/api/v1/admin/owner-verifications/cases/' . $previous->id . '/request-reverification', [
+            'reason' => 'Un changement de situation nécessite un nouveau contrôle.',
+        ])->assertCreated()->assertJsonPath('data.status', 'draft');
+
+        $newCaseId = (int) $response->json('data.id');
+        $this->assertNotSame($previous->id, $newCaseId);
+        $this->assertDatabaseHas('owner_verification_cases', [
+            'id' => $previous->id,
+            'status' => 'approved',
+        ]);
+        $this->assertDatabaseHas('owner_verification_events', [
+            'verification_case_id' => $previous->id,
+            'event_type' => 'reverification_requested',
+        ]);
+
+        Sanctum::actingAs($this->owner);
+        $this->getJson('/api/v1/owner/verification')
+            ->assertOk()
+            ->assertJsonPath('data.id', $newCaseId)
+            ->assertJsonPath('data.status', 'draft');
+    }
+
+    public function test_legacy_seller_can_submit_a_new_real_estate_verification_case(): void
+    {
+        $sellerRole = Role::firstOrCreate(['name' => 'seller'], ['display_name' => 'Ancien vendeur', 'is_active' => true]);
+        $legacySeller = User::factory()->create(['is_active' => true, 'account_status' => 'active']);
+        $legacySeller->roles()->attach($sellerRole->id);
+
+        Sanctum::actingAs($legacySeller);
+        $this->postJson('/api/v1/owner/verification', [
+            'representation_type' => 'owner',
+        ])->assertCreated()->assertJsonPath('data.status', 'draft');
+
+        $this->assertDatabaseHas('owner_verification_cases', [
+            'owner_id' => $legacySeller->id,
+            'status' => 'draft',
+            'identity_status' => 'pending',
+            'authority_status' => 'pending',
+        ]);
+    }
+
     public function test_owner_cannot_create_two_active_verification_cases(): void
     {
         Sanctum::actingAs($this->owner);
