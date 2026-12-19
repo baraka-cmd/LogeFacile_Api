@@ -174,7 +174,7 @@ class NotificationService
         $hidden = $status === 'hidden';
         $this->createOnce(
             (int) $review->tenant_id,
-            $hidden ? 'listing_review_hidden' : 'listing_review_restored',
+            'review',
             $hidden ? 'Votre avis a été masqué' : 'Votre avis a été rétabli',
             $hidden
                 ? 'Après examen, votre avis a été masqué pour non-conformité aux règles de publication.'
