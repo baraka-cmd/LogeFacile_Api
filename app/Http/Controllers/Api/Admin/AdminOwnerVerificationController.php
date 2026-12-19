@@ -462,7 +462,7 @@ class AdminOwnerVerificationController extends Controller
                     'file_size' => $canAccessDocument ? $document->file_size : null,
                     'scan_status' => $document->scan_status,
                     'review_status' => $document->review_status,
-                    'review_reason' => $document->review_reason,
+                    'review_reason' => $canAccessDocument ? $document->review_reason : null,
                     'uploaded_at' => $document->uploaded_at?->toIso8601String(),
                     'reviewed_at' => $document->reviewed_at?->toIso8601String(),
                     'access_available' => $canAccessDocument,
