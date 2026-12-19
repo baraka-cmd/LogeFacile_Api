@@ -46,10 +46,10 @@ class AdminDashboardService
             $statistics += [
                 'total_utilisateurs' => User::query()->count(),
                 'total_proprietaires' => User::query()
-                    ->whereHas('roles', fn (Builder $query) => $query->where('roles.name', 'owner'))
+                    ->whereHas('roles', fn (Builder $query) => $query->where('roles.name', 'owner')->where('roles.is_active', true))
                     ->count(),
                 'total_locataires' => User::query()
-                    ->whereHas('roles', fn (Builder $query) => $query->where('roles.name', 'tenant'))
+                    ->whereHas('roles', fn (Builder $query) => $query->where('roles.name', 'tenant')->where('roles.is_active', true))
                     ->count(),
             ];
         }
@@ -80,11 +80,11 @@ class AdminDashboardService
         if ($canUsers) {
             $owners = fn () => User::query()->whereHas(
                 'roles',
-                fn (Builder $query) => $query->where('roles.name', 'owner'),
+                fn (Builder $query) => $query->where('roles.name', 'owner')->where('roles.is_active', true),
             );
             $tenants = fn () => User::query()->whereHas(
                 'roles',
-                fn (Builder $query) => $query->where('roles.name', 'tenant'),
+                fn (Builder $query) => $query->where('roles.name', 'tenant')->where('roles.is_active', true),
             );
 
             $periodStatistics['inscriptions'] = [
