@@ -20,7 +20,7 @@ class AdminVisitService
             'completed' => (clone $base)->where('status', 'completed')->count(),
             'cancelled' => (clone $base)->where('status', 'cancelled')->count(),
             'open_disputes' => (clone $base)->whereHas('disputes', fn (Builder $q) => $q->whereNotIn('status', ['resolved', 'dismissed']))->count(),
-            'awaiting_response' => VisitDispute::query()->where('status', 'awaiting_response')->whereIn('visit_id', (clone $base)->select('id'))->count(),
+            'awaiting_response' => VisitDispute::query()->whereIn('status', ['awaiting_response', 'awaiting_evidence'])->whereIn('visit_id', (clone $base)->select('id'))->count(),
         ];
 
         $query = $this->filteredQuery($filters, $canSearchPhones)->with([
