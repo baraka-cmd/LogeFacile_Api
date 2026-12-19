@@ -119,12 +119,12 @@ class AdminReportController extends Controller
             if ($output === false) {
                 return;
             }
-            fputcsv($output, ['Type', 'Indicateur', 'Valeur']);
+            fputcsv($output, ['Type', 'Indicateur', 'Valeur'], ',', '"', '');
             foreach ($rows as $row) {
                 fputcsv($output, array_map(
                     fn ($value) => $this->safeSpreadsheetValue($value),
                     $row,
-                ));
+                ), ',', '"', '');
             }
             fclose($output);
         }, $filename . '.csv', [
