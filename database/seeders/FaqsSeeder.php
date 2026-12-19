@@ -79,6 +79,15 @@ class FaqsSeeder extends Seeder
                 'sort_order' => 2,
             ],
             [
+                'category' => 'espace-proprietaire',
+                'audience' => 'owner',
+                'question' => 'Comment faire vérifier mon identité de propriétaire ?',
+                'answer' => 'Ouvrez la rubrique de vérification de votre compte propriétaire, consultez les pièces demandées et transmettez uniquement les documents requis par l’application. Suivez ensuite le statut de votre vérification et répondez aux demandes de complément éventuelles.',
+                'slug' => 'verification-identite-proprietaire',
+                'is_popular' => true,
+                'sort_order' => 3,
+            ],
+            [
                 'category' => 'favoris-disponibilite',
                 'audience' => 'tenant',
                 'question' => 'Comment enregistrer un logement dans mes favoris ?',
