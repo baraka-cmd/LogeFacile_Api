@@ -34,7 +34,7 @@ class AdminOwnerVerificationController extends Controller
             'unassigned' => ['nullable', 'boolean'],
             'submitted_from' => ['nullable', 'date'],
             'submitted_to' => ['nullable', 'date', 'after_or_equal:submitted_from'],
-            'per_page => ['nullable', 'integer', 'min:1', 'max:50'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:50'],
             'page' => ['nullable', 'integer', 'min:1'],
         ]);
 
