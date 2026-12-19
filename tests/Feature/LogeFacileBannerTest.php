@@ -51,7 +51,7 @@ class LogeFacileBannerTest extends TestCase
             ->assertJsonPath('data.0.target.key', 'listings');
     }
 
-    public function test_public_banner_index_filters_by_audience_and_keeps_shared_banners(): void
+    public function test_public_banner_audience_is_resolved_from_the_authenticated_account_not_query_input(): void
     {
         foreach ([
             ['title' => 'Shared', 'audience' => 'all'],
@@ -67,13 +67,24 @@ class LogeFacileBannerTest extends TestCase
             ]);
         }
 
-        $this->getJson('/api/v1/banners?audience=tenant')
-            ->assertOk()
-            ->assertJsonCount(2, 'data')
-            ->assertJsonPath('data.0.audience', 'all')
-            ->assertJsonPath('data.1.audience', 'tenant');
-
+        // An anonymous caller cannot reveal owner-only banners by changing a query parameter.
         $this->getJson('/api/v1/banners?audience=owner')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.audience', 'all');
+
+        $ownerRole = Role::firstOrCreate([
+            'name' => 'owner',
+        ], [
+            'display_name' => 'Propriétaire',
+            'is_active' => true,
+        ]);
+        $owner = User::factory()->create();
+        $owner->roles()->attach($ownerRole);
+        Sanctum::actingAs($owner);
+
+        // The requested audience is deliberately tenant; server identity remains authoritative.
+        $this->getJson('/api/v1/banners?audience=tenant')
             ->assertOk()
             ->assertJsonCount(2, 'data')
             ->assertJsonPath('data.0.audience', 'all')
@@ -141,7 +152,8 @@ class LogeFacileBannerTest extends TestCase
         ], ['Accept' => 'application/json'])
             ->assertCreated()
             ->assertJsonPath('data.target.type', 'internal_route')
-            ->assertJsonPath('data.target.key', 'listings');
+            ->assertJsonPath('data.target.key', 'listings')
+            ->assertJsonPath('data.alt_text', 'Bannière présentant les annonces de logements disponibles');
 
         $banner = Banner::firstOrFail();
         Storage::disk('public')->assertExists($banner->image);
