@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class NotificationCampaign extends Model
 {
     protected $fillable = [
-        'created_by', 'approved_by', 'title', 'body', 'audience', 'channels',
+        'created_by', 'approved_by', 'name', 'title', 'body', 'audience', 'channels',
         'status', 'requires_approval', 'scheduled_at', 'approved_at',
         'review_submitted_at', 'audience_snapshot_at', 'started_at', 'completed_at',
         'total_recipients', 'sent_count', 'failed_count', 'skipped_count',
