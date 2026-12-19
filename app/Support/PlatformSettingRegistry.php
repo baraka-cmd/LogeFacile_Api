@@ -113,7 +113,7 @@ final class PlatformSettingRegistry
         $permission = $definition['permission'] ?? 'admin.settings.update';
 
         return $user->isAdmin()
-            || $user->hasAnyPermission([$permission, 'admin.settings.update']);
+            || $user->hasPermission($permission);
     }
 
     public static function isEditable(string $key): bool
