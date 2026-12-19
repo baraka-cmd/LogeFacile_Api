@@ -65,7 +65,12 @@ class CheckAdminPanelAccess
 
         $permission = $this->permissionFor($path, $method, $request);
 
-        $hasPermission = $permission !== null && $user->hasPermission($permission);\n        if (! $hasPermission && $permission !== null && str_starts_with($permission, 'admin.listings.')) {\n            $hasPermission = $user->hasPermission('admin.listings.manage');\n        }\n\n        if (! $permission || ! $hasPermission) {
+        $hasPermission = $permission !== null && $user->hasPermission($permission);
+        if (! $hasPermission && $permission !== null && str_starts_with($permission, 'admin.listings.')) {
+            $hasPermission = $user->hasPermission('admin.listings.manage');
+        }
+
+        if (! $permission || ! $hasPermission) {
             $this->recordDeniedAccess($request, $user->id, $path, $permission);
             return response()->json([
                 'success' => false,
