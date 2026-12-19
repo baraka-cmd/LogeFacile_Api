@@ -52,5 +52,11 @@ return [
         'admin.users.update' => ['label' => 'Modifier les utilisateurs', 'group' => 'users', 'action' => 'update', 'sensitivity' => 'normal', 'assignable' => true, 'legacy' => false],
         'admin.users.view' => ['label' => 'Consulter les utilisateurs', 'group' => 'users', 'action' => 'read', 'sensitivity' => 'normal', 'assignable' => true, 'legacy' => false],
         'moderate-review' => ['label' => 'Modérer un avis', 'group' => 'reviews', 'action' => 'manage', 'sensitivity' => 'normal', 'assignable' => false, 'legacy' => true],
+        'admin.dashboard.view' => ['label' => 'Consulter le tableau de bord', 'group' => 'dashboard', 'action' => 'view', 'sensitivity' => 'normal', 'assignable' => true, 'legacy' => false],
+        'admin.listing_reviews.view' => ['label' => 'Consulter les signalements d’avis', 'group' => 'listing_reviews', 'action' => 'view', 'sensitivity' => 'normal', 'assignable' => true, 'legacy' => false],
+        'admin.listing_reviews.moderate' => ['label' => 'Modérer les signalements d’avis', 'group' => 'listing_reviews', 'action' => 'moderate', 'sensitivity' => 'high', 'assignable' => true, 'legacy' => false],
+        'admin.notifications.view' => ['label' => 'Consulter les notifications', 'group' => 'notifications', 'action' => 'view', 'sensitivity' => 'normal', 'assignable' => true, 'legacy' => false],
+        'admin.content.view' => ['label' => 'Consulter le contenu de la plateforme', 'group' => 'content', 'action' => 'view', 'sensitivity' => 'normal', 'assignable' => true, 'legacy' => false],
+        'admin.content.manage' => ['label' => 'Gérer le contenu de la plateforme', 'group' => 'content', 'action' => 'manage', 'sensitivity' => 'high', 'assignable' => true, 'legacy' => false],
     ],
 ];
