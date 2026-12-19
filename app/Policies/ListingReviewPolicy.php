@@ -40,6 +40,27 @@ class ListingReviewPolicy
             : Response::denyAsNotFound();
     }
 
+    public function viewReports(User $user, ListingReview $review): Response
+    {
+        return $user->isAdmin() || $user->hasPermission('admin.listing_reviews.view_reports')
+            ? Response::allow()
+            : Response::denyAsNotFound();
+    }
+
+    public function hide(User $user, ListingReview $review): Response
+    {
+        return $user->isAdmin() || $user->hasPermission('admin.listing_reviews.hide')
+            ? Response::allow()
+            : Response::denyAsNotFound();
+    }
+
+    public function restore(User $user, ListingReview $review): Response
+    {
+        return $user->isAdmin() || $user->hasPermission('admin.listing_reviews.restore')
+            ? Response::allow()
+            : Response::denyAsNotFound();
+    }
+
     public function moderate(User $user, ListingReview $review): Response
     {
         return $user->isAdmin() || $user->hasPermission('admin.listing_reviews.moderate')
