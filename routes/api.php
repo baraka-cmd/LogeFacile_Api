@@ -422,6 +422,7 @@ Route::prefix('v1/admin')->middleware(['auth:sanctum', 'user.active', 'admin.pan
 
     Route::prefix('visit-disputes')->group(function () {
         Route::get('/', [\App\Http\Controllers\Api\Admin\AdminVisitDisputeController::class, 'index']);
+        Route::get('/escalation-recipients', [\App\Http\Controllers\Api\Admin\AdminVisitDisputeController::class, 'escalationRecipients']);
         Route::get('/{dispute}/messages', [\App\Http\Controllers\Api\Admin\AdminVisitDisputeController::class, 'messages'])->whereNumber('dispute');
         Route::get('/{dispute}', [\App\Http\Controllers\Api\Admin\AdminVisitDisputeController::class, 'show'])->whereNumber('dispute');
         Route::patch('/{dispute}/assignment', [\App\Http\Controllers\Api\Admin\AdminVisitDisputeController::class, 'assign'])->whereNumber('dispute');
