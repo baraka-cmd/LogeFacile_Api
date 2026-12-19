@@ -320,6 +320,7 @@ class OwnerVerificationWorkflowTest extends TestCase
             ->assertJsonPath('data.documents.0.access_available', false);
         $this->assertNull($this->getJson('/api/v1/admin/owner-verifications/cases/' . $otherCase->id)->json('data.documents.0.original_filename'));
         $this->assertNull($this->getJson('/api/v1/admin/owner-verifications/cases/' . $otherCase->id)->json('data.owner.email'));
+        $this->getJson('/api/v1/admin/owner-verifications/cases/' . $otherCase->id . '/history')->assertForbidden();
     }
 
     public function test_document_access_requires_the_separate_sensitive_document_permission(): void
