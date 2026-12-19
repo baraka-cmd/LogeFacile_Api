@@ -608,6 +608,7 @@ Route::prefix('users')->group(function () {
         Route::get('/{id}/versions', [AdminLegalDocumentController::class, 'versions'])->whereNumber('id');
         Route::post('/{id}/submit-review', [AdminLegalDocumentController::class, 'submitForReview'])->whereNumber('id');
         Route::post('/{id}/approve', [AdminLegalDocumentController::class, 'approve'])->whereNumber('id');
+        Route::post('/{id}/request-changes', [AdminLegalDocumentController::class, 'requestChanges'])->whereNumber('id');
         Route::get('/{id}', [AdminLegalDocumentController::class, 'show'])->whereNumber('id');
         Route::put('/{id}', [AdminLegalDocumentController::class, 'update'])->whereNumber('id');
         Route::post('/{id}/publish', [AdminLegalDocumentController::class, 'publish'])->whereNumber('id');
