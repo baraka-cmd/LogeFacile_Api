@@ -12,7 +12,7 @@ class CheckAdminPanelAccess
     public function handle(Request $request, Closure $next): Response
     {
         $user = $request->user();
-        if (! $user) {
+        if (!$user) {
             return response()->json([
                 'success' => false,
                 'message' => 'Non authentifié.',
@@ -27,7 +27,9 @@ class CheckAdminPanelAccess
         $path = preg_replace('#^api/v1/admin/?#', '', $request->path());
         $method = $request->method();
 
-        if (! $user->hasRole('admin_staff')) {
+        // Les permissions administratives personnalisées sont réservées aux
+        // comptes portant aussi le rôle système admin_staff.
+        if (!$user->hasRole('admin_staff')) {
             $this->recordDeniedAccess($request, $user->id, $path);
             return response()->json([
                 'success' => false,
@@ -66,6 +68,7 @@ class CheckAdminPanelAccess
         }
 
         $permissions = $this->permissionsFor($path, $method);
+
         if ($permissions === [] || ! $user->hasAnyPermission($permissions)) {
             $this->recordDeniedAccess($request, $user->id, $path, implode('|', $permissions));
             return response()->json([
@@ -79,6 +82,9 @@ class CheckAdminPanelAccess
     }
 
     /**
+     * Plusieurs permissions peuvent autoriser la même lecture pendant la
+     * migration des anciens identifiants vers la matrice LogeFacile.
+     *
      * @return array<int, string>
      */
     private function permissionsFor(string $path, string $method): array
@@ -90,15 +96,19 @@ class CheckAdminPanelAccess
         )) {
             return ['admin.dashboard.view', 'admin.reports.view'];
         }
+
         if (preg_match('#^owners(?:/.*)?$#', $path) && in_array($method, ['GET', 'HEAD'], true)) {
             return ['admin.owners.view'];
         }
+
         if (preg_match('#^visits(?:/.*)?$#', $path) && in_array($method, ['GET', 'HEAD'], true)) {
             return ['admin.visits.view'];
         }
+
         if (preg_match('#^listing-reviews(?:/.*)?$#', $path) && in_array($method, ['GET', 'HEAD'], true)) {
             return ['admin.reviews.view'];
         }
+
         if (preg_match('#^listing-review-reports(?:/.*)?$#', $path)) {
             return in_array($method, ['GET', 'HEAD'], true)
                 ? ['admin.reviews.view', 'admin.reviews.moderate', 'moderate-review']
@@ -108,23 +118,26 @@ class CheckAdminPanelAccess
         if ($path === 'support/agents' && in_array($method, ['GET', 'HEAD'], true)) {
             return ['admin.support.view'];
         }
-        if (preg_match('#^support/tickets/[^/]+/assign$#', $path) && $method === 'POST') {
-            return ['admin.support.assign', 'admin.support.manage'];
-        }
-        if (preg_match('#^support/tickets/[^/]+/priority$#', $path) && in_array($method, ['PATCH', 'PUT'], true)) {
-            return ['admin.support.change_priority', 'admin.support.manage'];
-        }
-        if (preg_match('#^support/tickets/[^/]+(?:/messages/[^/]+)?/attachment$#', $path) && in_array($method, ['GET', 'HEAD'], true)) {
-            return ['admin.support.view_attachments', 'admin.support.manage'];
-        }
-        if (preg_match('#^support/tickets/[^/]+/messages$#', $path) && $method === 'POST') {
-            return ['admin.support.reply'];
-        }
-        if (preg_match('#^support/tickets/[^/]+/status$#', $path) && in_array($method, ['PATCH', 'PUT'], true)) {
-            return ['admin.support.manage'];
-        }
+
         if (preg_match('#^support/tickets(?:/.*)?$#', $path)) {
-            return in_array($method, ['GET', 'HEAD'], true) ? ['admin.support.view'] : [];
+            if (preg_match('#^support/tickets/[^/]+(?:/messages/[^/]+)?/attachment$#', $path) && in_array($method, ['GET', 'HEAD'], true)) {
+                return ['admin.support.view_attachments', 'admin.support.manage'];
+            }
+            if (preg_match('#^support/tickets/[^/]+/assign$#', $path) && $method === 'POST') {
+                return ['admin.support.assign', 'admin.support.manage'];
+            }
+            if (preg_match('#^support/tickets/[^/]+/priority$#', $path) && in_array($method, ['PATCH', 'PUT'], true)) {
+                return ['admin.support.change_priority', 'admin.support.manage'];
+            }
+            if (preg_match('#^support/tickets/[^/]+/messages$#', $path) && $method === 'POST') {
+                return ['admin.support.reply'];
+            }
+            if (preg_match('#^support/tickets/[^/]+/status$#', $path) && in_array($method, ['PATCH', 'PUT'], true)) {
+                return ['admin.support.manage'];
+            }
+            return in_array($method, ['GET', 'HEAD'], true)
+                ? ['admin.support.view']
+                : [];
         }
 
         if ($path === 'reports/properties/export' && $method === 'GET') {
@@ -133,12 +146,17 @@ class CheckAdminPanelAccess
         if ($path === 'reports/properties' && in_array($method, ['GET', 'HEAD'], true)) {
             return ['admin.reports.view'];
         }
+
         if (preg_match('#^notifications/campaigns/[^/]+/(?:send|schedule)$#', $path)) {
             return ['admin.notifications.campaigns.manage', 'admin.notifications.broadcast'];
         }
         if (preg_match('#^notifications/campaigns(?:/.*)?$#', $path)) {
             return in_array($method, ['GET', 'HEAD'], true)
-                ? ['admin.notifications.campaigns.view', 'admin.notifications.campaigns.manage', 'admin.notifications.manage']
+                ? [
+                    'admin.notifications.campaigns.view',
+                    'admin.notifications.campaigns.manage',
+                    'admin.notifications.manage',
+                ]
                 : ['admin.notifications.campaigns.manage', 'admin.notifications.manage'];
         }
         if (preg_match('#^notifications(?:/.*)?$#', $path)) {
@@ -146,12 +164,20 @@ class CheckAdminPanelAccess
                 ? ['admin.notifications.view', 'admin.notifications.manage']
                 : ['admin.notifications.manage'];
         }
+
         if (preg_match('#^(?:faqs?|faq-categories)(?:/.*)?$#', $path) && in_array($method, ['GET', 'HEAD'], true)) {
             return ['admin.content.view', 'admin.faq.manage'];
         }
+
         if (str_starts_with($path, 'legal-documents') && in_array($method, ['GET', 'HEAD'], true)) {
-            return ['admin.content.view', 'admin.legal.manage', 'admin.legal.approve', 'admin.legal.publish'];
+            return [
+                'admin.content.view',
+                'admin.legal.manage',
+                'admin.legal.approve',
+                'admin.legal.publish',
+            ];
         }
+
         if (preg_match('#^annonces/[^/]+/moderation$#', $path) && in_array($method, ['PATCH', 'PUT'], true)) {
             return ['admin.listings.moderate', 'admin.listings.manage'];
         }
@@ -164,38 +190,97 @@ class CheckAdminPanelAccess
     {
         $path = trim($path, '/');
 
-        if (preg_match('#^listing-review-reports(?:/.*)?$#', $path)) return 'admin.reviews.moderate';
-        if (preg_match('#^sellers(?:/[^/]+)?$#', $path) && $method === 'GET') return 'admin.sellers.view';
-        if (preg_match('#^sellers/[^/]+/history$#', $path) && $method === 'GET') return 'admin.sellers.history';
-        if (preg_match('#^sellers/[^/]+$#', $path) && in_array($method, ['PUT', 'PATCH'], true)) return 'admin.sellers.update';
-        if (preg_match('#^sellers/[^/]+/(?:suspend|deactivate)$#', $path)) return 'admin.sellers.suspend';
-        if (preg_match('#^sellers/[^/]+/(?:unsuspend|activate)$#', $path)) return 'admin.sellers.activate';
-        if (preg_match('#^sellers/[^/]+/feature$#', $path)) return 'admin.sellers.feature';
+        if (preg_match('#^listing-review-reports(?:/.*)?$#', $path)) {
+            return 'admin.reviews.moderate';
+        }
 
-        if (preg_match('#^kyc(?:/stats)?$#', $path) && $method === 'GET') return 'admin.kyc.view';
-        if (preg_match('#^kyc/[^/]+(?:/history)?$#', $path) && $method === 'GET') return 'admin.kyc.view';
-        if (preg_match('#^kyc/[^/]+/documents/[^/]+$#', $path) && $method === 'GET') return 'admin.kyc.view_sensitive';
-        if (preg_match('#^kyc/[^/]+/identity-number$#', $path) && $method === 'GET') return 'admin.kyc.view_sensitive';
-        if (preg_match('#^kyc/[^/]+/claim$#', $path)) return 'admin.kyc.review';
-        if (preg_match('#^kyc/[^/]+/request-correction$#', $path)) return 'admin.kyc.review';
-        if (preg_match('#^kyc/[^/]+/approve$#', $path)) return 'admin.kyc.approve';
-        if (preg_match('#^kyc/[^/]+/reject$#', $path)) return 'admin.kyc.reject';
+        if (preg_match('#^sellers(?:/[^/]+)?$#', $path) && $method === 'GET') {
+            return 'admin.sellers.view';
+        }
+        if (preg_match('#^sellers/[^/]+/history$#', $path) && $method === 'GET') {
+            return 'admin.sellers.history';
+        }
+        if (preg_match('#^sellers/[^/]+$#', $path) && in_array($method, ['PUT', 'PATCH'], true)) {
+            return 'admin.sellers.update';
+        }
+        if (preg_match('#^sellers/[^/]+/(?:suspend|deactivate)$#', $path)) {
+            return 'admin.sellers.suspend';
+        }
+        if (preg_match('#^sellers/[^/]+/(?:unsuspend|activate)$#', $path)) {
+            return 'admin.sellers.activate';
+        }
+        if (preg_match('#^sellers/[^/]+/feature$#', $path)) {
+            return 'admin.sellers.feature';
+        }
 
-        if (preg_match('#^access/(?:permissions|staff-role)$#', $path) && $method === 'GET') return 'admin.users.manage_permissions';
-        if ($path === 'access/staff-role/permissions' && $method === 'PUT') return 'admin.users.manage_permissions';
+        if (preg_match('#^kyc(?:/stats)?$#', $path) && $method === 'GET') {
+            return 'admin.kyc.view';
+        }
+        if (preg_match('#^kyc/[^/]+(?:/history)?$#', $path) && $method === 'GET') {
+            return 'admin.kyc.view';
+        }
+        if (preg_match('#^kyc/[^/]+/documents/[^/]+$#', $path) && $method === 'GET') {
+            return 'admin.kyc.view_sensitive';
+        }
+        if (preg_match('#^kyc/[^/]+/identity-number$#', $path) && $method === 'GET') {
+            return 'admin.kyc.view_sensitive';
+        }
+        if (preg_match('#^kyc/[^/]+/claim$#', $path)) {
+            return 'admin.kyc.review';
+        }
+        if (preg_match('#^kyc/[^/]+/request-correction$#', $path)) {
+            return 'admin.kyc.review';
+        }
+        if (preg_match('#^kyc/[^/]+/approve$#', $path)) {
+            return 'admin.kyc.approve';
+        }
+        if (preg_match('#^kyc/[^/]+/reject$#', $path)) {
+            return 'admin.kyc.reject';
+        }
 
-        if (preg_match('#^users(?:/stats(?:/count|/by-role)?|/recent)?$#', $path) && $method === 'GET') return 'admin.users.view';
-        if (preg_match('#^users/by-email/[^/]+$#', $path) && $method === 'GET') return 'admin.users.view';
-        if (preg_match('#^users/[^/]+$#', $path) && $method === 'GET') return 'admin.users.view';
-        if (preg_match('#^users$#', $path) && $method === 'POST') return 'admin.users.create';
-        if (preg_match('#^users/[^/]+/role$#', $path)) return 'admin.users.manage_roles';
-        if (preg_match('#^users/[^/]+/(?:suspend|deactivate)$#', $path)) return 'admin.users.suspend';
-        if (preg_match('#^users/[^/]+/(?:ban|unban)$#', $path)) return 'admin.users.ban';
-        if (preg_match('#^users/[^/]+/(?:activate|unsuspend)$#', $path)) return 'admin.users.update';
-        if (preg_match('#^users/[^/]+/restore$#', $path)) return 'admin.users.restore';
-        if (preg_match('#^users/[^/]+$#', $path) && $method === 'DELETE') return 'admin.users.delete';
-        if (preg_match('#^users/[^/]+/avatar$#', $path)) return 'admin.users.update';
-        if (preg_match('#^users/[^/]+$#', $path) && in_array($method, ['PUT', 'PATCH'], true)) return 'admin.users.update';
+        if (preg_match('#^access/(?:permissions|staff-role)$#', $path) && $method === 'GET') {
+            return 'admin.users.manage_permissions';
+        }
+        if ($path === 'access/staff-role/permissions' && $method === 'PUT') {
+            return 'admin.users.manage_permissions';
+        }
+
+        if (preg_match('#^users(?:/stats(?:/count|/by-role)?|/recent)?$#', $path) && $method === 'GET') {
+            return 'admin.users.view';
+        }
+        if (preg_match('#^users/by-email/[^/]+$#', $path) && $method === 'GET') {
+            return 'admin.users.view';
+        }
+        if (preg_match('#^users/[^/]+$#', $path) && $method === 'GET') {
+            return 'admin.users.view';
+        }
+        if (preg_match('#^users$#', $path) && $method === 'POST') {
+            return 'admin.users.create';
+        }
+        if (preg_match('#^users/[^/]+/role$#', $path)) {
+            return 'admin.users.manage_roles';
+        }
+        if (preg_match('#^users/[^/]+/(?:suspend|deactivate)$#', $path)) {
+            return 'admin.users.suspend';
+        }
+        if (preg_match('#^users/[^/]+/(?:ban|unban)$#', $path)) {
+            return 'admin.users.ban';
+        }
+        if (preg_match('#^users/[^/]+/(?:activate|unsuspend)$#', $path)) {
+            return 'admin.users.update';
+        }
+        if (preg_match('#^users/[^/]+/restore$#', $path)) {
+            return 'admin.users.restore';
+        }
+        if (preg_match('#^users/[^/]+$#', $path) && $method === 'DELETE') {
+            return 'admin.users.delete';
+        }
+        if (preg_match('#^users/[^/]+/avatar$#', $path)) {
+            return 'admin.users.update';
+        }
+        if (preg_match('#^users/[^/]+$#', $path) && in_array($method, ['PUT', 'PATCH'], true)) {
+            return 'admin.users.update';
+        }
         if (preg_match('#^products(?:/[^/]+(?:/(?:history|images(?:/[^/]+)?|restore))?)?$#', $path)) {
             return in_array($method, ['GET', 'HEAD'], true) ? 'admin.products.view' : 'admin.products.manage';
         }
@@ -208,32 +293,77 @@ class CheckAdminPanelAccess
         if (preg_match('#^stocks(?:/.*)?$#', $path)) {
             return in_array($method, ['GET', 'HEAD'], true) ? 'admin.stocks.view' : 'admin.stocks.adjust';
         }
+
         if (preg_match('#^settings(?:/.*)?$#', $path)) {
-            return in_array($method, ['GET', 'HEAD'], true) ? 'admin.settings.view' : 'admin.settings.update';
+            return in_array($method, ['GET', 'HEAD'], true)
+                ? 'admin.settings.view'
+                : 'admin.settings.update';
         }
-        if (preg_match('#^audit/(?:logs|security|technical)$#', $path) && $method === 'GET') return 'admin.audit.view';
-        if ($path === 'audit/logs/export' && $method === 'GET') return 'admin.audit.export';
+
+        if (preg_match('#^audit/(?:logs|security|technical)$#', $path) && $method === 'GET') {
+            return 'admin.audit.view';
+        }
+        if ($path === 'audit/logs/export' && $method === 'GET') {
+            return 'admin.audit.export';
+        }
+
         if (preg_match('#^legal-documents(?:/.*)?$#', $path)) {
-            if (preg_match('#^legal-documents/[^/]+/approve$#', $path)) return 'admin.legal.approve';
-            if (preg_match('#^legal-documents/[^/]+/(?:publish|unpublish)$#', $path)) return 'admin.legal.publish';
-            return 'admin.legal.manage';
+            if (preg_match('#^legal-documents/[^/]+/approve$#', $path)) {
+                return 'admin.legal.approve';
+            }
+            if (preg_match('#^legal-documents/[^/]+/(?:publish|unpublish)$#', $path)) {
+                return 'admin.legal.publish';
+            }
+
+            return in_array($method, ['GET', 'HEAD'], true)
+                ? 'admin.legal.manage'
+                : 'admin.legal.manage';
         }
+
         if (preg_match('#^(?:faqs?|faq-categories)(?:/.*)?$#', $path)) {
-            if (preg_match('#^(?:faqs?|faq-categories)/[^/]+/(?:publish|unpublish)$#', $path)) return 'admin.faq.publish';
+            if (preg_match('#^(?:faqs?|faq-categories)/[^/]+/(?:publish|unpublish)$#', $path)) {
+                return 'admin.faq.publish';
+            }
+
             return 'admin.faq.manage';
         }
-        if (preg_match('#^notifications/campaigns/[^/]+/(?:send|schedule)$#', $path)) return 'admin.notifications.broadcast';
-        if (preg_match('#^notifications/campaigns(?:/.*)?$#', $path)) return 'admin.notifications.manage';
-        if (preg_match('#^notifications(?:/.*)?$#', $path)) return 'admin.notifications.manage';
-        if (preg_match('#^dashboard/(?:sales-report|performance)$#', $path)) return 'admin.reports.financial';
-        if (preg_match('#^reports/(?:sellers|products|customers)$#', $path)) return 'admin.reports.financial';
-        if ($path === 'reports/operations') return 'admin.reports.view';
-        if (preg_match('#^dashboard/.*$#', $path) || $path === 'dashboard') return 'admin.reports.view';
+
+        if (preg_match('#^notifications/campaigns/[^/]+/(?:send|schedule)$#', $path)) {
+            return 'admin.notifications.broadcast';
+        }
+        if (preg_match('#^notifications/campaigns(?:/.*)?$#', $path)) {
+            return in_array($method, ['GET', 'HEAD'], true)
+                ? 'admin.notifications.manage'
+                : 'admin.notifications.manage';
+        }
+        if (preg_match('#^notifications(?:/.*)?$#', $path)) {
+            return 'admin.notifications.manage';
+        }
+
+        if (preg_match('#^dashboard/(?:sales-report|performance)$#', $path)) {
+            return 'admin.reports.financial';
+        }
+        if (preg_match('#^reports/(?:sellers|products|customers)$#', $path)) {
+            return 'admin.reports.financial';
+        }
+        if ($path === 'reports/operations') {
+            return 'admin.reports.view';
+        }
+        if (preg_match('#^dashboard/.*$#', $path)) {
+            return 'admin.reports.view';
+        }
+        if ($path === 'dashboard') {
+            return 'admin.reports.view';
+        }
         if (preg_match('#^annonces(?:/[^/]+(?:/moderation)?)?$#', $path)) {
-            return in_array($method, ['GET', 'HEAD'], true) ? 'admin.listings.view' : 'admin.listings.manage';
+            return in_array($method, ['GET', 'HEAD'], true)
+                ? 'admin.listings.view'
+                : 'admin.listings.manage';
         }
         if (preg_match('#^banners(?:/[^/]+)?$#', $path)) {
-            return in_array($method, ['GET', 'HEAD'], true) ? 'admin.banners.view' : 'admin.banners.manage';
+            return in_array($method, ['GET', 'HEAD'], true)
+                ? 'admin.banners.view'
+                : 'admin.banners.manage';
         }
 
         return null;
