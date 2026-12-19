@@ -619,6 +619,18 @@ class ListingReviewTest extends TestCase
         $this->getJson('/api/v1/admin/listing-reviews/'.$review->id.'/history')
             ->assertOk()
             ->assertJsonCount(2, 'data');
+
+        $this->patchJson('/api/v1/admin/listing-reviews/'.$review->id.'/moderation', [
+            'action' => 'restore',
+            'reason_code' => 'previous_decision_reversed',
+            'admin_note' => 'Le nouvel examen permet de rétablir cet avis.',
+        ])->assertOk()->assertJsonPath('data.publication_status', 'published');
+
+        $this->getJson('/api/v1/admin/listing-reviews/'.$review->id.'/history')
+            ->assertOk()
+            ->assertJsonCount(3, 'data')
+            ->assertJsonPath('data.0.action', 'hide')
+            ->assertJsonPath('data.2.action', 'restore');
     }
 
     public function test_admin_review_moderation_rejects_repeated_hide_and_missing_reason(): void
