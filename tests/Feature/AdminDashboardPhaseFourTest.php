@@ -243,12 +243,28 @@ class AdminDashboardPhaseFourTest extends TestCase
             ->assertJsonMissingPath('data.unavailable_metrics.admin_notifications_pending');
     }
 
-    public function test_dashboard_aggregate_query_count_remains_bounded(): void
+    public function test_dashboard_query_count_and_latency_remain_bounded_with_sample_volume(): void
     {
         $admin = $this->createUserWithRole('admin');
+        $owner = $this->createUserWithRole('owner');
+        $tenant = $this->createUserWithRole('tenant');
+
+        for ($index = 1; $index <= 100; $index++) {
+            $listing = $this->createListing($owner, 'published', 'available', 'normal');
+            Visit::query()->create([
+                'reference' => 'VIS-PERF-'.str_pad((string) $index, 4, '0', STR_PAD_LEFT),
+                'listing_id' => $listing->id,
+                'tenant_id' => $tenant->id,
+                'owner_id' => $owner->id,
+                'requested_for' => now()->addDays(2),
+                'scheduled_at' => now()->addDays(2),
+                'status' => 'pending',
+            ]);
+        }
 
         DB::flushQueryLog();
         DB::enableQueryLog();
+        $startedAt = hrtime(true);
         try {
             app(AdminDashboardService::class)->dashboard([
                 'period' => '30d',
@@ -256,6 +272,7 @@ class AdminDashboardPhaseFourTest extends TestCase
                 'activity_page' => 1,
                 'activity_per_page' => 10,
             ], $admin);
+            $elapsedMilliseconds = (hrtime(true) - $startedAt) / 1_000_000;
             $queryCount = count(DB::getQueryLog());
         } finally {
             DB::disableQueryLog();
@@ -265,6 +282,11 @@ class AdminDashboardPhaseFourTest extends TestCase
             60,
             $queryCount,
             'Le dashboard doit conserver un nombre borné de requêtes agrégées.',
+        );
+        $this->assertLessThan(
+            5000,
+            $elapsedMilliseconds,
+            'Le dashboard doit répondre en moins de cinq secondes sur le jeu synthétique de 100 annonces et 100 visites.',
         );
     }
 
