@@ -210,6 +210,7 @@ class SettingManagementService
         Request $request,
         Setting $setting,
         bool $active,
+        ?string $reason = null,
         ?string $expectedUpdatedAt = null,
         ?int $expectedVersion = null,
     ): Setting {
@@ -223,6 +224,7 @@ class SettingManagementService
             $request,
             $setting,
             $active,
+            $reason,
             $expectedUpdatedAt,
             $expectedVersion,
         ): Setting {
@@ -251,7 +253,7 @@ class SettingManagementService
                 'effective_at' => now(),
                 'status' => 'applied',
                 'changed_by' => $request->user()->id,
-                'reason' => null,
+                'reason' => $reason,
                 'change_type' => 'activation',
                 'created_at' => now(),
             ]);
@@ -262,7 +264,7 @@ class SettingManagementService
                 'settings',
                 'Modification du statut du paramètre '.$setting->key,
                 ['is_active' => $oldValue],
-                ['is_active' => $active],
+                ['is_active' => $active, 'reason' => $reason],
             );
 
             return $setting->fresh();
