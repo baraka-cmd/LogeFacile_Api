@@ -143,7 +143,7 @@ class ListingReviewService
             });
             try {
                 $this->notifications->notifyListingReviewPublished($review);
-            } catch (\\Throwable $notificationException) {
+            } catch (\Throwable $notificationException) {
                 report($notificationException);
             }
             return $review;
@@ -419,7 +419,7 @@ class ListingReviewService
         });
         try {
             $this->notifications->notifyListingReviewResponded($review, (int) $response->id);
-        } catch (\\Throwable $notificationException) {
+        } catch (\Throwable $notificationException) {
             report($notificationException);
         }
         return $response;
