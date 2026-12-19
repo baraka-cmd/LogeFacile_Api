@@ -27,6 +27,7 @@ class AdminDashboardPhaseFourTest extends TestCase
         $published = $this->createListing($owner, 'published', 'available', 'normal');
         $this->createListing($owner, 'draft', 'available', 'normal');
         $this->createListing($owner, 'published', 'available', 'flagged');
+        $this->createListing($owner, 'published', 'available', 'pending');
 
         $visit = Visit::query()->create([
             'reference' => 'VIS-DASH-0001',
@@ -64,6 +65,15 @@ class AdminDashboardPhaseFourTest extends TestCase
             'priority' => 'urgent',
             'status' => 'open',
         ]);
+        SupportTicket::query()->create([
+            'ticket_number' => 'SUP-DASH-0002',
+            'user_id' => $tenant->id,
+            'subject' => 'Suivi du dossier',
+            'description' => 'Ticket déjà pris en charge.',
+            'category' => 'technical',
+            'priority' => 'urgent',
+            'status' => 'in_progress',
+        ]);
 
         Sanctum::actingAs($admin);
 
@@ -73,22 +83,26 @@ class AdminDashboardPhaseFourTest extends TestCase
             ->assertJsonPath('data.statistics.total_utilisateurs', 3)
             ->assertJsonPath('data.statistics.total_proprietaires', 1)
             ->assertJsonPath('data.statistics.total_locataires', 1)
-            ->assertJsonPath('data.statistics.total_annonces', 3)
+            ->assertJsonPath('data.statistics.total_annonces', 4)
             ->assertJsonPath('data.statistics.annonces_publiees', 1)
             ->assertJsonPath('data.statistics.logements_disponibles', 1)
             ->assertJsonPath('data.statistics.annonces_brouillons', 1)
+            ->assertJsonPath('data.statistics.annonces_en_attente_moderation', 1)
             ->assertJsonPath('data.statistics.annonces_signalees', 1)
             ->assertJsonPath('data.visits.by_status.pending', 1)
             ->assertJsonPath('data.reviews.publies', 1)
             ->assertJsonPath('data.reviews.signalements_ouverts', 1)
-            ->assertJsonPath('data.support.ouverts', 1)
-            ->assertJsonPath('data.support.urgents', 1)
+            ->assertJsonPath('data.support.ouverts', 2)
+            ->assertJsonPath('data.support.urgents', 2)
             ->assertJsonPath('data.period.timezone', 'Africa/Kinshasa')
             ->assertJsonStructure([
                 'data' => [
                     'period' => ['key', 'timezone', 'from', 'to', 'granularity'],
-                    'charts' => ['inscriptions', 'publications_annonces', 'visites_creees'],
-                    'distributions' => ['quartiers', 'types_logements'],
+                    'charts' => [
+                        'inscriptions', 'publications_annonces', 'visites_creees',
+                        'avis_crees', 'signalements_avis', 'tickets_support_crees',
+                    ],
+                    'distributions' => ['quartiers', 'types_logements', 'visites_par_statut'],
                     'recent_activity' => ['data', 'pagination'],
                     'unavailable_metrics' => [
                         'owners_pending_verification',
