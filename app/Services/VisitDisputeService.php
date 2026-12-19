@@ -284,9 +284,9 @@ class VisitDisputeService
         }
     }
 
-    public function resolve(VisitDispute $dispute, User $actor, string $resolution, string $reason): VisitDispute
+    public function resolve(VisitDispute $dispute, User $actor, string $resolution, string $reason, bool $notifyParticipants = true): VisitDispute
     {
-        return DB::transaction(function () use ($dispute, $actor, $resolution, $reason) {
+        return DB::transaction(function () use ($dispute, $actor, $resolution, $reason, $notifyParticipants) {
             $locked = VisitDispute::query()->lockForUpdate()->findOrFail($dispute->id);
             $this->ensureOpen($locked);
             $old = ['status' => $locked->status, 'resolution_type' => $locked->resolution_type];
@@ -298,12 +298,14 @@ class VisitDisputeService
                 'status' => 'resolved', 'resolution_type' => $resolution,
                 'resolved_by' => $actor->id, 'resolved_at' => $locked->resolved_at?->toISOString(),
             ], $reason);
-            foreach ([$locked->visit->tenant_id, $locked->visit->owner_id] as $recipientId) {
-                $this->notifications->notifyVisitDisputeUpdate(
-                    $locked, (int) $recipientId, 'resolved',
-                    'Décision sur une contestation de visite',
-                    'Une décision administrative a été enregistrée pour une visite.',
-                );
+            if ($notifyParticipants) {
+                foreach ([$locked->visit->tenant_id, $locked->visit->owner_id] as $recipientId) {
+                    $this->notifications->notifyVisitDisputeUpdate(
+                        $locked, (int) $recipientId, 'resolved',
+                        'Décision sur une contestation de visite',
+                        'Une décision administrative a été enregistrée pour une visite.',
+                    );
+                }
             }
             return $locked->fresh(['visit', 'resolver', 'events']);
         });
