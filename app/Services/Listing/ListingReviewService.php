@@ -372,7 +372,11 @@ class ListingReviewService
                 ],
             );
         });
-        $this->notifications->notifyListingReviewReported($report);
+        try {
+            $this->notifications->notifyListingReviewReported($report);
+        } catch (\Throwable $notificationException) {
+            report($notificationException);
+        }
         return $report;
     }
 
