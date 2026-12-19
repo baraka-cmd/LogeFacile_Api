@@ -323,7 +323,6 @@ class AdminNotificationCampaignController extends Controller
 
     public function recipients(Request $request, int $id): JsonResponse
     {
-        $this->requireCampaignView($request);
         $campaign = NotificationCampaign::query()->findOrFail($id);
         Gate::forUser($request->user())->authorize('viewRecipients', $campaign);
 
