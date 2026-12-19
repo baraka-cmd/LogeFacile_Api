@@ -132,7 +132,7 @@ PR Flutter : https://github.com/baraka-cmd/LogeFacile_Mobile/pull/44
 | 17 | Réponses 401, 403 et 404 distinguées | Couverture API existante et tests de refus ; vérification manuelle finale requise |
 | 18 | Tests couvrant admin, personnel, locataire, propriétaire et invité | Couverture API réussie |
 | 19 | Tentatives d'élévation de privilèges refusées | Tests automatisés réussis |
-| 20 | Régressions des fonctionnalités existantes | API complète réussie ; suite Flutter complète en cours |
-| 21 | Deux dépôts validés et documentation à jour | API validée ; validation Flutter complète encore en cours |
+| 20 | Régressions des fonctionnalités existantes | API complète et suite Flutter complète réussies (262 tests) |
+| 21 | Deux dépôts validés et documentation à jour | Validé par CI dans les deux dépôts ; PRs en brouillon pour revue croisée |
 
-**Lecture du statut :** les contrôles backend sont validés par CI. La Phase 3 ne doit pas être déclarée livrée à 100 % avant la réussite de la suite Flutter complète, la comparaison avant/après sur une copie de la base contenant les affectations historiques et la répétition du rollback.
+**Lecture du statut :** l'implémentation logicielle et les suites CI des deux dépôts sont validées. Avant un déploiement sur une base existante, il reste à comparer les affectations et journaux avant/après sur une copie représentative, puis à répéter le rollback sur cette copie. Aucune base de production n'a été modifiée.
