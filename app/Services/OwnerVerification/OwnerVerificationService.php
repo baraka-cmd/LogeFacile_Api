@@ -532,7 +532,7 @@ class OwnerVerificationService
         });
     }
 
-    public function streamDocument(OwnerVerificationCase $case, OwnerVerificationDocument $document, User $actor)
+    public function streamDocument(OwnerVerificationCase $case, OwnerVerificationDocument $document, User $actor, bool $download = false)
     {
         if ((int) $document->verification_case_id !== (int) $case->id) {
             $this->recordSecurityEvent($actor, 'owner_verification_document_access_denied', [
@@ -567,7 +567,7 @@ class OwnerVerificationService
             throw new NotFoundHttpException('Fichier documentaire introuvable.');
         }
 
-        $this->record($case, $actor, 'document_accessed', $case->status, $case->status, null, [
+        $this->record($case, $actor, $download ? 'document_downloaded' : 'document_accessed', $case->status, $case->status, null, [
             'document_id' => $document->id,
             'document_type' => $document->document_type,
         ]);
@@ -584,7 +584,7 @@ class OwnerVerificationService
             }
         }, 200, [
             'Content-Type' => $document->mime_type,
-            'Content-Disposition' => 'inline; filename="verification-document-' . $document->id . '"',
+            'Content-Disposition' => ($download ? 'attachment' : 'inline') . '; filename="verification-document-' . $document->id . '"',
             'Cache-Control' => 'private, no-store, max-age=0',
             'Pragma' => 'no-cache',
             'X-Content-Type-Options' => 'nosniff',
