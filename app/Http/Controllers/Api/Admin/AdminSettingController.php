@@ -396,7 +396,9 @@ class AdminSettingController extends Controller
     public function history(string $key)
     {
         $setting = Setting::query()->where('key', $key)->firstOrFail();
-        $this->assertEditable($setting);
+        $user = request()->user();
+        abort_unless($user && ($user->isAdmin() || $user->hasAnyPermission(['admin.settings.history.view', 'admin.settings.view'])), 403);
+        abort_unless(PlatformSettingRegistry::isEditable($setting->key), 404);
 
         return response()->json([
             'success' => true,
