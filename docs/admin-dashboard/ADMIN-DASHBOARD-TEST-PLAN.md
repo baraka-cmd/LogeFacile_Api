@@ -6,7 +6,7 @@
 - distinction entre annonces disponibles, louées, signalées et retirées ;
 - agrégats des neuf statuts de visites ;
 - avis créés et signalements d'avis ;
-- tickets créés et file active, y compris les tickets en cours et en attente utilisateur ;
+- tickets créés et file active selon les états réellement migrés (open, pending, reopened) ;
 - séries temporelles et distributions ;
 - validation du fuseau, de la durée personnalisée et du rejet des dates futures ;
 - filtrage des groupes de données selon les permissions du personnel ;
