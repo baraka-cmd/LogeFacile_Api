@@ -268,7 +268,13 @@ class AdminVisitDisputeController extends Controller
     {
         Gate::authorize('resolve', $dispute);
         $data = $request->validated();
-        $result = $this->disputes->resolve($dispute, $request->user(), $data['resolution'], $data['reason']);
+        $result = $this->disputes->resolve(
+            $dispute,
+            $request->user(),
+            $data['resolution'],
+            $data['reason'],
+            (bool) ($data['notify_participants'] ?? true),
+        );
         return response()->json(['success' => true, 'message' => 'La décision a été enregistrée.', 'data' => [
             'id' => $result->id, 'status' => $result->status,
             'resolution_type' => $result->resolution_type,
