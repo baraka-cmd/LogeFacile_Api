@@ -26,6 +26,23 @@ class AdminPermissionCatalogTest extends TestCase
         $this->assertSame([], $unknown, 'Le middleware référence des permissions absentes du catalogue.');
     }
 
+    public function test_roles_and_permissions_seeder_persists_every_catalog_entry(): void
+    {
+        $this->seed(\Database\Seeders\RolesAndPermissionsSeeder::class);
+
+        $stored = \App\Models\User\Permission::query()
+            ->whereIn('name', array_keys(AdminPermissionCatalog::all()))
+            ->pluck('name')
+            ->all();
+
+        $missing = array_values(array_diff(
+            array_keys(AdminPermissionCatalog::all()),
+            $stored,
+        ));
+
+        $this->assertSame([], $missing, 'Le seeder ne crée pas toutes les permissions du catalogue.');
+    }
+
     public function test_assignable_permissions_are_a_subset_of_the_known_catalogue(): void
     {
         $all = AdminPermissionCatalog::all();
