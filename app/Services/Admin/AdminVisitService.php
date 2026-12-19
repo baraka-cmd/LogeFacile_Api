@@ -38,7 +38,7 @@ class AdminVisitService
         return ['summary' => $summary, 'visits' => $query->paginate($filters['per_page'] ?? 25)];
     }
 
-    public function find(Visit $visit): Visit
+    public function find(Visit $visit, ?User $actor = null): Visit
     {
         $relations = [
             'listing', 'tenant.profile', 'owner.profile', 'histories.actor.profile',
@@ -47,7 +47,11 @@ class AdminVisitService
 
         // Phase 6 owns this relation. Load it only when that dependency is
         // present in the integrated application; never substitute seller KYC.
-        if (method_exists(User::class, 'latestOwnerVerificationCase')) {
+        if (
+            method_exists(User::class, 'latestOwnerVerificationCase')
+            && $actor
+            && ($actor->isAdmin() || $actor->hasAnyPermission(['admin.owners.verification.view']))
+        ) {
             $relations[] = 'owner.latestOwnerVerificationCase';
         }
 
