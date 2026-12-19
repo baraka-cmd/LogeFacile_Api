@@ -18,6 +18,9 @@ class AdminListingResource extends JsonResource
         $image = $this->resource->relationLoaded('image')
             ? $this->resource->image
             : null;
+        $verification = $owner?->relationLoaded('latestOwnerVerificationCase')
+            ? $owner->latestOwnerVerificationCase
+            : null;
 
         $canViewContact = $request->user()?->isAdmin()
             || $request->user()?->hasPermission('admin.listings.view_details');
@@ -58,6 +61,11 @@ class AdminListingResource extends JsonResource
                 'nom' => $owner->name,
                 'account_status' => $owner->account_status,
                 'is_active' => (bool) $owner->is_active,
+                'verification' => $verification ? [
+                    'status' => $verification->status,
+                    'identity_status' => $verification->identity_status,
+                    'authority_status' => $verification->authority_status,
+                ] : null,
                 'telephone' => $canViewContact ? $ownerProfile?->phone : null,
             ] : null,
             'visits' => [
