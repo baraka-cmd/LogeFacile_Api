@@ -172,8 +172,12 @@ class AdminListingReviewService
             if ($action === 'keep_published' && $oldStatus !== 'published') {
                 throw new HttpException(409, 'Cet avis n’est pas actuellement publié ; utilisez le rétablissement si nécessaire.');
             }
-            if ($action === 'keep_published' && $oldStatus === 'published') {
-                throw new HttpException(409, 'Cet avis est déjà publié ; aucune nouvelle décision identique n’est nécessaire.');
+            if ($action === 'keep_published' && $oldStatus === 'published'
+                && ! ListingReviewReport::query()
+                    ->where('listing_review_id', $review->id)
+                    ->whereIn('status', ['open', 'under_review', 'escalated'])
+                    ->exists()) {
+                throw new HttpException(409, 'Cet avis est déjà publié et ne possède aucun signalement actif à clôturer.');
             }
 
             if ($oldStatus !== $newStatus) {
