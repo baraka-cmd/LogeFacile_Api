@@ -45,7 +45,7 @@ Filtres de domaine acceptés : rôle utilisateur, quartier/type/disponibilité/m
 
 ## Limites de données explicites
 
-Les rapports n'inventent pas les événements historiques qui ne sont pas conservés.
+Les rapports n'inventent pas les événements historiques qui ne sont pas conservés. Le champ `published_at` est présenté comme un horodatage de publication disponible, pas comme un journal exhaustif des republications. Les résolutions support sont présentées à partir du `resolved_at` encore conservé, pas comme un décompte exhaustif des transitions.
 
 - Les suspensions et réactivations historiques de comptes ne sont pas calculables avec fiabilité à partir du seul statut courant.
 - Les transitions historiques de retrait volontaire, d'archivage et de modération d'annonces ne sont pas toutes disponibles.
