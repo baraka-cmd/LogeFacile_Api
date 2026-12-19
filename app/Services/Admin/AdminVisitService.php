@@ -66,6 +66,10 @@ class AdminVisitService
         foreach (['status', 'owner_id', 'tenant_id', 'listing_id'] as $field) {
             if (isset($filters[$field])) $query->where($field, $filters[$field]);
         }
+        if (array_key_exists('absence_reported', $filters)) {
+            $reported = filter_var($filters['absence_reported'], FILTER_VALIDATE_BOOLEAN);
+            $reported ? $query->whereNotNull('no_show_reported_by') : $query->whereNull('no_show_reported_by');
+        }
         if (!empty($filters['date_from'])) $query->where('created_at', '>=', $filters['date_from'].' 00:00:00');
         if (!empty($filters['date_to'])) $query->where('created_at', '<=', $filters['date_to'].' 23:59:59');
         if (!empty($filters['neighborhood'])) {
