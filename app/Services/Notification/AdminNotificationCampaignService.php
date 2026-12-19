@@ -26,9 +26,6 @@ class AdminNotificationCampaignService
 
     public function dispatch(NotificationCampaign $campaign): void
     {
-        $job = SendNotificationCampaignJob::dispatch($campaign->id)->afterCommit();
-        if ($campaign->scheduled_at?->isFuture()) {
-            $job->delay($campaign->scheduled_at);
-        }
+        SendNotificationCampaignJob::dispatch($campaign->id)->afterCommit();
     }
 }
