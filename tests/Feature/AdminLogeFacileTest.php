@@ -21,8 +21,9 @@ class AdminLogeFacileTest extends TestCase
             'display_name' => 'Administrateur',
             'is_active' => true,
         ]);
-        $ownerRole = Role::create([
-            'name' => 'owner',
+        $ownerRole = Role::firstOrCreate(
+            ['name' => 'owner'],
+            [
             'display_name' => 'Proprietaire',
             'is_active' => true,
         ]);
@@ -93,14 +94,16 @@ class AdminLogeFacileTest extends TestCase
             'display_name' => 'Propriétaire',
             'is_active' => true,
         ]);
-        $staffRole = Role::create([
-            'name' => 'admin_staff',
+        $staffRole = Role::firstOrCreate(
+            ['name' => 'admin_staff'],
+            [
             'display_name' => 'Personnel administratif',
             'is_active' => true,
             'is_system' => true,
         ]);
-        $permission = Permission::create([
-            'name' => 'admin.listings.manage',
+        $permission = Permission::firstOrCreate(
+            ['name' => 'admin.listings.manage'],
+            [
             'display_name' => 'Modérer les annonces immobilières',
             'group' => 'listings',
             'action' => 'manage',
