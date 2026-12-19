@@ -65,6 +65,43 @@ class AdminPermissionCatalogTest extends TestCase
         $this->assertSame([], $missing, 'Le seeder ne crée pas toutes les permissions du catalogue.');
     }
 
+    public function test_last_active_administrator_and_configured_root_are_protected(): void
+    {
+        $actor = $this->createAdmin();
+        $lastOtherAdmin = $this->createAdmin();
+
+        Sanctum::actingAs($actor);
+
+        $this->deleteJson("/api/v1/admin/users/{$lastOtherAdmin->id}")
+            ->assertOk();
+        $this->assertSoftDeleted('users', ['id' => $lastOtherAdmin->id]);
+
+        $this->deleteJson("/api/v1/admin/users/{$actor->id}")
+            ->assertUnprocessable();
+
+        $activeAdminCount = User::query()
+            ->where('is_active', true)
+            ->where('account_status', 'active')
+            ->whereHas('roles', fn ($query) => $query
+                ->where('name', 'admin')
+                ->where('is_active', true))
+            ->count();
+        $this->assertSame(1, $activeAdminCount);
+
+        $anotherAdmin = $this->createAdmin();
+        $rootAdmin = $this->createAdmin();
+        config(['app.admin_root_user_id' => $rootAdmin->id]);
+        Sanctum::actingAs($anotherAdmin);
+
+        $this->deleteJson("/api/v1/admin/users/{$rootAdmin->id}")
+            ->assertForbidden();
+        $this->assertDatabaseHas('users', [
+            'id' => $rootAdmin->id,
+            'is_active' => true,
+            'account_status' => 'active',
+        ]);
+    }
+
     public function test_active_admin_bypasses_known_permissions_but_not_unknown_routes(): void
     {
         $admin = $this->createAdmin();
