@@ -109,7 +109,7 @@ class AdminUserController extends Controller
             'Vous ne disposez pas de la permission de consulter l’activité de ce compte.'
         );
 
-        $user = User::with('roles')->findOrFail($id);
+        $user = User::withTrashed()->with('roles')->findOrFail($id);
         $this->assertCanManageAdminTarget($actor, $user);
 
         $filters = $request->validate([
@@ -842,7 +842,7 @@ class AdminUserController extends Controller
     public function uploadAvatar(Request $request, $id)
     {
         $actor = $request->user();
-        $user = User::with(['profile', 'roles'])->findOrFail($id);
+        $user = User::withTrashed()->with(['profile', 'roles'])->findOrFail($id);
         $this->assertCanManageAdminTarget($actor, $user);
 
         $request->validate([
@@ -1019,7 +1019,8 @@ class AdminUserController extends Controller
             'profile_types' => $profileTypes,
             'profile_type' => count($profileTypes) === 1 ? $profileTypes[0] : null,
             'is_active' => (bool) ($user->is_active ?? true),
-            'account_status' => $user->account_status ?? (($user->is_active ?? true) ? 'active' : 'deactivated'),
+            'account_status' => $user->trashed() ? 'deleted' : ($user->account_status ?? (($user->is_active ?? true) ? 'active' : 'deactivated')),
+            'deleted_at' => $user->deleted_at?->toIso8601String(),
             'suspended_at' => $user->suspended_at?->toIso8601String(),
             'suspension_ends_at' => $user->suspension_ends_at?->toIso8601String(),
             'suspension_reason' => $canViewSensitive ? $user->suspension_reason : null,
