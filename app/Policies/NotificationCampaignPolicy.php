@@ -21,6 +21,14 @@ class NotificationCampaignPolicy
         return $this->viewAny($user);
     }
 
+    public function preview(User $user, NotificationCampaign $campaign): bool
+    {
+        return $user->isAdmin() || ($this->viewAny($user)
+            && ($user->hasPermission('admin.notifications.campaigns.preview')
+                || $user->hasPermission('admin.notifications.campaigns.manage')
+                || $user->hasPermission('admin.notifications.broadcast')));
+    }
+
     public function manage(User $user): bool
     {
         return $user->isAdmin()
