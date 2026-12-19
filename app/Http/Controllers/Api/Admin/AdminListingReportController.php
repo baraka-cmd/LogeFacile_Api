@@ -1,14 +1,14 @@
 <?php
 
-namespace App\\Http\\Controllers\\Api\\Admin;
+namespace App\Http\Controllers\Api\Admin;
 
-use App\\Http\\Controllers\\Controller;
-use App\\Http\\Requests\\Api\\Admin\\ResolveListingReportRequest;
-use App\\Http\\Resources\\Api\\Admin\\ListingReportResource;
-use App\\Models\\ListingReport;
-use App\\Services\\ListingReportService;
-use Illuminate\\Http\\JsonResponse;
-use Illuminate\\Http\\Request;
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\Admin\ResolveListingReportRequest;
+use App\Http\Resources\Api\Admin\ListingReportResource;
+use App\Models\ListingReport;
+use App\Services\ListingReportService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 
 class AdminListingReportController extends Controller
 {
