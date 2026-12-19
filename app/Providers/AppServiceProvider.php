@@ -19,6 +19,7 @@ use App\Models\Seller\SellerPayout;
 use App\Models\Listing;
 use App\Models\Support\Notification;
 use App\Models\Visit;
+use App\Models\VisitDispute;
 use App\Models\ListingReview;
 use App\Models\Order\OrderItem;
 
@@ -32,6 +33,7 @@ use App\Policies\PayoutPolicy;
 use App\Policies\ListingPolicy;
 use App\Policies\NotificationPolicy;
 use App\Policies\VisitPolicy;
+use App\Policies\VisitDisputePolicy;
 use App\Policies\ListingReviewPolicy;
 
 // Observers
@@ -78,6 +80,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(SellerPayout::class,  PayoutPolicy::class);
         Gate::policy(Listing::class,       ListingPolicy::class);
         Gate::policy(Visit::class,         VisitPolicy::class);
+        Gate::policy(VisitDispute::class,  VisitDisputePolicy::class);
         Gate::policy(ListingReview::class, ListingReviewPolicy::class);
         Gate::policy(Notification::class,  NotificationPolicy::class);
 
