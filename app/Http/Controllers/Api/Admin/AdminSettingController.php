@@ -201,6 +201,7 @@ class AdminSettingController extends Controller
             'logo' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048', 'dimensions:min_width=128,min_height=128'],
             'reason' => ['nullable', 'string', 'max:500'],
             'expected_updated_at' => ['nullable', 'date'],
+            'expected_version' => ['nullable', 'integer', 'min:1'],
         ]);
 
         $setting = Setting::query()->where('key', 'site_logo')->firstOrFail();
@@ -227,6 +228,7 @@ class AdminSettingController extends Controller
                 null,
                 $validated['reason'] ?? 'Remplacement du logo officiel',
                 $validated['expected_updated_at'] ?? null,
+                $validated['expected_version'] ?? null,
             ));
         } catch (\Throwable $exception) {
             Storage::disk('public')->delete($path);
@@ -334,6 +336,7 @@ class AdminSettingController extends Controller
                 $validated['effective_at'] ?? null,
                 $validated['reason'] ?? null,
                 $validated['expected_updated_at'] ?? null,
+                $validated['expected_version'] ?? null,
             ));
 
             return response()->json([
@@ -373,6 +376,7 @@ class AdminSettingController extends Controller
                 'settings.*.effective_at' => ['nullable', 'date', 'after:now'],
                 'settings.*.reason' => ['nullable', 'string', 'max:500'],
                 'settings.*.expected_updated_at' => ['nullable', 'date'],
+                'settings.*.expected_version' => ['nullable', 'integer', 'min:1'],
             ]);
 
             $count = DB::transaction(function () use ($data, $request) {
@@ -387,7 +391,7 @@ class AdminSettingController extends Controller
                                 'Une date d’effet est réservée aux paramètres financiers.',
                         ]);
                     }
-                    $this->applySettingUpdate($request, $setting, $item['value'], $effectiveAt, $item['reason'] ?? null, $item['expected_updated_at'] ?? null);
+                    $this->applySettingUpdate($request, $setting, $item['value'], $effectiveAt, $item['reason'] ?? null, $item['expected_updated_at'] ?? null, $item['expected_version'] ?? null);
                 }
 
                 return count($data['settings']);
@@ -786,6 +790,7 @@ class AdminSettingController extends Controller
         ?string $effectiveAt,
         ?string $reason = null,
         ?string $expectedUpdatedAt = null,
+        ?int $expectedVersion = null,
     ): Setting {
         return app(SettingManagementService::class)->update(
             $request,
@@ -794,6 +799,7 @@ class AdminSettingController extends Controller
             $effectiveAt,
             $reason,
             $expectedUpdatedAt,
+            $expectedVersion,
         );
     }
 
@@ -821,6 +827,7 @@ class AdminSettingController extends Controller
             'is_active' => (bool) $setting->is_active,
             'created_at' => $setting->created_at ? $setting->created_at->toIso8601String() : null,
             'updated_at' => $setting->updated_at ? $setting->updated_at->toIso8601String() : null,
+            'version' => (int) $setting->version,
         ];
     }
 }
