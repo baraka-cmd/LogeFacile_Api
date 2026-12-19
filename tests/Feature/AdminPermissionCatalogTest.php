@@ -28,6 +28,26 @@ class AdminPermissionCatalogTest extends TestCase
         $this->assertSame([], $unknown, 'Le middleware référence des permissions absentes du catalogue.');
     }
 
+    public function test_canonical_permissions_are_created_by_the_migration(): void
+    {
+        $expected = [
+            'admin.dashboard.view',
+            'admin.listing_reviews.view',
+            'admin.listing_reviews.moderate',
+            'admin.notifications.view',
+            'admin.content.view',
+            'admin.content.manage',
+        ];
+
+        $stored = Permission::query()
+            ->whereIn('name', $expected)
+            ->pluck('name')
+            ->all();
+
+        $this->assertEqualsCanonicalizing($expected, $stored);
+        $this->assertTrue(\Illuminate\Support\Facades\Schema::hasColumn('roles', 'lock_version'));
+    }
+
     public function test_roles_and_permissions_seeder_persists_every_catalog_entry(): void
     {
         $this->seed(\Database\Seeders\RolesAndPermissionsSeeder::class);
@@ -137,6 +157,12 @@ class AdminPermissionCatalogTest extends TestCase
 
         $this->assertSame([], array_values(array_diff($assignable, array_keys($all))));
         $this->assertContains('admin.listings.view', $assignable);
+        $this->assertContains('admin.dashboard.view', $assignable);
+        $this->assertContains('admin.listing_reviews.view', $assignable);
+        $this->assertContains('admin.listing_reviews.moderate', $assignable);
+        $this->assertContains('admin.notifications.view', $assignable);
+        $this->assertContains('admin.content.view', $assignable);
+        $this->assertContains('admin.content.manage', $assignable);
         $this->assertContains('admin.listings.manage', $assignable);
         $this->assertContains('admin.banners.view', $assignable);
         $this->assertContains('admin.banners.manage', $assignable);
@@ -156,6 +182,54 @@ class AdminPermissionCatalogTest extends TestCase
         Sanctum::actingAs($this->createAdmin());
 
         $this->getJson('/_tests/admin-unknown-permission')
+            ->assertForbidden()
+            ->assertJsonPath('code', 'FORBIDDEN');
+    }
+
+    public function test_non_admin_staff_cannot_assign_roles_even_with_legacy_manage_permission(): void
+    {
+        $actor = $this->createStaffWithPermission('admin.users.manage_roles');
+        $target = $this->createStaffWithPermission('admin.users.view');
+
+        Sanctum::actingAs($actor);
+
+        $this->putJson("/api/v1/admin/access/staff/{$target->id}/roles", [
+            'role_names' => [],
+        ])->assertForbidden()
+            ->assertJsonPath('code', 'FORBIDDEN');
+    }
+
+    public function test_permission_middleware_rejects_non_staff_even_with_admin_permission(): void
+    {
+        Route::middleware(['auth:sanctum', 'admin.permission:admin.users.view'])
+            ->get('/_tests/admin-permission-non-staff', fn () => response()->json(['success' => true]));
+
+        $role = Role::firstOrCreate(
+            ['name' => 'owner'],
+            [
+                'display_name' => 'Propriétaire',
+                'level' => 50,
+                'is_active' => true,
+                'is_system' => true,
+            ],
+        );
+        $permission = Permission::firstOrCreate(
+            ['name' => 'admin.users.view'],
+            [
+                'display_name' => 'Consulter les utilisateurs',
+                'group' => 'users',
+                'action' => 'view',
+                'is_active' => true,
+                'is_system' => true,
+            ],
+        );
+        $role->permissions()->syncWithoutDetaching([$permission->id]);
+
+        $owner = User::factory()->create();
+        $owner->roles()->attach($role->id);
+        Sanctum::actingAs($owner);
+
+        $this->getJson('/_tests/admin-permission-non-staff')
             ->assertForbidden()
             ->assertJsonPath('code', 'FORBIDDEN');
     }
@@ -205,6 +279,210 @@ class AdminPermissionCatalogTest extends TestCase
         }
     }
 
+    public function test_staff_permission_updates_preserve_non_assignable_and_unknown_permissions(): void
+    {
+        $staffRole = Role::firstOrCreate(
+            ['name' => 'admin_staff'],
+            [
+                'display_name' => 'Personnel administratif',
+                'level' => 80,
+                'is_active' => true,
+                'is_system' => true,
+            ],
+        );
+        $knownLegacy = Permission::firstOrCreate(
+            ['name' => 'moderate-review'],
+            [
+                'display_name' => 'Modérer les avis historiques',
+                'group' => 'reviews',
+                'action' => 'moderate',
+                'is_active' => true,
+                'is_system' => true,
+            ],
+        );
+        $unknown = Permission::firstOrCreate(
+            ['name' => 'admin.legacy.custom'],
+            [
+                'display_name' => 'Ancienne permission inconnue',
+                'group' => 'legacy',
+                'action' => 'manage',
+                'is_active' => true,
+                'is_system' => false,
+            ],
+        );
+        $assignable = Permission::firstOrCreate(
+            ['name' => 'admin.listings.view'],
+            [
+                'display_name' => 'Consulter les annonces',
+                'group' => 'listings',
+                'action' => 'view',
+                'is_active' => true,
+                'is_system' => true,
+            ],
+        );
+        $staffRole->permissions()->syncWithoutDetaching([
+            $knownLegacy->id,
+            $unknown->id,
+        ]);
+
+        Sanctum::actingAs($this->createAdmin());
+
+        $this->putJson('/api/v1/admin/access/staff-role/permissions', [
+            'permission_names' => ['admin.listings.view'],
+            'expected_version' => (int) $staffRole->fresh()->lock_version,
+        ])
+            ->assertOk()
+            ->assertJsonFragment([
+                'name' => 'moderate-review',
+                'assignable' => false,
+                'known' => true,
+            ])
+            ->assertJsonFragment([
+                'name' => 'admin.legacy.custom',
+                'assignable' => false,
+                'known' => false,
+            ]);
+
+        $this->assertDatabaseHas('permission_role', [
+            'role_id' => $staffRole->id,
+            'permission_id' => $knownLegacy->id,
+        ]);
+        $this->assertDatabaseHas('permission_role', [
+            'role_id' => $staffRole->id,
+            'permission_id' => $unknown->id,
+        ]);
+        $this->assertDatabaseHas('permission_role', [
+            'role_id' => $staffRole->id,
+            'permission_id' => $assignable->id,
+        ]);
+    }
+
+    public function test_custom_role_updates_preserve_non_assignable_and_unknown_permissions(): void
+    {
+        $role = Role::create([
+            'name' => 'admin_custom_preserve_test',
+            'display_name' => 'Rôle historique',
+            'description' => 'Test de conservation',
+            'level' => 50,
+            'is_active' => true,
+            'is_system' => false,
+        ]);
+        $protected = Permission::firstOrCreate(
+            ['name' => 'admin.users.manage_roles'],
+            [
+                'display_name' => 'Gérer les rôles',
+                'group' => 'users',
+                'action' => 'manage_roles',
+                'is_active' => true,
+                'is_system' => true,
+            ],
+        );
+        $unknown = Permission::firstOrCreate(
+            ['name' => 'legacy.custom.permission'],
+            [
+                'display_name' => 'Permission personnalisée historique',
+                'group' => 'legacy',
+                'action' => 'manage',
+                'is_active' => true,
+                'is_system' => false,
+            ],
+        );
+        $assignable = Permission::firstOrCreate(
+            ['name' => 'admin.listings.view'],
+            [
+                'display_name' => 'Consulter les annonces',
+                'group' => 'listings',
+                'action' => 'view',
+                'is_active' => true,
+                'is_system' => true,
+            ],
+        );
+        $role->permissions()->syncWithoutDetaching([$protected->id, $unknown->id]);
+
+        Sanctum::actingAs($this->createAdmin());
+
+        $this->putJson("/api/v1/admin/access/roles/{$role->id}", [
+            'display_name' => 'Rôle historique modifié',
+            'description' => 'Permissions historiques conservées',
+            'is_active' => true,
+            'permission_names' => ['admin.listings.view'],
+            'expected_version' => (int) $role->lock_version,
+        ])->assertOk();
+
+        $this->assertDatabaseHas('permission_role', [
+            'role_id' => $role->id,
+            'permission_id' => $protected->id,
+        ]);
+        $this->assertDatabaseHas('permission_role', [
+            'role_id' => $role->id,
+            'permission_id' => $unknown->id,
+        ]);
+        $this->assertDatabaseHas('permission_role', [
+            'role_id' => $role->id,
+            'permission_id' => $assignable->id,
+        ]);
+    }
+
+    public function test_stale_staff_role_permission_update_returns_conflict(): void
+    {
+        $staffRole = Role::firstOrCreate(
+            ['name' => 'admin_staff'],
+            [
+                'display_name' => 'Personnel administratif',
+                'level' => 80,
+                'is_active' => true,
+                'is_system' => true,
+            ],
+        );
+        $expectedVersion = (int) $staffRole->lock_version;
+
+        Sanctum::actingAs($this->createAdmin());
+
+        $payload = [
+            'permission_names' => [],
+            'expected_version' => $expectedVersion,
+        ];
+
+        $this->putJson('/api/v1/admin/access/staff-role/permissions', $payload)
+            ->assertOk()
+            ->assertJsonPath('data.lock_version', $expectedVersion + 1);
+
+        $this->putJson('/api/v1/admin/access/staff-role/permissions', $payload)
+            ->assertConflict()
+            ->assertJsonPath('code', 'STALE_ROLE_VERSION');
+    }
+
+    public function test_stale_custom_role_update_returns_conflict(): void
+    {
+        $role = Role::create([
+            'name' => 'admin_custom_version_test',
+            'display_name' => 'Rôle versionné',
+            'description' => 'Test version',
+            'level' => 50,
+            'is_active' => true,
+            'is_system' => false,
+        ]);
+        $expectedVersion = (int) $role->lock_version;
+
+        Sanctum::actingAs($this->createAdmin());
+
+        $payload = [
+            'display_name' => 'Rôle versionné modifié',
+            'description' => 'Première modification',
+            'is_active' => true,
+            'permission_names' => [],
+            'expected_version' => $expectedVersion,
+        ];
+
+        $this->putJson("/api/v1/admin/access/roles/{$role->id}", $payload)
+            ->assertOk()
+            ->assertJsonPath('data.lock_version', $expectedVersion + 1);
+
+        $this->putJson("/api/v1/admin/access/roles/{$role->id}", $payload)
+            ->assertConflict()
+            ->assertJsonPath('code', 'STALE_ROLE_VERSION');
+    }
+
     public function test_access_editor_returns_catalog_metadata_and_rejects_non_assignable_permissions(): void
     {
         Permission::firstOrCreate(
@@ -213,6 +491,16 @@ class AdminPermissionCatalogTest extends TestCase
                 'display_name' => 'Consulter les annonces immobilières',
                 'group' => 'listings',
                 'action' => 'read',
+                'is_active' => true,
+                'is_system' => true,
+            ],
+        );
+
+        $staffRole = Role::firstOrCreate(
+            ['name' => 'admin_staff'],
+            [
+                'display_name' => 'Personnel administratif',
+                'level' => 80,
                 'is_active' => true,
                 'is_system' => true,
             ],
@@ -230,6 +518,7 @@ class AdminPermissionCatalogTest extends TestCase
 
         $this->putJson('/api/v1/admin/access/staff-role/permissions', [
             'permission_names' => ['admin.users.manage_permissions'],
+            'expected_version' => (int) $staffRole->lock_version,
         ])->assertUnprocessable()
             ->assertJsonValidationErrors('permission_names.0');
     }
