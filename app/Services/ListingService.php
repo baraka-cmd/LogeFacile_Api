@@ -135,7 +135,7 @@ class ListingService
         $listing = $listing->refresh();
         try {
             $this->notifications->notifyListingPublished($listing);
-        } catch (\\Throwable $notificationException) {
+        } catch (\Throwable $notificationException) {
             report($notificationException);
         }
 
