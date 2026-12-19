@@ -451,10 +451,15 @@ class AdminSettingController extends Controller
             }
 
             $this->assertEditable($setting);
-            $oldValue = (bool) $setting->is_active;
-            $setting->is_active = true;
-            $setting->save();
-            $this->logActivation($request, $setting, $oldValue);
+            $setting = DB::transaction(function () use ($setting, $request): Setting {
+                $locked = Setting::query()->lockForUpdate()->findOrFail($setting->id);
+                $oldValue = (bool) $locked->is_active;
+                $locked->is_active = true;
+                $locked->save();
+                $this->logActivation($request, $locked, $oldValue);
+
+                return $locked;
+            });
 
             return response()->json([
                 'success' => true,
@@ -490,10 +495,15 @@ class AdminSettingController extends Controller
             }
 
             $this->assertEditable($setting);
-            $oldValue = (bool) $setting->is_active;
-            $setting->is_active = false;
-            $setting->save();
-            $this->logActivation($request, $setting, $oldValue);
+            $setting = DB::transaction(function () use ($setting, $request): Setting {
+                $locked = Setting::query()->lockForUpdate()->findOrFail($setting->id);
+                $oldValue = (bool) $locked->is_active;
+                $locked->is_active = false;
+                $locked->save();
+                $this->logActivation($request, $locked, $oldValue);
+
+                return $locked;
+            });
 
             return response()->json([
                 'success' => true,
@@ -716,6 +726,11 @@ class AdminSettingController extends Controller
         mixed $value,
         ?string $effectiveAt
     ): Setting {
+        $setting = Setting::query()
+            ->whereKey($setting->getKey())
+            ->lockForUpdate()
+            ->firstOrFail();
+
         $serializedValue = is_array($value) || is_object($value)
             ? json_encode($value, JSON_THROW_ON_ERROR)
             : (string) $value;
