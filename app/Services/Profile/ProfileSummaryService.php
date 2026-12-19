@@ -46,7 +46,7 @@ class ProfileSummaryService
                     'favorites_total' => $user->listingFavorites()
                         ->whereHas('listing', fn ($query) => $query
                             ->where('status', 'published')
-                            ->where('moderation_status', '!=', 'removed'))
+                            ->whereIn('moderation_status', ['normal', 'compliant', 'reinstated']))
                         ->count(),
                 ],
             ];
