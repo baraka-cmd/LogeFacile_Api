@@ -51,6 +51,13 @@ class StoreTicketRequest extends FormRequest
                 'integer',
                 Rule::exists('annonces', 'id'),
             ],
+            'visit_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('visits', 'id')->where(fn ($query) => $query
+                    ->where('tenant_id', $this->user()->id)
+                    ->orWhere('owner_id', $this->user()->id)),
+            ],
             'attachment' => [
                 'nullable',
                 'file',
