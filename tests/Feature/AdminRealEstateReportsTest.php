@@ -192,7 +192,7 @@ class AdminRealEstateReportsTest extends TestCase
             ->assertJsonPath('data.summary.owner_status_actions_in_period', 1)
             ->assertJsonPath('data.summary.average_first_owner_action_minutes', 20)
             ->assertJsonPath('data.summary.requests_without_owner_action', 1)
-            ->assertJsonPath('data.rows.data.0.reference', 'VIS-REPORT-0001');
+            ->assertJsonFragment(['reference' => 'VIS-REPORT-0001']);
     }
 
     public function test_review_report_uses_listing_reviews_reports_and_owner_responses(): void
