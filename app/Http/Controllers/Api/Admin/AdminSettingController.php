@@ -198,7 +198,7 @@ class AdminSettingController extends Controller
         );
 
         if (! $path) {
-            throw new \\RuntimeException('Impossible d’enregistrer le logo.');
+            throw new \RuntimeException('Impossible d’enregistrer le logo.');
         }
 
         $oldPath = $setting->value;
@@ -211,7 +211,7 @@ class AdminSettingController extends Controller
                 $validated['reason'] ?? 'Remplacement du logo officiel',
                 $validated['expected_updated_at'] ?? null,
             ));
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             Storage::disk('public')->delete($path);
             throw $exception;
         }
