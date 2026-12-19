@@ -3,9 +3,12 @@
 namespace App\Http\Controllers\Api\Banner;
 
 use App\Http\Controllers\Controller;
+use App\Models\Admin\AdminLog;
 use App\Models\Marketing\Banner;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -25,16 +28,13 @@ class BannerController extends Controller
             'position' => ['nullable', 'string', Rule::in([
                 'home', 'home_top', 'home_middle', 'home_bottom',
             ])],
-            'audience' => ['nullable', 'string', Rule::in(['all', 'tenant', 'owner'])],
             'target_type' => ['nullable', 'string', Rule::in([
                 'none', 'internal_route', 'external_url',
             ])],
         ]);
 
         $query = Banner::query()->visible()->ordered();
-        if (! empty($filters['audience'])) {
-            $query->whereIn('audience', ['all', $filters['audience']]);
-        }
+        $query->whereIn('audience', $this->allowedAudiences());
         if (! empty($filters['position'])) {
             $position = $filters['position'] === 'home'
                 ? ['home_top', 'home_middle', 'home_bottom']
@@ -57,7 +57,9 @@ class BannerController extends Controller
 
     public function show(int $id): JsonResponse
     {
-        $banner = Banner::query()->visible()->findOrFail($id);
+        $banner = Banner::query()->visible()
+            ->whereIn('audience', $this->allowedAudiences())
+            ->findOrFail($id);
 
         return response()->json([
             'success' => true,
@@ -120,13 +122,29 @@ class BannerController extends Controller
         $imageMobile = $this->storeImage($request, 'image_mobile');
         $thumbnail = $this->storeImage($request, 'thumbnail');
 
-        $banner = Banner::create([
-            ...$validated,
-            'image' => $image,
-            'image_mobile' => $imageMobile,
-            'thumbnail' => $thumbnail,
-            'created_by' => $request->user()->id,
-        ]);
+        try {
+            $banner = DB::transaction(function () use ($validated, $image, $imageMobile, $thumbnail, $request) {
+                $banner = Banner::create([
+                    ...$validated,
+                    'image' => $image,
+                    'image_mobile' => $imageMobile,
+                    'thumbnail' => $thumbnail,
+                    'created_by' => $request->user()->id,
+                ]);
+                $this->logChange($request, 'create_banner', $banner, null, [
+                    'title' => $banner->title,
+                    'audience' => $banner->audience,
+                    'position' => $banner->position,
+                    'is_active' => (bool) $banner->is_active,
+                ]);
+                return $banner;
+            });
+        } catch (\\Throwable $exception) {
+            foreach ([$image, $imageMobile, $thumbnail] as $storedPath) {
+                if ($storedPath) Storage::disk('public')->delete($storedPath);
+            }
+            throw $exception;
+        }
 
         return response()->json([
             'success' => true,
@@ -144,23 +162,30 @@ class BannerController extends Controller
             $validated,
         ));
 
-        if ($request->hasFile('image')) {
-            $old = $banner->image;
-            $validated['image'] = $this->storeImage($request, 'image');
-            if ($old) Storage::disk('public')->delete($old);
-        }
-        if ($request->hasFile('image_mobile')) {
-            $old = $banner->image_mobile;
-            $validated['image_mobile'] = $this->storeImage($request, 'image_mobile');
-            if ($old) Storage::disk('public')->delete($old);
-        }
-        if ($request->hasFile('thumbnail')) {
-            $old = $banner->thumbnail;
-            $validated['thumbnail'] = $this->storeImage($request, 'thumbnail');
-            if ($old) Storage::disk('public')->delete($old);
+        $replacedPaths = [];
+        foreach (['image', 'image_mobile', 'thumbnail'] as $field) {
+            if ($request->hasFile($field)) {
+                $oldPath = $banner->{$field};
+                $validated[$field] = $this->storeImage($request, $field);
+                if ($oldPath) $replacedPaths[] = $oldPath;
+            }
         }
 
-        $banner->update($validated);
+        $old = $banner->only(['title', 'audience', 'position', 'sort_order', 'start_date', 'end_date', 'is_active', 'image', 'image_mobile', 'thumbnail']);
+        DB::transaction(function () use ($banner, $validated, $request, $old) {
+            $banner->update($validated);
+            $this->logChange($request, 'update_banner', $banner, $old, [
+                'title' => $banner->title,
+                'audience' => $banner->audience,
+                'position' => $banner->position,
+                'sort_order' => $banner->sort_order,
+                'start_date' => $banner->start_date?->toDateString(),
+                'end_date' => $banner->end_date?->toDateString(),
+                'is_active' => (bool) $banner->is_active,
+                'media_replaced' => array_keys(array_filter($validated, fn ($value, $key) => in_array($key, ['image', 'image_mobile', 'thumbnail'], true), ARRAY_FILTER_USE_BOTH)),
+            ]);
+        });
+        foreach ($replacedPaths as $oldPath) Storage::disk('public')->delete($oldPath);
 
         return response()->json([
             'success' => true,
@@ -169,10 +194,16 @@ class BannerController extends Controller
         ]);
     }
 
-    public function destroy(int $id): JsonResponse
+    public function destroy(Request $request, int $id): JsonResponse
     {
         $banner = Banner::findOrFail($id);
-        $banner->delete();
+        DB::transaction(function () use ($banner, $request) {
+            $this->logChange($request, 'archive_banner', $banner, [
+                'title' => $banner->title,
+                'is_active' => (bool) $banner->is_active,
+            ], null);
+            $banner->delete();
+        });
 
         return response()->json([
             'success' => true,
@@ -188,6 +219,7 @@ class BannerController extends Controller
             'title' => [$required, 'string', 'max:150'],
             'subtitle' => ['nullable', 'string', 'max:255'],
             'description' => ['nullable', 'string', 'max:5000'],
+            'alt_text' => [Rule::requiredIf(!$updating || $request->hasFile('image')), 'nullable', 'string', 'min:3', 'max:255'],
             'image' => [$updating ? 'nullable' : 'required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:3072'],
             'image_mobile' => ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:3072'],
             'thumbnail' => ['nullable', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:1024'],
@@ -255,6 +287,41 @@ class BannerController extends Controller
         return $request->file($field)->store('banners/'.$field, 'public');
     }
 
+    /** @return list<string> */
+    private function allowedAudiences(): array
+    {
+        $user = Auth::guard('sanctum')->user();
+        if (!$user || !$user->canAccessApplication()) {
+            return ['all'];
+        }
+        if ($user->isOwner() || $user->isSeller()) {
+            return ['all', 'owner'];
+        }
+        if ($user->isTenant()) {
+            return ['all', 'tenant'];
+        }
+        return ['all'];
+    }
+
+    private function logChange(Request $request, string $action, Banner $banner, ?array $old, ?array $new): void
+    {
+        AdminLog::create([
+            'user_id' => $request->user()->id,
+            'action' => $action,
+            'module' => 'banners',
+            'description' => 'Modification d’une bannière LogeFacile.',
+            'target_type' => Banner::class,
+            'target_id' => (string) $banner->id,
+            'old_data' => $old,
+            'new_data' => $new,
+            'ip_address' => $request->ip(),
+            'user_agent' => $request->userAgent(),
+            'url' => $request->fullUrl(),
+            'method' => $request->method(),
+            'is_successful' => true,
+        ]);
+    }
+
     private function publicResource(Banner $banner): array
     {
         return [
@@ -262,6 +329,7 @@ class BannerController extends Controller
             'title' => $banner->title,
             'subtitle' => $banner->subtitle,
             'description' => $banner->description,
+            'alt_text' => $banner->alt_text,
             'image_url' => $banner->image ? asset('storage/'.$banner->image) : null,
             'image_mobile_url' => $banner->image_mobile ? asset('storage/'.$banner->image_mobile) : null,
             'thumbnail_url' => $banner->thumbnail ? asset('storage/'.$banner->thumbnail) : null,
