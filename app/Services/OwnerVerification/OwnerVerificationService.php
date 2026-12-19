@@ -35,6 +35,7 @@ class OwnerVerificationService
     public function createDraft(User $owner, array $data): OwnerVerificationCase
     {
         return DB::transaction(function () use ($owner, $data) {
+            User::query()->lockForUpdate()->findOrFail($owner->id);
             $latest = OwnerVerificationCase::query()
                 ->where('owner_id', $owner->id)
                 ->lockForUpdate()
@@ -66,21 +67,24 @@ class OwnerVerificationService
 
     public function updateDraft(OwnerVerificationCase $case, User $owner, array $data): OwnerVerificationCase
     {
-        $this->assertOwner($case, $owner);
-        if ($case->status !== 'draft') {
-            throw new ConflictHttpException('Seul un brouillon peut être modifié.');
-        }
+        return DB::transaction(function () use ($case, $owner, $data) {
+            $locked = OwnerVerificationCase::query()->lockForUpdate()->findOrFail($case->id);
+            $this->assertOwner($locked, $owner);
+            if ($locked->status !== 'draft') {
+                throw new ConflictHttpException('Seul un brouillon peut être modifié.');
+            }
 
-        $old = $case->representation_type;
-        $case->update(['representation_type' => $data['representation_type'] ?? $old]);
-        if ($old !== $case->representation_type) {
-            $case->update(['identity_status' => 'pending', 'authority_status' => 'pending']);
-            $this->record($case, $owner, 'representation_updated', 'draft', 'draft', null, [
-                'representation_type' => $case->representation_type,
-            ]);
-        }
+            $old = $locked->representation_type;
+            $locked->update(['representation_type' => $data['representation_type'] ?? $old]);
+            if ($old !== $locked->representation_type) {
+                $locked->update(['identity_status' => 'pending', 'authority_status' => 'pending']);
+                $this->record($locked, $owner, 'representation_updated', 'draft', 'draft', null, [
+                    'representation_type' => $locked->representation_type,
+                ]);
+            }
 
-        return $case->fresh(['documents', 'requests']);
+            return $locked->fresh(['documents', 'requests']);
+        });
     }
 
     public function uploadDocument(
@@ -146,6 +150,12 @@ class OwnerVerificationService
         try {
             return DB::transaction(function () use ($case, $owner, $file, $documentType, $definition, $mime, $disk, $stored, $scanStatus, $supersedes) {
                 $locked = OwnerVerificationCase::query()->lockForUpdate()->findOrFail($case->id);
+                if (!in_array($locked->status, ['draft', 'correction_required'], true)) {
+                    throw new ConflictHttpException('Le dossier est passé en examen. Le justificatif ne peut plus être remplacé.');
+                }
+                if ($supersedes && !$locked->documents()->whereKey($supersedes->id)->exists()) {
+                    throw new NotFoundHttpException('Le document à remplacer ne fait plus partie de ce dossier.');
+                }
                 if ($supersedes?->category === 'identity') {
                     $locked->update(['identity_status' => 'pending']);
                 } elseif ($supersedes?->category === 'authority') {
@@ -189,15 +199,24 @@ class OwnerVerificationService
             throw new ConflictHttpException('Un document ne peut être retiré que du brouillon.');
         }
 
-        $document = $case->documents()->findOrFail($documentId);
-        DB::transaction(function () use ($case, $owner, $document) {
+        $storage = null;
+        DB::transaction(function () use ($case, $owner, $documentId, &$storage) {
+            $locked = OwnerVerificationCase::query()->lockForUpdate()->findOrFail($case->id);
+            $this->assertOwner($locked, $owner);
+            if ($locked->status !== 'draft') {
+                throw new ConflictHttpException('Un document ne peut être retiré que du brouillon.');
+            }
+            $document = $locked->documents()->lockForUpdate()->findOrFail($documentId);
+            $storage = [$document->storage_disk, $document->storage_key];
             $document->delete();
-            $this->record($case, $owner, 'document_removed', 'draft', 'draft', null, [
+            $this->record($locked, $owner, 'document_removed', 'draft', 'draft', null, [
                 'document_id' => $document->id,
                 'document_type' => $document->document_type,
             ]);
         });
-        Storage::disk($document->storage_disk)->delete($document->storage_key);
+        if ($storage) {
+            Storage::disk($storage[0])->delete($storage[1]);
+        }
     }
 
     public function submit(OwnerVerificationCase $case, User $owner): OwnerVerificationCase
@@ -238,13 +257,17 @@ class OwnerVerificationService
 
         return DB::transaction(function () use ($case, $request, $owner, $responseNote) {
             $lockedCase = OwnerVerificationCase::query()->lockForUpdate()->findOrFail($case->id);
+            $lockedRequest = OwnerVerificationRequest::query()->lockForUpdate()->findOrFail($request->id);
+            if ((int) $lockedRequest->verification_case_id !== (int) $lockedCase->id || $lockedRequest->status !== 'open') {
+                throw new NotFoundHttpException('Demande de correction introuvable ou déjà traitée.');
+            }
             if ($lockedCase->status !== 'correction_required') {
                 throw new ConflictHttpException('Le dossier n’attend pas de correction.');
             }
 
-            if ($request->document_id) {
+            if ($lockedRequest->document_id) {
                 $replacementExists = $lockedCase->documents()
-                    ->where('supersedes_document_id', $request->document_id)
+                    ->where('supersedes_document_id', $lockedRequest->document_id)
                     ->where('scan_status', 'clean')
                     ->exists();
                 if (!$replacementExists) {
@@ -254,7 +277,7 @@ class OwnerVerificationService
                 }
             }
 
-            $request->update([
+            $lockedRequest->update([
                 'status' => 'answered',
                 'response_note' => trim($responseNote),
                 'responded_at' => now(),
@@ -266,7 +289,7 @@ class OwnerVerificationService
                 $this->record($lockedCase, $owner, 'corrections_resubmitted', $from, 'resubmitted');
             } else {
                 $this->record($lockedCase, $owner, 'correction_answered', $lockedCase->status, $lockedCase->status, null, [
-                    'request_id' => $request->id,
+                    'request_id' => $lockedRequest->id,
                 ]);
             }
 
@@ -346,6 +369,12 @@ class OwnerVerificationService
 
         return DB::transaction(function () use ($case, $document, $actor, $reviewStatus, $reason) {
             $locked = OwnerVerificationCase::query()->lockForUpdate()->findOrFail($case->id);
+            if ($locked->status !== 'under_review') {
+                throw new ConflictHttpException('Le dossier a changé d’état pendant l’examen.');
+            }
+            if (!$actor->isAdmin() && (int) $locked->assigned_to !== (int) $actor->id) {
+                throw new ForbiddenHttpException('Ce dossier ne vous est plus attribué.');
+            }
             $lockedDocument = $locked->documents()->lockForUpdate()->findOrFail($document->id);
             $lockedDocument->update([
                 'review_status' => $reviewStatus,
