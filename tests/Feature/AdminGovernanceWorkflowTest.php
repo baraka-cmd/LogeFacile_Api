@@ -411,8 +411,8 @@ class AdminGovernanceWorkflowTest extends TestCase
         Sanctum::actingAs($manager);
         $faq = $this->postJson('/api/v1/admin/faqs', [
             'faq_category_id' => $category['id'],
-            'question' => 'Comment suivre ma commande ?',
-            'answer' => 'Depuis la page Mes commandes.',
+            'question' => 'Comment demander une visite ?',
+            'answer' => 'Ouvrez l’annonce du logement et utilisez le parcours de demande de visite proposé.',
             'audience' => 'client',
         ])->assertCreated()->json('data');
 
@@ -420,7 +420,7 @@ class AdminGovernanceWorkflowTest extends TestCase
             ->assertForbidden();
         $this->getJson('/api/v1/faqs')
             ->assertOk()
-            ->assertJsonMissing(['question' => 'Comment suivre ma commande ?']);
+            ->assertJsonMissing(['question' => 'Comment demander une visite ?']);
 
         Sanctum::actingAs($admin);
         $this->postJson("/api/v1/admin/faqs/{$faq['id']}/publish")
@@ -438,7 +438,7 @@ class AdminGovernanceWorkflowTest extends TestCase
             ->assertJsonPath('data.0.category.name', 'Visites');
         $this->withToken($token)->getJson('/api/v1/faq-categories')
             ->assertOk()
-            ->assertJsonFragment(['name' => 'Commandes']);
+            ->assertJsonFragment(['name' => 'Visites']);
     }
 
     private function createAdmin(): User
