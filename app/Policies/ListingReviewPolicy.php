@@ -28,7 +28,7 @@ class ListingReviewPolicy
 
     public function viewAdmin(User $user, ListingReview $review): Response
     {
-        return $user->isAdmin() || $user->hasPermission('admin.listing_reviews.view_details')
+        return $user->isAdmin() || $user->hasAnyPermission(['admin.listing_reviews.view_details', 'admin.listing_reviews.view', 'moderate-review'])
             ? Response::allow()
             : Response::denyAsNotFound();
     }
@@ -42,7 +42,7 @@ class ListingReviewPolicy
 
     public function viewReports(User $user, ListingReview $review): Response
     {
-        return $user->isAdmin() || $user->hasPermission('admin.listing_reviews.view_reports')
+        return $user->isAdmin() || $user->hasAnyPermission(['admin.listing_reviews.view_reports', 'admin.listing_reviews.view', 'moderate-review'])
             ? Response::allow()
             : Response::denyAsNotFound();
     }
@@ -63,7 +63,7 @@ class ListingReviewPolicy
 
     public function moderate(User $user, ListingReview $review): Response
     {
-        return $user->isAdmin() || $user->hasPermission('admin.listing_reviews.moderate')
+        return $user->isAdmin() || $user->hasAnyPermission(['admin.listing_reviews.moderate', 'moderate-review'])
             ? Response::allow()
             : Response::denyAsNotFound();
     }
