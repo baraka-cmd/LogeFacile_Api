@@ -76,7 +76,7 @@ class AdminSupportController extends Controller
     public function show(Request $request, int $ticketId): JsonResponse
     {
         $ticket = SupportTicket::query()
-            ->with(['user.profile', 'listing.image', 'visit.listing', 'visit.tenant.profile', 'visit.owner.profile', 'assignedAgent.profile', 'messages.user.profile'])
+            ->with(['user.profile', 'listing.image', 'listing.owner.profile', 'visit.listing', 'visit.tenant.profile', 'visit.owner.profile', 'assignedAgent.profile', 'messages.user.profile'])
             ->withCount('messages')
             ->findOrFail($ticketId);
         $this->authorize('view', $ticket);
@@ -287,6 +287,11 @@ class AdminSupportController extends Controller
                 'status' => $ticket->listing->status,
                 'moderation_status' => $ticket->listing->moderation_status,
                 'photo_url' => $ticket->listing->image?->url,
+                'owner' => $ticket->listing->owner ? [
+                    'id' => $ticket->listing->owner->id,
+                    'name' => $ticket->listing->owner->profile?->full_name ?: $ticket->listing->owner->name,
+                    'account_type' => 'owner',
+                ] : null,
             ] : null,
             'visit' => $ticket->visit ? [
                 'id' => $ticket->visit->id,
