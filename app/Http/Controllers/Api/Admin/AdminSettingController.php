@@ -609,22 +609,6 @@ class AdminSettingController extends Controller
         }
     }
 
-    private function canViewSetting(Setting $setting): bool
-    {
-        $definition = PlatformSettingRegistry::definition($setting->key);
-        if ($definition === null) {
-            return false;
-        }
-
-        $user = request()->user();
-        $permission = $definition['view_permission'] ?? 'admin.settings.view';
-
-        return $user !== null && (
-            $user->isAdmin()
-            || $user->hasAnyPermission([$permission, 'admin.settings.view'])
-        );
-    }
-
     private function assertEditable(Setting $setting, bool $allowUpload = false): void
     {
         $definition = PlatformSettingRegistry::definition($setting->key);
@@ -633,10 +617,7 @@ class AdminSettingController extends Controller
 
         $user = request()->user();
         $permission = $definition['permission'] ?? 'admin.settings.update';
-        $authorized = $user && (
-            $user->isAdmin()
-            || $user->hasAnyPermission([$permission, 'admin.settings.update'])
-        );
+        $authorized = $user && PlatformSettingRegistry::canUpdate($user, $setting->key);
         if (! $authorized) {
             if ($user) {
                 AdminLog::log(
@@ -650,18 +631,6 @@ class AdminSettingController extends Controller
             }
             abort(403, 'Vous ne disposez pas de la permission nécessaire pour ce domaine.');
         }
-    }
-
-    private function isSecretKey(string $key): bool
-    {
-        return PlatformSettingRegistry::isSecret($key);
-    }
-
-    private function isValidJson(string $value): bool
-    {
-        json_decode($value);
-
-        return json_last_error() === JSON_ERROR_NONE;
     }
 
     private function isFinancialSetting(Setting $setting): bool
