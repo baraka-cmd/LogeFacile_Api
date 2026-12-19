@@ -47,6 +47,36 @@ class AdminNotificationManagementTest extends TestCase
             ->assertForbidden();
     }
 
+    public function test_campaign_audience_excludes_legacy_commerce_accounts(): void
+    {
+        foreach (['client', 'seller'] as $roleName) {
+            $role = Role::firstOrCreate(
+                ['name' => $roleName],
+                [
+                    'display_name' => ucfirst($roleName),
+                    'level' => 10,
+                    'is_active' => true,
+                    'is_system' => true,
+                ]
+            );
+            $user = User::create([
+                'name' => 'Legacy '.$roleName,
+                'email' => 'legacy-'.$roleName.'@logefacile.test',
+                'password' => 'password',
+                'is_active' => true,
+                'account_status' => 'active',
+            ]);
+            $user->roles()->attach($role->id);
+        }
+
+        $audienceIds = app(CampaignAudienceService::class)
+            ->query('all')
+            ->pluck('users.id')
+            ->all();
+
+        $this->assertSame([], $audienceIds);
+    }
+
     public function test_campaign_job_delivers_once_to_users_in_the_selected_audience(): void
     {
         $tenantRole = Role::create([
