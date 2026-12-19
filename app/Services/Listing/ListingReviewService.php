@@ -411,7 +411,7 @@ class ListingReviewService
 
         try {
             $this->notifications->notifyListingReviewReported($report);
-        } catch (\\Throwable $notificationException) {
+        } catch (\Throwable $notificationException) {
             Log::warning('listing_review.report_notification_failed', [
                 'report_id' => $report->id,
                 'exception_class' => $notificationException::class,
