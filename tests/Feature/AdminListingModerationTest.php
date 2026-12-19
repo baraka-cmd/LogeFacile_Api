@@ -285,9 +285,12 @@ class AdminListingModerationTest extends TestCase
         $this->putJson("/api/v1/owner/listings/{$listing->id}", [
             'title' => 'Titre modifié par le propriétaire',
             'moderation_status' => 'compliant',
-            'status' => 'published',
             'moderated_by' => $owner->id,
         ])->assertOk();
+
+        $this->putJson("/api/v1/owner/listings/{$listing->id}", [
+            'status' => 'published',
+        ])->assertUnprocessable();
 
         $this->assertDatabaseHas('annonces', [
             'id' => $listing->id,
