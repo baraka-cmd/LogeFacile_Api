@@ -131,7 +131,7 @@ class AdminVisitDisputeController extends Controller
         $dispute->load([
             'visit.listing', 'visit.tenant.profile', 'visit.owner.profile',
             'visit.histories.actor.profile', 'visit.disputes',
-            'opener', 'subject', 'assignee', 'resolver',
+            'opener', 'subject', 'assignee', 'resolver', 'escalatedTo',
             'messages.sender', 'messages.recipient', 'evidences.submitter', 'events.actor',
         ]);
         if (
