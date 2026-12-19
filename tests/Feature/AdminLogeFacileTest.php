@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\Listing;
 use App\Models\User;
+use App\Models\User\Permission;
 use App\Models\User\Role;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
@@ -83,6 +84,52 @@ class AdminLogeFacileTest extends TestCase
 
         $this->getJson("/api/v1/annonces/{$visible->id}")
             ->assertNotFound();
+    }
+
+    public function test_custom_staff_role_can_read_listings_but_not_dashboard_or_moderate_them(): void
+    {
+        $staffRole = Role::create([
+            'name' => 'property_moderator',
+            'display_name' => 'Modérateur immobilier',
+            'is_active' => true,
+        ]);
+        $ownerRole = Role::create([
+            'name' => 'owner',
+            'display_name' => 'Propriétaire',
+            'is_active' => true,
+        ]);
+        $listingPermission = Permission::create([
+            'name' => 'admin.listings.view',
+            'display_name' => 'Consulter les annonces immobilières',
+            'group' => 'listings',
+            'action' => 'read',
+            'is_active' => true,
+        ]);
+        $staffRole->permissions()->attach($listingPermission->id);
+
+        $staff = User::factory()->create();
+        $staff->roles()->attach($staffRole);
+        $owner = User::factory()->create();
+        $owner->roles()->attach($ownerRole);
+        $listing = $this->createListing($owner, 'published', 'available', 'normal');
+
+        Sanctum::actingAs($staff);
+
+        $this->getJson('/api/v1/admin/annonces')
+            ->assertOk()
+            ->assertJsonFragment(['id' => $listing->id]);
+
+        $this->getJson('/api/v1/admin/dashboard')->assertForbidden();
+
+        $this->patchJson("/api/v1/admin/annonces/{$listing->id}/moderation", [
+            'moderation_status' => 'removed',
+            'reason' => 'Motif de test pour refus de permission.',
+        ])->assertForbidden();
+
+        $this->assertDatabaseHas('annonces', [
+            'id' => $listing->id,
+            'moderation_status' => 'normal',
+        ]);
     }
 
     private function createListing(
