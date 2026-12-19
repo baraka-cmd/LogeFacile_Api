@@ -5,6 +5,9 @@ namespace App\Services;
 use App\Models\Listing;
 use App\Models\ListingFavorite;
 use App\Models\ListingReview;
+use App\Models\Support\SupportTicket;
+use App\Models\Support\TicketMessage;
+use App\Models\User;
 use App\Models\Message;
 use App\Models\Support\Notification;
 use App\Models\User\UserNotificationPreference;
@@ -12,6 +15,116 @@ use Illuminate\Support\Facades\DB;
 
 class NotificationService
 {
+    /**
+     * A public support reply is an essential service notification and is not
+     * controlled by optional marketing or chat notification preferences.
+     */
+    public function notifySupportTicketReply(TicketMessage $message): void
+    {
+        if ($message->sender_type !== 'admin') {
+            return;
+        }
+
+        $message->loadMissing('ticket.user');
+        $ticket = $message->ticket;
+        $recipientId = $ticket?->user_id;
+        if (! $ticket || ! $recipientId) {
+            return;
+        }
+
+        $this->createOnce(
+            (int) $recipientId,
+            'system',
+            'Réponse du support LogeFacile',
+            'Une réponse a été ajoutée à votre demande '.$ticket->ticket_number.'.',
+            ['support_ticket_id' => $ticket->id, 'message_id' => $message->id],
+            'support-ticket:'.$ticket->id.':reply:'.$message->id,
+            'support_ticket',
+            (string) $ticket->id,
+        );
+    }
+
+    /**
+     * Notify the assigned agent; if the ticket is unassigned, notify only
+     * active staff members who actually have support-read permission.
+     */
+    public function notifySupportTicketRequesterReply(TicketMessage $message): void
+    {
+        if ($message->sender_type !== 'user') {
+            return;
+        }
+
+        $message->loadMissing('ticket.assignedAgent');
+        $ticket = $message->ticket;
+        if (! $ticket) {
+            return;
+        }
+
+        $recipients = $ticket->assignedAgent
+            ? collect([$ticket->assignedAgent])
+            : User::query()
+                ->where('is_active', true)
+                ->where('account_status', 'active')
+                ->whereHas('roles', fn ($roles) => $roles
+                    ->where('roles.is_active', true)
+                    ->where('roles.name', 'admin_staff'))
+                ->whereHas('roles.permissions', fn ($permissions) => $permissions
+                    ->where('permissions.is_active', true)
+                    ->where('permissions.name', 'admin.support.view'))
+                ->get();
+
+        foreach ($recipients as $recipient) {
+            if (! $recipient->canAccessApplication()) {
+                continue;
+            }
+
+            $this->createOnce(
+                (int) $recipient->id,
+                'system',
+                'Nouvelle réponse à un ticket',
+                'Le demandeur a répondu au ticket '.$ticket->ticket_number.'.',
+                ['support_ticket_id' => $ticket->id, 'message_id' => $message->id],
+                'support-ticket:'.$ticket->id.':requester-reply:'.$message->id.':user:'.$recipient->id,
+                'support_ticket',
+                (string) $ticket->id,
+            );
+        }
+    }
+
+    public function notifyUrgentSupportTicketCreated(SupportTicket $ticket): void
+    {
+        if ($ticket->priority !== 'urgent') {
+            return;
+        }
+
+        $staff = User::query()
+            ->where('is_active', true)
+            ->where('account_status', 'active')
+            ->whereHas('roles', fn ($roles) => $roles
+                ->where('roles.is_active', true)
+                ->where('roles.name', 'admin_staff'))
+            ->whereHas('roles.permissions', fn ($permissions) => $permissions
+                ->where('permissions.is_active', true)
+                ->where('permissions.name', 'admin.support.view'))
+            ->get();
+
+        foreach ($staff as $recipient) {
+            if (! $recipient->canAccessApplication()) {
+                continue;
+            }
+
+            $this->createOnce(
+                (int) $recipient->id,
+                'system',
+                'Ticket urgent à traiter',
+                'Un ticket urgent '.$ticket->ticket_number.' nécessite une prise en charge.',
+                ['support_ticket_id' => $ticket->id],
+                'support-ticket:'.$ticket->id.':urgent-created:user:'.$recipient->id,
+                'support_ticket',
+                (string) $ticket->id,
+            );
+        }
+    }
     public function notifyMessageReceived(Message $message): void
     {
         $message->loadMissing('conversation');
