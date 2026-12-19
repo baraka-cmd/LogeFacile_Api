@@ -89,7 +89,7 @@ class AdminVisitResource extends JsonResource
             'updated_at' => $this->updated_at?->toISOString(),
         ];
 
-        if ($canHistory) {
+        if ($canHistory && $this->resource->relationLoaded('histories')) {
             $data['history'] = $this->histories->map(fn ($event) => [
                 'id' => $event->id, 'action' => $event->action,
                 'old_status' => $event->old_status, 'new_status' => $event->new_status,
