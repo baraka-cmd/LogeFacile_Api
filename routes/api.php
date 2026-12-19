@@ -974,9 +974,16 @@ Route::prefix('users')->group(function () {
             Route::post('/', [AdminNotificationCampaignController::class, 'store']);
             Route::get('/{id}', [AdminNotificationCampaignController::class, 'show'])->whereNumber('id');
             Route::put('/{id}', [AdminNotificationCampaignController::class, 'update'])->whereNumber('id');
+            Route::post('/{id}/preview', [AdminNotificationCampaignController::class, 'preview'])->whereNumber('id');
+            Route::post('/{id}/submit-review', [AdminNotificationCampaignController::class, 'submitReview'])->whereNumber('id');
+            Route::post('/{id}/approve', [AdminNotificationCampaignController::class, 'approve'])->whereNumber('id');
+            Route::post('/{id}/reject-review', [AdminNotificationCampaignController::class, 'rejectReview'])->whereNumber('id');
+            Route::get('/{id}/recipients', [AdminNotificationCampaignController::class, 'recipients'])->whereNumber('id');
+            Route::get('/{id}/statistics', [AdminNotificationCampaignController::class, 'statistics'])->whereNumber('id');
             Route::post('/{id}/schedule', [AdminNotificationCampaignController::class, 'schedule'])->whereNumber('id');
             Route::post('/{id}/send', [AdminNotificationCampaignController::class, 'send'])->whereNumber('id');
             Route::post('/{id}/cancel', [AdminNotificationCampaignController::class, 'cancel'])->whereNumber('id');
+            Route::post('/{id}/retry', [AdminNotificationCampaignController::class, 'retry'])->whereNumber('id');
         });
         Route::get('/', [AdminNotificationController::class, 'index']);
         Route::get('/unread', [AdminNotificationController::class, 'unread']);
