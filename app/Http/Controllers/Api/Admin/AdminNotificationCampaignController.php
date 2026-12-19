@@ -97,6 +97,9 @@ class AdminNotificationCampaignController extends Controller
             $campaign->update([
                 ...$data,
                 'requires_approval' => $data['audience'] === 'all',
+                'approved_by' => null,
+                'approved_at' => null,
+                'review_submitted_at' => null,
             ]);
             $this->logChange($request, 'update_notification_campaign', $campaign, $old,
                 $campaign->only(['name', 'title', 'body', 'audience', 'channels', 'requires_approval']));
