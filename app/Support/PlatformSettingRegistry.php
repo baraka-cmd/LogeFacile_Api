@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Models\Admin\Setting;
+use App\Models\User;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -87,6 +88,32 @@ final class PlatformSettingRegistry
         $definition['permission'] = self::DOMAINS[$definition['domain']]['permission'] ?? 'admin.settings.update';
         $definition['view_permission'] = self::DOMAINS[$definition['domain']]['view_permission'] ?? 'admin.settings.view';
         return $definition;
+    }
+
+    public static function canView(User $user, string $key): bool
+    {
+        $definition = self::definition($key);
+        if ($definition === null) {
+            return false;
+        }
+
+        $permission = $definition['view_permission'] ?? 'admin.settings.view';
+
+        return $user->isAdmin()
+            || $user->hasAnyPermission([$permission, 'admin.settings.view']);
+    }
+
+    public static function canUpdate(User $user, string $key): bool
+    {
+        $definition = self::definition($key);
+        if ($definition === null) {
+            return false;
+        }
+
+        $permission = $definition['permission'] ?? 'admin.settings.update';
+
+        return $user->isAdmin()
+            || $user->hasAnyPermission([$permission, 'admin.settings.update']);
     }
 
     public static function isEditable(string $key): bool
