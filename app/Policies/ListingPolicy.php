@@ -1,9 +1,9 @@
 <?php
 
-namespace App\\Policies;
+namespace App\Policies;
 
-use App\\Models\\Listing;
-use App\\Models\\User;
+use App\Models\Listing;
+use App\Models\User;
 
 class ListingPolicy
 {
@@ -85,6 +85,9 @@ class ListingPolicy
     private function adminCan(User $user, string $permission): bool
     {
         return $user->isAdmin()
-            || ($user->hasRole('admin_staff') && (\n                $user->hasPermission($permission)\n                || $user->hasPermission('admin.listings.manage')\n            ));
+            || ($user->hasRole('admin_staff') && (
+                $user->hasPermission($permission)
+                || $user->hasPermission('admin.listings.manage')
+            ));
     }
 }
