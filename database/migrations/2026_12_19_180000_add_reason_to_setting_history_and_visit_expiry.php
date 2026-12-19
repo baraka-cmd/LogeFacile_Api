@@ -17,6 +17,7 @@ return new class extends Migration
 
         $now = now();
         $defaults = [
+            ['key' => 'contact_address', 'value' => null, 'group' => 'communication', 'type' => 'string', 'description' => 'Adresse officielle de contact de LogeFacile.', 'is_public' => true],
             ['key' => 'real_estate.allowed_currencies', 'value' => json_encode(['USD', 'CDF']), 'group' => 'real_estate', 'type' => 'json', 'description' => 'Devises autorisées pour les nouvelles annonces.', 'is_public' => true],
             ['key' => 'real_estate.max_listing_images', 'value' => '8', 'group' => 'real_estate', 'type' => 'integer', 'description' => 'Nombre maximal de photos par logement.', 'is_public' => true],
             ['key' => 'real_estate.max_image_size_kb', 'value' => '5120', 'group' => 'real_estate', 'type' => 'integer', 'description' => 'Taille maximale autorisée par photo en kilo-octets.', 'is_public' => true],
