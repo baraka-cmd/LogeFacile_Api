@@ -1,6 +1,24 @@
 name: Phase 9 listing review moderation
 
 on:
+  push:
+    branches:
+      - feat/phase-9-listing-review-moderation-final
+    paths:
+      - 'app/Models/ListingReview*.php'
+      - 'app/Policies/ListingReviewPolicy.php'
+      - 'app/Services/Admin/AdminListingReviewService.php'
+      - 'app/Services/Listing/ListingReviewService.php'
+      - 'app/Http/Controllers/Api/Listing/ListingReview*.php'
+      - 'app/Http/Controllers/Api/Admin/AdminListingReviewController.php'
+      - 'app/Http/Requests/Api/Admin/ListingReview/**'
+      - 'app/Http/Resources/Api/Admin/ListingReview*.php'
+      - 'app/Http/Resources/Api/Listing/ListingReviewResource.php'
+      - 'database/migrations/*listing_review*'
+      - 'routes/api.php'
+      - 'tests/Feature/AdminListingReviewModerationTest.php'
+      - 'tests/Feature/ListingReviewTest.php'
+      - '.github/workflows/phase-9-listing-review.yml'
   pull_request:
     branches:
       - feature/phase-8-admin-visit-supervision
