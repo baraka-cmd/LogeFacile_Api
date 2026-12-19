@@ -175,7 +175,7 @@ class AdminVisitSupervisionTest extends TestCase
             'description' => 'Le statut terminé est contesté par le locataire.',
             'status' => 'open',
         ]);
-        $staff = $this->staff(['admin.visit_disputes.resolve']);
+        $staff = $this->staff(['admin.visit_disputes.view', 'admin.visit_disputes.resolve']);
         Sanctum::actingAs($staff);
 
         $payload = [
@@ -229,7 +229,7 @@ class AdminVisitSupervisionTest extends TestCase
         $this->get('/api/v1/admin/visit-disputes/'.$dispute->id.'/evidences/'.$evidenceId.'/download')
             ->assertForbidden();
 
-        Sanctum::actingAs($this->staff(['admin.visit_disputes.view_evidence']));
+        Sanctum::actingAs($this->staff(['admin.visit_disputes.view', 'admin.visit_disputes.view_evidence']));
         $this->get('/api/v1/admin/visit-disputes/'.$dispute->id.'/evidences/'.$evidenceId.'/download')
             ->assertOk();
     }
