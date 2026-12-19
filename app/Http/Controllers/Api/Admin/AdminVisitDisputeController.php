@@ -147,6 +147,7 @@ class AdminVisitDisputeController extends Controller
             'category' => $dispute->category, 'description' => $dispute->description,
             'status' => $dispute->status, 'subject_type' => $dispute->subject_type,
             'subject_user_id' => $dispute->subject_user_id,
+            'contested_event_ids' => $dispute->contested_event_ids ?? [],
             'opened_by' => $dispute->opened_by, 'opener_name' => $dispute->opener?->name,
             'assigned_to' => $dispute->assigned_to,
             'assignee_name' => $dispute->assignee?->name,
