@@ -86,7 +86,7 @@ class AdminDashboardPhaseFourTest extends TestCase
             'description' => 'Ticket déjà pris en charge.',
             'category' => 'technical',
             'priority' => 'urgent',
-            'status' => 'in_progress',
+            'status' => 'reopened',
         ]);
 
         Sanctum::actingAs($admin);
