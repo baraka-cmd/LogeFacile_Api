@@ -63,6 +63,11 @@ Schedule::command('visits:send-reminders')
     ->withoutOverlapping()
     ->onOneServer();
 
+Schedule::command('notifications:dispatch-scheduled-campaigns')
+    ->everyMinute()
+    ->withoutOverlapping()
+    ->onOneServer();
+
 Schedule::command('visits:expire')
     ->hourly()
     ->withoutOverlapping()
