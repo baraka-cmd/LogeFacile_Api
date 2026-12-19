@@ -441,9 +441,12 @@ class AdminUserController extends Controller
         abort_if($actor->id === (int) $id, 422, 'Vous ne pouvez pas supprimer votre propre compte.');
 
         DB::transaction(function () use ($id, $actor) {
+            // Verrouiller d'abord tous les administrateurs opérationnels dans
+            // un ordre stable, avant de verrouiller le compte cible.
+            $operationalAdminIds = $this->lockOperationalAdmins();
             $user = User::query()->lockForUpdate()->findOrFail($id);
             $this->assertCanManageAdminTarget($actor, $user);
-            $this->assertAdminRemainsOperational($user);
+            $this->assertAdminRemainsOperational($user, $operationalAdminIds);
 
             $oldStatus = $user->account_status;
             $this->revokeUserTokens($user);
@@ -625,9 +628,12 @@ class AdminUserController extends Controller
         abort_if((int) $id === $actor->id, 422, 'Vous ne pouvez pas désactiver votre propre compte.');
 
         $user = DB::transaction(function () use ($id, $actor) {
+            // Verrouiller d'abord tous les administrateurs opérationnels dans
+            // un ordre stable, avant de verrouiller le compte cible.
+            $operationalAdminIds = $this->lockOperationalAdmins();
             $user = User::query()->lockForUpdate()->findOrFail($id);
             $this->assertCanManageAdminTarget($actor, $user);
-            $this->assertAdminRemainsOperational($user);
+            $this->assertAdminRemainsOperational($user, $operationalAdminIds);
 
             if ($user->account_status === 'deactivated' && !$user->is_active) {
                 abort(409, 'Ce compte est déjà désactivé.');
@@ -676,9 +682,12 @@ class AdminUserController extends Controller
             : (isset($data['duration_days']) ? now()->addDays($data['duration_days']) : null);
 
         $user = DB::transaction(function () use ($id, $actor, $data, $endsAt) {
+            // Verrouiller d'abord tous les administrateurs opérationnels dans
+            // un ordre stable, avant de verrouiller le compte cible.
+            $operationalAdminIds = $this->lockOperationalAdmins();
             $user = User::query()->lockForUpdate()->findOrFail($id);
             $this->assertCanManageAdminTarget($actor, $user);
-            $this->assertAdminRemainsOperational($user);
+            $this->assertAdminRemainsOperational($user, $operationalAdminIds);
 
             abort_if($user->account_status === 'banned', 409, 'Un compte banni ne peut pas être suspendu.');
             abort_if($user->account_status === 'suspended', 409, 'Ce compte est déjà suspendu.');
@@ -752,9 +761,12 @@ class AdminUserController extends Controller
         ]);
 
         $user = DB::transaction(function () use ($id, $actor, $data) {
+            // Verrouiller d'abord tous les administrateurs opérationnels dans
+            // un ordre stable, avant de verrouiller le compte cible.
+            $operationalAdminIds = $this->lockOperationalAdmins();
             $user = User::query()->lockForUpdate()->findOrFail($id);
             $this->assertCanManageAdminTarget($actor, $user);
-            $this->assertAdminRemainsOperational($user);
+            $this->assertAdminRemainsOperational($user, $operationalAdminIds);
             abort_if($user->account_status === 'banned', 409, 'Ce compte est déjà banni.');
 
             $oldStatus = $user->account_status;
@@ -1132,15 +1144,13 @@ class AdminUserController extends Controller
         }
     }
 
-    private function assertAdminRemainsOperational(User $target): void
+    /**
+     * Verrouille les administrateurs opérationnels dans un ordre global stable.
+     * Cet appel doit précéder le verrouillage du compte cible dans la transaction.
+     */
+    private function lockOperationalAdmins()
     {
-        $this->assertNotPrimaryAdminTarget($target);
-
-        if (!$target->isAdmin()) {
-            return;
-        }
-
-        $operationalAdminIds = User::query()
+        return User::query()
             ->where('users.is_active', true)
             ->where('users.account_status', 'active')
             ->whereHas('roles', fn ($query) => $query
@@ -1149,6 +1159,15 @@ class AdminUserController extends Controller
             ->orderBy('users.id')
             ->lockForUpdate()
             ->pluck('users.id');
+    }
+
+    private function assertAdminRemainsOperational(User $target, $operationalAdminIds): void
+    {
+        $this->assertNotPrimaryAdminTarget($target);
+
+        if (!$target->isAdmin()) {
+            return;
+        }
 
         if ($operationalAdminIds->count() <= 1) {
             abort(409, 'Le dernier administrateur opérationnel ne peut pas être désactivé, suspendu, banni ou supprimé.');
