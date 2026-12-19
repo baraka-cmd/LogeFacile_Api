@@ -1,9 +1,9 @@
 <?php
 
-namespace App\\Http\\Requests\\Api\\Admin;
+namespace App\Http\Requests\Api\Admin;
 
-use Illuminate\\Foundation\\Http\\FormRequest;
-use Illuminate\\Validation\\Rule;
+use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class AdminListingIndexRequest extends FormRequest
 {
@@ -23,8 +23,8 @@ class AdminListingIndexRequest extends FormRequest
             'owner_id' => ['nullable', 'integer', 'min:1'],
             'owner_search' => ['nullable', 'string', 'max:150'],
             'neighborhood' => ['nullable', 'string', 'max:120'],
-            'property_type' => ['nullable', 'string', Rule::in(\\App\\Models\\Listing::PROPERTY_TYPES)],
-            'report_status' => ['nullable', 'string', Rule::in(\\App\\Models\\ListingReport::STATUSES)],
+            'property_type' => ['nullable', 'string', Rule::in(\App\Models\Listing::PROPERTY_TYPES)],
+            'report_status' => ['nullable', 'string', Rule::in(\App\Models\ListingReport::STATUSES)],
             'from' => ['nullable', 'date'],
             'to' => ['nullable', 'date', 'after_or_equal:from'],
             'currency' => ['nullable', 'string', Rule::in(['USD', 'CDF'])],
