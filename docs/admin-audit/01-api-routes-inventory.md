@@ -1,47 +1,87 @@
 # Inventaire initial des routes administratives API
 
 **Référence lue :** `routes/api.php`, branche `main`, SHA `93b0620c7be8f155ef4ddc69a9df0abeadf89f45`.  
-**État :** inventaire initial, à compléter par tests d'autorisation et contrats Flutter.
+**État :** inventaire statique du groupe de routes ; les routes conditionnelles doivent être distinguées du routage réellement actif selon l'environnement.
 
-## Groupe de routes
+## 1. Groupe racine
 
-Le groupe administratif est déclaré sous `Route::prefix('v1/admin')` avec les middlewares `auth:sanctum`, `user.active` et `admin.panel`.
+`Route::prefix('v1/admin')` avec middlewares `auth:sanctum`, `user.active` et `admin.panel`.
 
-## Domaines identifiés dans ce groupe
+Une extraction statique des déclarations `Route::get/post/put/patch/delete` à l'intérieur de ce groupe source a repéré **277 déclarations** réparties sur **25 classes de contrôleurs**. Ce nombre inclut les déclarations placées sous `config('legacy.commerce_enabled', false)` et ne doit pas être interprété comme le nombre de routes actives retournées par `php artisan route:list`. Les closures multiline et les macros éventuelles exigent une comparaison avec `route:list` dans l'environnement de test.
 
-| Domaine | Routes / contrôleurs identifiés | Observation |
+## 2. Contrôleurs et volume de déclarations
+
+| Contrôleur | Déclarations source |
+|---|---:|
+| AdminListingReviewController | 2 |
+| AdminDashboardController | 1 |
+| AdminListingController | 3 |
+| AdminProductController | 9 |
+| ProductController | 3 |
+| AdminCatalogController | 8 |
+| AdminUserController | 19 |
+| AdminSellerController | 11 |
+| AdminKycController | 10 |
+| AdminAccessController | 9 |
+| AdminAuditController | 4 |
+| AdminLegalDocumentController | 10 |
+| AdminFaqController | 8 |
+| AdminFaqCategoryController | 7 |
+| BannerController | 5 |
+| AdminReportController | 4 |
+| DashboardController | 19 |
+| AdminOrderController | 32 |
+| AdminReviewController | 27 |
+| AdminStockController | 11 |
+| AdminPromotionController | 22 |
+| AdminSettingController | 18 |
+| AdminNotificationCampaignController | 7 |
+| AdminNotificationController | 26 |
+| CategoryController / BrandController | 2 |
+
+## 3. Groupes et domaines
+
+| Préfixe sous `v1/admin` | Contrôleurs principaux | Condition |
 |---|---|---|
-| Tableau de bord | `GET /dashboard` → `AdminDashboardController@index` | Indicateurs immobiliers de base |
-| Annonces | `GET /annonces`, `GET /annonces/{listing}`, `PATCH /annonces/{listing}/moderation` | Domaine LogeFacile existant |
-| Signalements d'avis | `/listing-review-reports` | Consultation et résolution |
-| Utilisateurs | `/users` et sous-routes | CRUD, statut, rôle, avatar |
-| Propriétaires historiques | `/sellers` | Contrôleur et vocabulaire vendeur |
-| Vérification | `/kyc` | KYC vendeur à examiner pour les propriétaires |
-| Accès | `/access` | Rôles et permissions du personnel |
-| Audit | `/audit` | Journaux, événements de sécurité, technique |
-| Documents légaux | `/legal-documents` | Versions, validation, publication |
-| FAQ | `/faqs`, `/faq-categories` | Gestion de contenu |
-| Bannières | `/banners` | Gestion de contenu |
-| Catalogue commercial | `/products`, `/categories`, `/brands` | Héritage SHOPPRO |
-| Commandes et stocks | `/orders`, `/stocks` | Héritage commercial |
-| Notifications | `/notifications`, campagnes | Canaux et livraison à vérifier |
-| Rapports historiques | `/reports`, `/dashboard/*` | Présence de métriques commerciales |
-| Livraison | route d'affectation de livreur | Fonction commerciale résiduelle |
+| `listing-review-reports` | AdminListingReviewController | toujours déclaré |
+| `dashboard` | AdminDashboardController | route immobilière toujours déclarée ; dashboard historique conditionnel |
+| `annonces` | AdminListingController | toujours déclaré |
+| `users` | AdminUserController | toujours déclaré |
+| `access` | AdminAccessController | toujours déclaré |
+| `audit` | AdminAuditController | toujours déclaré |
+| `legal-documents` | AdminLegalDocumentController | toujours déclaré |
+| `faqs`, `faq-categories` | AdminFaqController, AdminFaqCategoryController | toujours déclarés |
+| `banners` | BannerController | toujours déclaré |
+| `notifications`, `notifications/campaigns` | AdminNotificationController, AdminNotificationCampaignController | toujours déclarés |
+| `products`, `categories`, `brands` | AdminProductController, AdminCatalogController, ProductController | `legacy.commerce_enabled` |
+| `sellers`, `kyc` | AdminSellerController, AdminKycController | `legacy.commerce_enabled` |
+| `reports` et dashboard ventes | AdminReportController, DashboardController | `legacy.commerce_enabled` |
+| `orders`, `reviews`, `stocks`, `promotions` | contrôleurs SHOPPRO correspondants | `legacy.commerce_enabled` |
+| affectation livreur | AdminShipmentDriverController | `legacy.commerce_enabled` |
+| `stats` | ProductController, CategoryController, BrandController | `legacy.commerce_enabled` |
 
-## Lacunes confirmées par lecture de routes
+## 4. Contrats métier LogeFacile toujours déclarés
 
-Aucune route dédiée à la supervision administrative des visites n'a été trouvée dans le groupe `v1/admin`. Le domaine de visites existe séparément dans les routes locataire/propriétaire.
+- `GET /v1/admin/dashboard` → `AdminDashboardController@index`.
+- `GET /v1/admin/annonces` → `AdminListingController@index`.
+- `GET /v1/admin/annonces/{listing}` → `AdminListingController@show`.
+- `PATCH /v1/admin/annonces/{listing}/moderation` → `AdminListingController@moderate`.
+- `GET /v1/admin/listing-review-reports` et `POST /{report}/resolve`.
+- Routes utilisateurs et gouvernance détaillées dans `02-api-controllers-services.md`.
 
-Aucune inbox administrative de tickets n'a été trouvée dans ce groupe. Les contrôleurs de tickets et messages sont présents dans les routes utilisateur.
+## 5. Lacunes confirmées
 
-## Contrôles à réaliser ensuite
+Aucune route dédiée à la supervision administrative des visites n'a été trouvée dans le groupe `v1/admin`, alors que le domaine `Visit` existe.
 
-1. Extraire toutes les routes et méthodes, sans se limiter aux noms de préfixes.
-2. Relier chaque route au contrôleur et à la méthode exacte.
-3. Relever les paramètres, FormRequests, Resources et réponses JSON.
-4. Comparer chaque permission avec `CheckAdminPanelAccess::permissionFor()`, les permissions seedées et les contrôles internes aux contrôleurs.
-5. Identifier les tests couvrant chaque opération.
-6. Relier les appels réels Flutter aux routes.
-7. Tester les accès anonymes, utilisateurs ordinaires, personnel administratif et administrateurs.
+Aucune inbox administrative de tickets n'a été trouvée dans ce groupe. Les routes `support/tickets` et `support/tickets/{ticketId}/messages` se trouvent dans le groupe authentifié utilisateur, pas dans le groupe admin.
 
-Aucune route manquante ne doit être créée avant d'avoir terminé cette cartographie.
+## 6. Contrôles de routage à exécuter
+
+1. Exécuter `php artisan route:list --path=api/v1/admin` sur la baseline retenue.
+2. Comparer chaque route runtime avec les 277 déclarations source et les conditions legacy.
+3. Vérifier les paramètres de route, contraintes `whereNumber`, throttles et middlewares additionnels.
+4. Comparer les routes effectives avec `CheckAdminPanelAccess::permissionFor()`.
+5. Vérifier les appels Flutter réels, pas uniquement les constantes de route.
+6. Ajouter les tests d'accès pour admin, admin_staff, owner, tenant et utilisateur désactivé.
+
+Aucune route manquante ne doit être créée avant la fin de la cartographie et l'approbation des décisions métier.
