@@ -843,6 +843,7 @@ Route::prefix('users')->group(function () {
         Route::get('/', [AdminSettingController::class, 'index']);
         Route::get('/grouped', [AdminSettingController::class, 'grouped']);
         Route::get('/public', [AdminSettingController::class, 'publicSettings']);
+        Route::post('/logo', [AdminSettingController::class, 'uploadLogo']);
         Route::get('/check-key/{key}', [AdminSettingController::class, 'checkKey']);
         Route::get('/stats/count', [AdminSettingController::class, 'statsCount']);
         Route::get('/stats/by-group', [AdminSettingController::class, 'statsByGroup']);
