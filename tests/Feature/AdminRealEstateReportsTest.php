@@ -79,12 +79,14 @@ class AdminRealEstateReportsTest extends TestCase
 
     public function test_staff_report_access_is_limited_to_the_matching_domain_permission(): void
     {
-        $staffRole = Role::create([
-            'name' => 'admin_staff',
-            'display_name' => 'Personnel administratif',
-            'is_active' => true,
-            'is_system' => true,
-        ]);
+        $staffRole = Role::firstOrCreate(
+            ['name' => 'admin_staff'],
+            [
+                'display_name' => 'Personnel administratif',
+                'is_active' => true,
+                'is_system' => true,
+            ],
+        );
         $permission = Permission::firstOrCreate(
             ['name' => 'admin.users.view'],
             [
