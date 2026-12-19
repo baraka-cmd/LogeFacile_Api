@@ -25,6 +25,29 @@ class AdminVisitResource extends JsonResource
             'is_active' => (bool) $participant->is_active,
         ] : null;
 
+        $ownerData = $participant($this->owner, (bool) $sensitive);
+        if ($ownerData !== null) {
+            $verificationLoaded = $this->owner->relationLoaded('latestOwnerVerificationCase');
+            $verificationCase = $verificationLoaded
+                ? $this->owner->getRelation('latestOwnerVerificationCase')
+                : null;
+            $ownerData['verification'] = $verificationLoaded
+                ? ($verificationCase ? [
+                    'status' => $verificationCase->status,
+                    'identity_status' => $verificationCase->identity_status,
+                    'authority_status' => $verificationCase->authority_status,
+                    'submitted_at' => $verificationCase->submitted_at?->toISOString(),
+                    'decided_at' => $verificationCase->decided_at?->toISOString(),
+                ] : [
+                    'status' => 'not_submitted',
+                    'identity_status' => 'not_submitted',
+                    'authority_status' => 'not_submitted',
+                    'submitted_at' => null,
+                    'decided_at' => null,
+                ])
+                : null;
+        }
+
         $data = [
             'id' => $this->id,
             'reference' => $this->reference,
@@ -55,7 +78,7 @@ class AdminVisitResource extends JsonResource
                 'moderation_status' => $listing->moderation_status ?? null,
             ] : null,
             'tenant' => $participant($this->tenant, (bool) $sensitive),
-            'owner' => $participant($this->owner, (bool) $sensitive),
+            'owner' => $ownerData,
             'history_available' => (bool) $canHistory,
             'disputes_available' => (bool) $canDisputes,
             'created_at' => $this->created_at?->toISOString(),
