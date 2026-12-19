@@ -34,11 +34,6 @@ class NotificationService
      * A public support reply is an essential service notification and is not
      * controlled by optional marketing or chat notification preferences.
      */
-
-    /**
-     * A public support reply is an essential service notification and is not
-     * controlled by optional marketing or chat notification preferences.
-     */
     public function notifySupportTicketReply(TicketMessage $message): void
     {
         if ($message->sender_type !== 'admin') {
