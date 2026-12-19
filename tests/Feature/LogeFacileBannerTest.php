@@ -194,6 +194,8 @@ class LogeFacileBannerTest extends TestCase
             ['title' => 'Owner active one', 'audience' => 'owner', 'is_active' => true],
             ['title' => 'Owner active two', 'audience' => 'owner', 'is_active' => true],
             ['title' => 'Owner inactive', 'audience' => 'owner', 'is_active' => false],
+            ['title' => 'Owner scheduled', 'audience' => 'owner', 'is_active' => true, 'start_date' => today()->addDay()],
+            ['title' => 'Owner expired', 'audience' => 'owner', 'is_active' => true, 'end_date' => today()->subDay()],
             ['title' => 'Tenant active', 'audience' => 'tenant', 'is_active' => true],
         ] as $item) {
             Banner::create([
@@ -212,6 +214,16 @@ class LogeFacileBannerTest extends TestCase
             ->assertJsonPath('pagination.last_page', 2)
             ->assertJsonPath('data.0.audience', 'owner')
             ->assertJsonPath('data.0.is_active', true);
+
+        $this->getJson('/api/v1/admin/banners?audience=owner&status=scheduled')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.title', 'Owner scheduled');
+
+        $this->getJson('/api/v1/admin/banners?audience=owner&status=expired')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.title', 'Owner expired');
     }
 
     public function test_admin_can_create_banner_with_secure_destination_and_image(): void
