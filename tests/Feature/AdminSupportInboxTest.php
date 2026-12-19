@@ -35,7 +35,7 @@ class AdminSupportInboxTest extends TestCase
             ['display_name' => 'Agent support', 'is_active' => true, 'level' => 80, 'is_system' => false],
         );
         $permissionIds = Permission::query()
-            ->whereIn('name', ['admin.support.view', 'admin.support.reply', 'admin.support.manage'])
+            ->whereIn('name', ['admin.support.view', 'admin.support.reply', 'admin.support.manage', 'admin.support.assign', 'admin.support.change_priority'])
             ->pluck('id');
         $agentRole->permissions()->sync($permissionIds);
 
@@ -102,7 +102,7 @@ class AdminSupportInboxTest extends TestCase
 
         $this->assertDatabaseHas('support_tickets', [
             'id' => $this->ticket->id,
-            'status' => 'pending',
+            'status' => 'waiting_user',
         ]);
 
         Sanctum::actingAs($this->tenant);
@@ -112,7 +112,7 @@ class AdminSupportInboxTest extends TestCase
 
         $this->assertDatabaseHas('support_tickets', [
             'id' => $this->ticket->id,
-            'status' => 'open',
+            'status' => 'in_progress',
         ]);
         $this->assertDatabaseHas('ticket_messages', [
             'id' => $response->json('data.id'),
@@ -175,5 +175,79 @@ class AdminSupportInboxTest extends TestCase
         Sanctum::actingAs($ordinary);
 
         $this->getJson('/api/v1/admin/support/tickets')->assertForbidden();
+    }
+
+    public function test_agent_can_assign_ticket_and_change_priority(): void
+    {
+        $baseRole = Role::query()->where('name', 'admin_staff')->firstOrFail();
+        $agentRole = Role::query()->where('name', 'admin_custom_support_agent')->firstOrFail();
+        $secondAgent = User::factory()->create(['is_active' => true, 'account_status' => 'active']);
+        $secondAgent->roles()->attach([$baseRole->id, $agentRole->id]);
+
+        Sanctum::actingAs($this->staff);
+
+        $this->postJson('/api/v1/admin/support/tickets/'.$this->ticket->id.'/assign', [
+            'assigned_to' => $secondAgent->id,
+        ])->assertOk()
+            ->assertJsonPath('data.assigned_agent.id', $secondAgent->id)
+            ->assertJsonPath('data.status', 'in_progress');
+
+        $this->patchJson('/api/v1/admin/support/tickets/'.$this->ticket->id.'/priority', [
+            'priority' => 'high',
+            'reason' => 'Le rendez-vous doit être vérifié rapidement.',
+        ])->assertOk()->assertJsonPath('data.priority', 'high');
+
+        $this->assertDatabaseHas('support_tickets', [
+            'id' => $this->ticket->id,
+            'assigned_to' => $secondAgent->id,
+            'priority' => 'high',
+        ]);
+        $this->assertDatabaseHas('admin_logs', [
+            'user_id' => $this->staff->id,
+            'action' => 'assign_support_ticket',
+            'module' => 'support',
+        ]);
+    }
+
+    public function test_urgent_filter_includes_urgent_tickets_even_when_closed(): void
+    {
+        $closedUrgent = SupportTicket::create([
+            'user_id' => $this->tenant->id,
+            'subject' => 'Signalement urgent clôturé',
+            'description' => 'Un dossier urgent déjà traité.',
+            'category' => 'fraud_suspicion',
+            'status' => 'closed',
+            'priority' => 'urgent',
+        ]);
+
+        Sanctum::actingAs($this->staff);
+        $this->getJson('/api/v1/admin/support/tickets?urgent_only=1')
+            ->assertOk()
+            ->assertJsonFragment(['id' => $closedUrgent->id]);
+    }
+
+    public function test_sensitive_requester_contact_is_not_exposed_without_specific_permission(): void
+    {
+        Sanctum::actingAs($this->staff);
+
+        $this->getJson('/api/v1/admin/support/tickets/'.$this->ticket->id)
+            ->assertOk()
+            ->assertJsonPath('data.user.email', null)
+            ->assertJsonPath('data.user.phone', null);
+    }
+
+    public function test_reopening_requires_a_reason_and_status_transitions_are_checked(): void
+    {
+        $this->ticket->update(['status' => 'closed']);
+        Sanctum::actingAs($this->staff);
+
+        $this->patchJson('/api/v1/admin/support/tickets/'.$this->ticket->id.'/status', [
+            'status' => 'reopened',
+        ])->assertUnprocessable();
+
+        $this->patchJson('/api/v1/admin/support/tickets/'.$this->ticket->id.'/status', [
+            'status' => 'reopened',
+            'note' => 'Le demandeur apporte de nouvelles preuves.',
+        ])->assertOk()->assertJsonPath('data.status', 'reopened');
     }
 }
