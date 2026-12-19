@@ -33,7 +33,8 @@ Aucune nouvelle bibliothèque RBAC ni nouvelle relation de base de données n'a 
 
 ### Catalogue central
 
-- Ajout de `config/admin_permissions.php`, qui décrit 48 permissions administratives connues, leur libellé, domaine, action, sensibilité, caractère attribuable et caractère historique.
+- Ajout de `config/admin_permissions.php`, qui décrit le catalogue des permissions administratives connues, leur libellé, domaine, action, sensibilité, caractère attribuable et caractère historique.
+- Ajout des permissions canoniques `admin.dashboard.view`, `admin.listing_reviews.view`, `admin.listing_reviews.moderate`, `admin.notifications.view`, `admin.content.view` et `admin.content.manage`.
 - Ajout de `App\\Support\\AdminPermissionCatalog` pour exposer le catalogue, vérifier l'existence d'une permission et produire la liste des permissions attribuables.
 - Le catalogue comprend les permissions administratives actuellement présentes dans les middlewares, le contrôleur et le seeder, ainsi que la permission historique `moderate-review`.
 - Les permissions de commerce historique sont conservées et marquées `legacy` ; aucune conversion automatique vers les visites ou les annonces n'a été effectuée.
@@ -50,13 +51,14 @@ Aucune nouvelle bibliothèque RBAC ni nouvelle relation de base de données n'a 
 ### Contrôles d'accès
 
 - `CheckAdminPanelAccess` refuse les comptes inactifs avant le bypass administrateur, exige le rôle actif `admin_staff` pour les comptes non-admin et refuse toute permission de route absente du catalogue.
+- Le dashboard utilise désormais `admin.dashboard.view` avec compatibilité temporaire pour `admin.reports.view` ; les signalements d'avis séparent lecture et modération ; les notifications et le contenu séparent lecture et mutation. Les permissions historiques restent reconnues comme fallback pendant la transition.
 - `CheckAdminPermission` vérifie l'état actif du compte, l'appartenance à `admin_staff` (sauf administrateur) et l'existence de toutes les permissions demandées avant d'appliquer le bypass administrateur ou les permissions effectives.
 - `AdminListingController::moderate()` accepte désormais l'administrateur ou un membre du personnel possédant `admin.listings.manage`, en complément du contrôle de route.
 - Le contrôle de ressource et le workflow du service de modération existant sont conservés.
 
 ## Tests ajoutés
 
-- `tests/Feature/AdminPermissionCatalogTest.php` : cohérence entre permissions référencées par le middleware et catalogue, sous-ensemble attribuable, refus d'une permission inconnue même pour un administrateur, refus d'un compte administrateur inactif, refus d'un propriétaire/locataire même si une permission administrative lui est attachée.
+- `tests/Feature/AdminPermissionCatalogTest.php` : cohérence entre permissions référencées par le middleware et catalogue, seeder, sous-ensemble attribuable, refus d'une permission inconnue même pour un administrateur, refus d'un compte administrateur inactif, refus d'un propriétaire/locataire même si une permission administrative lui est attachée, permissions canoniques dashboard/avis/contenu/notifications et compatibilité des permissions historiques.
 - `tests/LegacyShopPro/AdminMarketplaceAccessTest.php` : métadonnées du catalogue et refus de l'attribution d'une permission non attribuable.
 - `tests/Feature/AdminLogeFacileTest.php` : vérifie qu'un membre `admin_staff` ayant `admin.listings.manage` peut modérer une annonce sans posséder le rôle `admin`.
 
