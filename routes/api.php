@@ -399,7 +399,7 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'user.active'])->group(function
 // ============================================
 // 👑 ROUTES ADMIN (RÔLE ADMIN REQUIS)
 // ============================================
-Route::prefix('v1/admin')->middleware(['auth:sanctum', 'user.active', 'admin.panel'])->group(function () {
+Route::prefix('v1/admin')->middleware(['auth:sanctum', 'admin.panel'])->group(function () {
 
     Route::prefix('listing-review-reports')->group(function () {
         Route::get('/', [AdminListingReviewController::class, 'reports']);
@@ -536,6 +536,7 @@ Route::prefix('users')->group(function () {
     Route::prefix('audit')->group(function () {
         Route::get('/logs/export', [AdminAuditController::class, 'export']);
         Route::get('/logs', [AdminAuditController::class, 'logs']);
+        Route::get('/logs/{id}', [AdminAuditController::class, 'show'])->whereNumber('id');
         Route::get('/security', [AdminAuditController::class, 'securityEvents']);
         Route::get('/technical', [AdminAuditController::class, 'technical']);
     });

@@ -2,9 +2,10 @@
 
 namespace App\Services;
 
-use App\Models\Admin\AdminLog;
 use App\Models\Listing;
 use App\Models\User;
+use App\Services\Admin\AdminAuditService;
+use Illuminate\Support\Facades\DB;
 
 class AdminListingService
 {
@@ -13,39 +14,42 @@ class AdminListingService
         array $data,
         User $admin,
     ): Listing {
-        $oldData = [
-            'moderation_status' => $listing->moderation_status,
-            'moderation_reason' => $listing->moderation_reason,
-        ];
+        return DB::transaction(function () use ($listing, $data, $admin): Listing {
+            $lockedListing = Listing::query()
+                ->whereKey($listing->id)
+                ->lockForUpdate()
+                ->firstOrFail();
 
-        $listing->update([
-            'moderation_status' => $data['moderation_status'],
-            'moderation_reason' => $data['moderation_status'] === 'removed'
-                ? trim($data['reason'])
-                : null,
-            'moderated_at' => now(),
-            'moderated_by' => $admin->id,
-        ]);
+            $oldData = [
+                'moderation_status' => $lockedListing->moderation_status,
+                'moderation_reason' => $lockedListing->moderation_reason,
+            ];
 
-        AdminLog::create([
-            'user_id' => $admin->id,
-            'action' => 'moderate_listing',
-            'module' => 'listings',
-            'description' => 'Action de modération sur une annonce immobilière.',
-            'target_type' => Listing::class,
-            'target_id' => (string) $listing->id,
-            'old_data' => $oldData,
-            'new_data' => [
-                'moderation_status' => $listing->moderation_status,
-                'moderation_reason' => $listing->moderation_reason,
-            ],
-            'ip_address' => request()->ip(),
-            'user_agent' => request()->userAgent(),
-            'url' => request()->fullUrl(),
-            'method' => request()->method(),
-            'is_successful' => true,
-        ]);
+            $lockedListing->update([
+                'moderation_status' => $data['moderation_status'],
+                'moderation_reason' => $data['moderation_status'] === 'removed'
+                    ? trim($data['reason'])
+                    : null,
+                'moderated_at' => now(),
+                'moderated_by' => $admin->id,
+            ]);
 
-        return $listing->load(['owner.profile', 'image']);
+            app(AdminAuditService::class)->record(
+                request: request(),
+                actor: $admin,
+                action: 'moderate_listing',
+                module: 'listings',
+                target: $lockedListing,
+                before: $oldData,
+                after: [
+                    'moderation_status' => $lockedListing->moderation_status,
+                    'moderation_reason' => $lockedListing->moderation_reason,
+                ],
+                reason: $data['reason'] ?? null,
+                description: 'Action de modération sur une annonce immobilière.',
+            );
+
+            return $lockedListing->load(['owner.profile', 'image']);
+        });
     }
 }

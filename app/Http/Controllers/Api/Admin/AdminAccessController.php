@@ -3,7 +3,7 @@
 namespace App\Http\Controllers\Api\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Models\Admin\AdminLog;
+use App\Services\Admin\AdminAuditService;
 use App\Models\User\Permission;
 use App\Models\User\Role;
 use App\Models\User;
@@ -100,21 +100,16 @@ class AdminAccessController extends Controller
 
             $newNames = $lockedRole->permissions()->pluck('permissions.name')->all();
 
-            AdminLog::create([
-                'user_id' => $request->user()->id,
-                'action' => 'update_staff_permissions',
-                'module' => 'users',
-                'description' => 'Modification des permissions du rôle personnel administratif.',
-                'target_type' => Role::class,
-                'target_id' => (string) $lockedRole->id,
-                'old_data' => ['permission_names' => $oldNames],
-                'new_data' => ['permission_names' => $newNames],
-                'ip_address' => $request->ip(),
-                'user_agent' => $request->userAgent(),
-                'url' => $request->fullUrl(),
-                'method' => $request->method(),
-                'is_successful' => true,
-            ]);
+            app(AdminAuditService::class)->record(
+                request: $request,
+                actor: $request->user(),
+                action: 'update_staff_permissions',
+                module: 'users',
+                target: $lockedRole,
+                before: ['permission_names' => $oldNames],
+                after: ['permission_names' => $newNames],
+                description: 'Modification des permissions du rôle personnel administratif.',
+            );
 
             return 'updated';
         });
@@ -272,9 +267,23 @@ class AdminAccessController extends Controller
 
     public function destroyRole(Request $request, int $id)
     {
-        $role = Role::query()->findOrFail($id);
-        $this->assertCustomRole($role);
-        if ($role->users()->exists()) {
+        $result = DB::transaction(function () use ($id, $request): bool {
+            $role = Role::query()->whereKey($id)->lockForUpdate()->firstOrFail();
+            $this->assertCustomRole($role);
+
+            if ($role->users()->exists()) {
+                return false;
+            }
+
+            $oldData = $this->rolePayload($role->load('permissions'));
+            $role->permissions()->detach();
+            $role->delete();
+            $this->logAccessChange($request, 'delete_admin_role', $role, $oldData, null);
+
+            return true;
+        });
+
+        if (!$result) {
             return response()->json([
                 'success' => false,
                 'message' => 'Retirez ce rôle du personnel avant de le supprimer.',
@@ -282,15 +291,10 @@ class AdminAccessController extends Controller
             ], 409);
         }
 
-        DB::transaction(function () use ($role, $request) {
-            $oldData = $this->rolePayload($role->load('permissions'));
-            $role->permissions()->detach();
-            $role->delete();
-            $this->logAccessChange($request, 'delete_admin_role', $role, $oldData, null);
-        });
-
         return response()->json(['success' => true, 'message' => 'Rôle supprimé.']);
     }
+
+
 
     public function staff(Request $request)
     {
@@ -342,46 +346,37 @@ class AdminAccessController extends Controller
         ]);
 
         $actor = $request->user();
-        $target = User::query()->findOrFail($userId);
-        if ($actor->is($target)) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Vous ne pouvez pas modifier vos propres rôles.',
-                'code' => 'SELF_ROLE_CHANGE_FORBIDDEN',
-            ], 403);
-        }
-        if (!$target->hasRole('admin_staff')) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Seuls les comptes du personnel administratif peuvent recevoir ces rôles.',
-                'code' => 'NOT_ADMIN_STAFF',
-            ], 422);
-        }
+        $result = DB::transaction(function () use ($userId, $data, $actor, $request): array {
+            $roles = Role::query()
+                ->whereIn('name', $data['role_names'])
+                ->where('name', 'like', 'admin_custom_%')
+                ->where('is_active', true)
+                ->where('is_system', false)
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get();
 
-        $roles = Role::query()
-            ->whereIn('name', $data['role_names'])
-            ->where('name', 'like', 'admin_custom_%')
-            ->where('is_active', true)
-            ->where('is_system', false)
-            ->get();
-        if ($roles->count() !== count($data['role_names'])) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Un ou plusieurs rôles sont indisponibles.',
-                'code' => 'INVALID_ROLES',
-            ], 422);
-        }
+            if ($roles->count() !== count($data['role_names'])) {
+                abort(422, 'Un ou plusieurs rôles sont indisponibles.');
+            }
 
-        $oldNames = $target->roles()
-            ->where('roles.name', 'like', 'admin_custom_%')
-            ->pluck('roles.name')
-            ->all();
-        $newNames = $roles->pluck('name')->all();
-        $oldRoleIds = $target->roles()
-            ->where('roles.name', 'like', 'admin_custom_%')
-            ->pluck('roles.id');
+            $target = User::query()->lockForUpdate()->findOrFail($userId);
+            if ($actor->is($target)) {
+                abort(403, 'Vous ne pouvez pas modifier vos propres rôles.');
+            }
+            if (!$target->hasRole('admin_staff')) {
+                abort(422, 'Seuls les comptes du personnel administratif peuvent recevoir ces rôles.');
+            }
 
-        DB::transaction(function () use ($target, $roles, $oldRoleIds, $actor, $request, $oldNames, $newNames) {
+            $oldRoleIds = $target->roles()
+                ->where('roles.name', 'like', 'admin_custom_%')
+                ->pluck('roles.id');
+            $oldNames = $target->roles()
+                ->where('roles.name', 'like', 'admin_custom_%')
+                ->pluck('roles.name')
+                ->all();
+            $newNames = $roles->pluck('name')->all();
+
             if ($oldRoleIds->isNotEmpty()) {
                 $target->roles()->detach($oldRoleIds);
             }
@@ -390,21 +385,20 @@ class AdminAccessController extends Controller
                     $role->id => ['assigned_by' => $actor->id, 'assigned_at' => now()],
                 ]);
             }
+
             $this->logAccessChange($request, 'update_admin_staff_roles', $target, [
                 'role_names' => $oldNames,
             ], [
                 'role_names' => $newNames,
             ]);
+
+            return ['user_id' => $target->id, 'role_names' => $newNames];
         });
 
-        return response()->json([
-            'success' => true,
-            'data' => [
-                'user_id' => $target->id,
-                'role_names' => $newNames,
-            ],
-        ]);
+        return response()->json(['success' => true, 'data' => $result]);
     }
+
+
 
     private function permissionPayload(Permission $permission): array
     {
@@ -500,20 +494,15 @@ class AdminAccessController extends Controller
         ?array $oldData,
         ?array $newData
     ): void {
-        AdminLog::create([
-            'user_id' => $request->user()->id,
-            'action' => $action,
-            'module' => 'users',
-            'description' => 'Modification des rôles et accès du personnel administratif.',
-            'target_type' => $target::class,
-            'target_id' => (string) $target->getKey(),
-            'old_data' => $oldData,
-            'new_data' => $newData,
-            'ip_address' => $request->ip(),
-            'user_agent' => $request->userAgent(),
-            'url' => $request->fullUrl(),
-            'method' => $request->method(),
-            'is_successful' => true,
-        ]);
+        app(AdminAuditService::class)->record(
+            request: $request,
+            actor: $request->user(),
+            action: $action,
+            module: 'users',
+            target: $target,
+            before: $oldData,
+            after: $newData,
+            description: 'Modification des rôles et accès du personnel administratif.',
+        );
     }
 }
