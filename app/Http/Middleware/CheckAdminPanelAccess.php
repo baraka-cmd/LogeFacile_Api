@@ -182,6 +182,25 @@ class CheckAdminPanelAccess
             return ['admin.listings.moderate', 'admin.listings.manage'];
         }
 
+        if (preg_match('#^settings(?:/.*)?$#', $path)) {
+            return in_array($method, ['GET', 'HEAD'], true)
+                ? [
+                    'admin.settings.view',
+                    'admin.settings.history.view',
+                    'admin.settings.general.view',
+                    'admin.settings.real_estate.view',
+                    'admin.settings.communication.view',
+                    'admin.settings.security.view',
+                ]
+                : [
+                    'admin.settings.update',
+                    'admin.settings.general.update',
+                    'admin.settings.real_estate.update',
+                    'admin.settings.communication.update',
+                    'admin.settings.security.update',
+                ];
+        }
+
         $legacyPermission = $this->permissionFor($path, $method);
         return $legacyPermission === null ? [] : [$legacyPermission];
     }
@@ -294,12 +313,6 @@ class CheckAdminPanelAccess
             return in_array($method, ['GET', 'HEAD'], true) ? 'admin.stocks.view' : 'admin.stocks.adjust';
         }
 
-        if (preg_match('#^settings(?:/.*)?$#', $path)) {
-            return in_array($method, ['GET', 'HEAD'], true)
-                ? 'admin.settings.view'
-                : 'admin.settings.update';
-        }
-
         if (preg_match('#^audit/(?:logs|security|technical)$#', $path) && $method === 'GET') {
             return 'admin.audit.view';
         }
@@ -308,7 +321,7 @@ class CheckAdminPanelAccess
         }
 
         if (preg_match('#^legal-documents(?:/.*)?$#', $path)) {
-            if (preg_match('#^legal-documents/[^/]+/approve$#', $path)) {
+            if (preg_match('#^legal-documents/[^/]+/(?:approve|request-changes)$#', $path)) {
                 return 'admin.legal.approve';
             }
             if (preg_match('#^legal-documents/[^/]+/(?:publish|unpublish)$#', $path)) {

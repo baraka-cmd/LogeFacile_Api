@@ -25,6 +25,7 @@ class Banner extends Model
         'title',
         'subtitle',
         'description',
+        'alt_text',
         'image',
         'image_mobile',
         'thumbnail',

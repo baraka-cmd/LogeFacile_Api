@@ -54,6 +54,22 @@ class FaqCategoriesSeeder extends Seeder
                 'sort_order' => 5,
                 'is_active' => true,
             ],
+            [
+                'name' => 'Avis et signalements',
+                'slug' => 'avis-signalements',
+                'icon' => 'rate_review',
+                'description' => 'Consulter les avis et signaler un contenu inapproprié',
+                'sort_order' => 6,
+                'is_active' => true,
+            ],
+            [
+                'name' => 'Aide et assistance',
+                'slug' => 'aide-assistance',
+                'icon' => 'help',
+                'description' => 'Obtenir de l’aide et contacter le support LogeFacile',
+                'sort_order' => 7,
+                'is_active' => true,
+            ],
         ];
 
         $legacyCategories = FaqCategory::query()
@@ -72,7 +88,7 @@ class FaqCategoriesSeeder extends Seeder
             ->update(['is_active' => false]);
 
         foreach ($categories as $category) {
-            FaqCategory::updateOrCreate(
+            FaqCategory::firstOrCreate(
                 ['slug' => $category['slug']],
                 $category
             );

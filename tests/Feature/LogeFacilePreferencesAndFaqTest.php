@@ -198,14 +198,15 @@ class LogeFacilePreferencesAndFaqTest extends TestCase
             'is_active' => true,
             'audience' => 'all',
         ]);
+        // Le jeu de démonstration contient 20 questions immobilières actives.
         $this->assertSame(
-            15,
+            20,
             Faq::query()->where('is_active', true)->count(),
         );
 
         (new FaqsSeeder)->run();
         $this->assertSame(
-            15,
+            20,
             Faq::query()->where('is_active', true)->count(),
         );
     }

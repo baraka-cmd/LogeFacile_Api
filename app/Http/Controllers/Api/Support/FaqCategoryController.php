@@ -8,6 +8,7 @@ use App\Models\Support\FaqCategory;
 use App\Services\FaqAudienceResolver;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 
 class FaqCategoryController extends Controller
 {
@@ -16,7 +17,7 @@ class FaqCategoryController extends Controller
      */
     public function index(Request $request, FaqAudienceResolver $audienceResolver): JsonResponse
     {
-        $audiences = $audienceResolver->forUser($request->user());
+        $audiences = $audienceResolver->forUser(Auth::guard('sanctum')->user());
         $categories = FaqCategory::active()
             ->ordered()
             ->whereHas('faqs', function ($query) use ($audiences) {
@@ -40,7 +41,7 @@ class FaqCategoryController extends Controller
      */
     public function show(Request $request, int $id, FaqAudienceResolver $audienceResolver): JsonResponse
     {
-        $audiences = $audienceResolver->forUser($request->user());
+        $audiences = $audienceResolver->forUser(Auth::guard('sanctum')->user());
         $category = FaqCategory::active()
             ->whereHas('faqs', function ($query) use ($audiences) {
                 $query->where('is_active', true)

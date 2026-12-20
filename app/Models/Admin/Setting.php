@@ -27,6 +27,7 @@ class Setting extends Model
         'description',
         'is_public',
         'is_active',
+        'version',
     ];
 
     /**
@@ -37,6 +38,7 @@ class Setting extends Model
     protected $casts = [
         'is_public' => 'boolean',
         'is_active' => 'boolean',
+        'version' => 'integer',
     ];
 
     /**
@@ -49,7 +51,7 @@ class Setting extends Model
         return match($this->type) {
             'integer' => (int) $this->value,
             'float' => (float) $this->value,
-            'boolean' => (bool) $this->value,
+            'boolean' => filter_var($this->value, FILTER_VALIDATE_BOOLEAN),
             'json' => json_decode($this->value, true),
             'array' => explode(',', $this->value),
             default => $this->value,
@@ -86,6 +88,7 @@ class Setting extends Model
         $hasUpcomingChange = SettingHistory::query()
             ->where('setting_key', $key)
             ->where('status', 'scheduled')
+            ->where('change_type', 'value')
             ->where('effective_at', '>', now())
             ->exists();
 
@@ -109,6 +112,7 @@ class Setting extends Model
 
         $effectiveValue = SettingHistory::query()
             ->where('setting_key', $key)
+            ->where('change_type', 'value')
             ->where('status', '!=', 'cancelled')
             ->where(function ($query) {
                 $query->whereNull('effective_at')
@@ -139,16 +143,18 @@ class Setting extends Model
      */
     public static function set(string $key, mixed $value, string $type = 'string', ?string $group = null): Setting
     {
-        $setting = self::updateOrCreate(
-            ['key' => $key],
-            [
-                'value' => is_array($value) ? json_encode($value) : (string) $value,
-                'type' => $type,
-                'group' => $group,
-            ]
-        );
+        $setting = self::query()->firstOrNew(['key' => $key]);
+        $setting->value = is_array($value) ? json_encode($value) : (string) $value;
+        $setting->type = $type;
+        if ($group !== null) {
+            $setting->group = $group;
+        }
+        $setting->version = $setting->exists ? ((int) $setting->version + 1) : 1;
+        $setting->save();
 
-        Cache::forget('setting_' . $key);
+        Cache::forget('setting_'.$key);
+        Cache::forget('settings_all');
+
         return $setting;
     }
 

@@ -54,6 +54,7 @@ class VisitResource extends JsonResource
             'owner_id' => $this->owner_id,
             'requested_at' => $this->created_at?->toISOString(),
             'requested_for' => $this->requested_for?->toISOString(),
+            'expires_at' => $this->expires_at?->toIso8601String(),
             'proposed_for' => $this->proposed_for?->toISOString(),
             'proposed_by' => $this->proposed_by,
             'proposed_by_name' => $this->whenLoaded('proposer', fn () =>
