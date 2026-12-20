@@ -70,11 +70,12 @@ class SendVisitReminders extends Command
                                 $existing = Notification::withTrashed()
                                     ->where('user_id', $userId)
                                     ->where('deduplication_key', $key)
-                                    ->exists();
+                                    ->first();
                                 if ($existing) {
                                     if ($existing->trashed()) {
                                         $existing->restore();
                                     }
+
                                     return false;
                                 }
 
