@@ -235,8 +235,25 @@ class CheckAdminPanelAccess
             return ['admin.reports.view'];
         }
 
+        if (preg_match('#^notifications/campaigns/[^/]+/recipients$#', $path)) {
+            return [
+                'admin.notifications.campaigns.view_recipients',
+                'admin.notifications.campaigns.manage',
+                'admin.notifications.broadcast',
+            ];
+        }
+        if (preg_match('#^notifications/campaigns/[^/]+/(?:approve|reject-review|cancel|retry)$#', $path)) {
+            return ['admin.notifications.broadcast'];
+        }
         if (preg_match('#^notifications/campaigns/[^/]+/(?:send|schedule)$#', $path)) {
-            return ['admin.notifications.campaigns.manage', 'admin.notifications.broadcast'];
+            return ['admin.notifications.broadcast'];
+        }
+        if (preg_match('#^notifications/campaigns/[^/]+/preview$#', $path)) {
+            return [
+                'admin.notifications.campaigns.preview',
+                'admin.notifications.campaigns.manage',
+                'admin.notifications.broadcast',
+            ];
         }
         if (preg_match('#^notifications/campaigns(?:/.*)?$#', $path)) {
             return in_array($method, ['GET', 'HEAD'], true)
@@ -244,6 +261,7 @@ class CheckAdminPanelAccess
                     'admin.notifications.campaigns.view',
                     'admin.notifications.campaigns.manage',
                     'admin.notifications.manage',
+                    'admin.notifications.broadcast',
                 ]
                 : ['admin.notifications.campaigns.manage', 'admin.notifications.manage'];
         }

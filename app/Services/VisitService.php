@@ -153,7 +153,7 @@ class VisitService
             );
             $this->notify(
                 $visit,
-                [$actor->id === $visit->tenant_id ? $visit->owner_id : $visit->tenant_id],
+                [$visit->tenant_id, $visit->owner_id],
                 'Visite confirmée',
                 'Les deux parties ont confirmé le créneau de la visite.',
                 'confirmed',
@@ -539,23 +539,32 @@ class VisitService
     ): void {
         $historyId = $visit->histories()->latest('id')->value('id');
         foreach (array_unique($recipientIds) as $recipientId) {
-            if (! $this->notificationsEnabled((int) $recipientId, 'visit_updates')) {
-                continue;
-            }
+            try {
+                if (! $this->notificationsEnabled((int) $recipientId, 'visit_updates')) {
+                    continue;
+                }
 
-            Notification::create([
-                'user_id' => $recipientId,
-                'title' => $title,
-                'body' => trim($body),
-                'data' => ['visit_id' => $visit->id, 'action' => $event],
-                'deduplication_key' => "visit:{$visit->id}:history:{$historyId}:user:{$recipientId}",
-                'type' => 'system',
-                'target_type' => 'visit',
-                'target_id' => (string) $visit->id,
-                'is_read' => false,
-                'is_active' => true,
-                'received_at' => now(),
-            ]);
+                $notification = Notification::withTrashed()->firstOrCreate([
+                    'user_id' => $recipientId,
+                    'deduplication_key' => "visit:{$visit->id}:history:{$historyId}:user:{$recipientId}",
+                ], [
+                    'title' => $title,
+                    'body' => trim($body),
+                    'data' => ['visit_id' => $visit->id, 'action' => $event],
+                    'type' => 'system',
+                    'target_type' => 'visit',
+                    'target_id' => (string) $visit->id,
+                    'is_read' => false,
+                    'is_active' => true,
+                    'received_at' => now(),
+                ]);
+
+                if ($notification->trashed()) {
+                    $notification->restore();
+                }
+            } catch (\Throwable $notificationException) {
+                report($notificationException);
+            }
         }
     }
 

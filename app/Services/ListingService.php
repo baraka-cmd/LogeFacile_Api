@@ -329,7 +329,11 @@ class ListingService
             return $locked->refresh();
         });
 
-        $this->notifications->notifyListingPublished($listing);
+        try {
+            $this->notifications->notifyListingPublished($listing);
+        } catch (\Throwable $notificationException) {
+            report($notificationException);
+        }
 
         return $listing;
     }
