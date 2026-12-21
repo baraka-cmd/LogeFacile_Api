@@ -31,9 +31,17 @@ class SupportTicketPolicy
                 || $this->allows($user, 'admin.support.manage'));
     }
 
-    public function changeStatus(User $user, SupportTicket $ticket): bool
+    public function changeStatus(User $user, SupportTicket $ticket, ?string $status = null): bool
     {
-        return $this->view($user, $ticket) && $this->allows($user, 'admin.support.manage');
+        $permission = match ($status) {
+            'resolved' => 'admin.support.resolve',
+            'closed' => 'admin.support.close',
+            'reopened' => 'admin.support.reopen',
+            default => 'admin.support.change_status',
+        };
+
+        return $this->view($user, $ticket)
+            && ($this->allows($user, $permission) || $this->allows($user, 'admin.support.manage'));
     }
 
     public function viewAttachments(User $user, SupportTicket $ticket): bool

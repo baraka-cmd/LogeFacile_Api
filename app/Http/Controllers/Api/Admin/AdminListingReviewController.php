@@ -43,6 +43,9 @@ class AdminListingReviewController extends Controller
     {
         Gate::authorize('viewAdmin', $review);
         $review = $this->reviews->detail($review->id);
+        if (! Gate::allows('viewReports', $review)) {
+            $review->unsetRelation('reports');
+        }
 
         return response()->json([
             'success' => true,

@@ -28,6 +28,7 @@ class AboutController extends Controller
             'facebook_url',
             'instagram_url',
             'whatsapp_number',
+            'maintenance_message',
         ];
 
         $settings = Setting::query()
@@ -105,6 +106,7 @@ class AboutController extends Controller
                 'contact_email' => $email,
                 'contact_phone' => $phone,
                 'contact_address' => $value('contact_address'),
+                'maintenance_message' => $value('maintenance_message'),
                 'social_links' => $socialLinks,
                 'features' => array_values($features),
                 'real_estate' => [
@@ -117,6 +119,6 @@ class AboutController extends Controller
                     'require_photo_for_publication' => (bool) Setting::get('real_estate.require_photo_for_publication', true),
                 ],
             ],
-        ])->header('Cache-Control', 'public, max-age=300');
+        ])->header('Cache-Control', 'public, max-age=0, must-revalidate');
     }
 }

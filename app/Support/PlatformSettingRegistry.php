@@ -65,6 +65,7 @@ final class PlatformSettingRegistry
         'contact_phone' => ['domain' => 'communication', 'label' => 'Téléphone officiel', 'type' => 'string', 'default' => null, 'public' => true, 'max' => 40, 'format' => 'phone', 'impact' => 'immediate'],
         'contact_address' => ['domain' => 'communication', 'label' => 'Adresse officielle', 'type' => 'string', 'default' => null, 'public' => true, 'max' => 500, 'impact' => 'immediate'],
         'whatsapp_number' => ['domain' => 'communication', 'label' => 'WhatsApp officiel', 'type' => 'string', 'default' => null, 'public' => true, 'max' => 40, 'format' => 'phone', 'impact' => 'immediate'],
+        'maintenance_message' => ['domain' => 'communication', 'label' => 'Message d’information de maintenance', 'type' => 'string', 'default' => null, 'public' => true, 'max' => 1000, 'impact' => 'immediate'],
         'facebook_url' => ['domain' => 'communication', 'label' => 'Page Facebook', 'type' => 'string', 'default' => null, 'public' => true, 'format' => 'https_url', 'max' => 2048, 'impact' => 'immediate'],
         'instagram_url' => ['domain' => 'communication', 'label' => 'Page Instagram', 'type' => 'string', 'default' => null, 'public' => true, 'format' => 'https_url', 'max' => 2048, 'impact' => 'immediate'],
     ];

@@ -73,6 +73,10 @@ class AdminVisitResource extends JsonResource
             'no_show_reason' => $this->no_show_reason,
             'listing' => $listing ? [
                 'id' => $listing->id, 'title' => $listing->title,
+                'photo' => $listing->relationLoaded('image') && $listing->image ? [
+                    'url' => $listing->image->url,
+                    'mime_type' => $listing->image->mime_type,
+                ] : null,
                 'property_type' => $listing->property_type,
                 'neighborhood' => $listing->neighborhood,
                 'province' => $listing->province, 'city' => $listing->city,

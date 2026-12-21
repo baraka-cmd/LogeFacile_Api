@@ -508,6 +508,7 @@ Route::prefix('v1/admin')->middleware(['auth:sanctum', 'user.active', 'admin.pan
 
     Route::prefix('visits')->group(function () {
         Route::get('/stats', [AdminVisitController::class, 'stats']);
+        Route::get('/owners', [AdminVisitController::class, 'owners']);
         Route::get('/', [AdminVisitController::class, 'index']);
         Route::get('/{visit}/history', [AdminVisitController::class, 'history'])->whereNumber('visit');
         Route::get('/{visit}/disputes', [\App\Http\Controllers\Api\Admin\AdminVisitDisputeController::class, 'forVisit'])->whereNumber('visit');
@@ -549,7 +550,7 @@ Route::prefix('v1/admin')->middleware(['auth:sanctum', 'user.active', 'admin.pan
         Route::get('/export', [AdminPropertyReportController::class, 'export']);
     });
 
-    Route::get('/dashboard', [AdminDashboardController::class, 'index']);
+    Route::get('/dashboard', [AdminDashboardController::class, 'index'])->middleware('throttle:30,1');
 
     Route::prefix('owner-verifications')->group(function () {
         Route::get('/agents', [AdminOwnerVerificationController::class, 'agents']);

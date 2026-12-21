@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Http\Controllers\Api\Admin\AdminVisitController;
 use App\Models\Admin\Setting;
 use App\Models\Admin\SettingHistory;
 use App\Models\AnnonceImage;
@@ -45,6 +44,7 @@ class AdminSettingsCenterTest extends TestCase
             'admin.settings.view',
             'admin.settings.history.view',
             'admin.settings.real_estate.update',
+            'admin.visits.view',
         ];
         $permissionIds = Permission::query()->whereIn('name', $permissionNames)->pluck('id');
         $settingsRole->permissions()->sync($permissionIds);
@@ -170,11 +170,14 @@ class AdminSettingsCenterTest extends TestCase
         $this->setting('site_name', 'LogeFacile', 'general', 'string', true);
         $this->setting('api_secret', 'do-not-expose', 'security', 'string', true);
         $this->setting('real_estate.allowed_currencies', json_encode(['USD', 'CDF']), 'real_estate', 'json', true);
+        $this->setting('maintenance_message', 'Une maintenance est prévue ce soir.', 'communication', 'string', true);
 
         $this->getJson('/api/v1/app/about')
             ->assertOk()
+            ->assertHeader('Cache-Control', 'max-age=0, must-revalidate, public')
             ->assertJsonPath('data.name', 'LogeFacile')
             ->assertJsonPath('data.real_estate.allowed_currencies.0', 'USD')
+            ->assertJsonPath('data.maintenance_message', 'Une maintenance est prévue ce soir.')
             ->assertJsonMissing(['api_secret' => 'do-not-expose'])
             ->assertDontSee('do-not-expose');
     }
@@ -404,7 +407,8 @@ class AdminSettingsCenterTest extends TestCase
             'expires_at' => now()->addHours(23),
         ])->save();
 
-        $stats = app(AdminVisitController::class)->stats()->getData(true)['data'];
+        Sanctum::actingAs($this->staff);
+        $stats = $this->getJson('/api/v1/admin/visits/stats')->assertOk()->json('data');
         $this->assertSame(24, $stats['response_target_hours']);
         $this->assertSame(1, $stats['pending_response_overdue']);
 
@@ -412,7 +416,7 @@ class AdminSettingsCenterTest extends TestCase
         $target->update(['value' => '30']);
         Cache::forget('setting_real_estate.visit_response_target_hours');
 
-        $updatedStats = app(AdminVisitController::class)->stats()->getData(true)['data'];
+        $updatedStats = $this->getJson('/api/v1/admin/visits/stats')->assertOk()->json('data');
         $this->assertSame(0, $updatedStats['pending_response_overdue']);
         $this->assertSame('pending', $visit->fresh()->status);
         $this->assertTrue($visit->fresh()->expires_at->isFuture());

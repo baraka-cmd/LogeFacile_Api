@@ -157,6 +157,24 @@ class NotificationService
         );
     }
 
+    public function notifySupportTicketAssigned(SupportTicket $ticket, User $agent): void
+    {
+        if (! $agent->canAccessApplication()) {
+            return;
+        }
+
+        $this->createOnce(
+            (int) $agent->id,
+            'system',
+            'Ticket de support affecté',
+            'Le ticket '.$ticket->ticket_number.' vous a été affecté.',
+            ['support_ticket_id' => $ticket->id],
+            'support-ticket:'.$ticket->id.':assigned:'.$agent->id.':'.now()->format('YmdHis.u'),
+            'support_ticket',
+            (string) $ticket->id,
+        );
+    }
+
     public function notifyUrgentSupportTicketCreated(SupportTicket $ticket): void
     {
         if ($ticket->priority !== 'urgent') {

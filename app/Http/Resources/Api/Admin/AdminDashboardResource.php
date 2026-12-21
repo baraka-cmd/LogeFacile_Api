@@ -9,17 +9,19 @@ class AdminDashboardResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
+        $data = $this->resource;
         return [
-            'statistics' => [
-                'total_utilisateurs' => (int) $this->resource['total_utilisateurs'],
-                'total_proprietaires' => (int) $this->resource['total_proprietaires'],
-                'total_locataires' => (int) $this->resource['total_locataires'],
-                'total_annonces' => (int) $this->resource['total_annonces'],
-                'annonces_publiees' => (int) $this->resource['annonces_publiees'],
-                'logements_disponibles' => (int) $this->resource['logements_disponibles'],
-                'logements_loues' => (int) $this->resource['logements_loues'],
-                'annonces_retirees' => (int) $this->resource['annonces_retirees'],
-            ],
+            'period' => $data['period'],
+            'statistics' => array_map('intval', $data['statistics']),
+            'attention' => (object) $data['attention'],
+            'visits' => (object) $data['visits'],
+            'reviews' => (object) $data['reviews'],
+            'support' => (object) $data['support'],
+            'permissions' => $data['permissions'],
+            'charts' => (object) $data['charts'],
+            'distributions' => (object) $data['distributions'],
+            'unavailable_metrics' => (object) $data['unavailable_metrics'],
+            'recent_activity' => $data['recent_activity'],
         ];
     }
 }

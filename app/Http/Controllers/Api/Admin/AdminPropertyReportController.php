@@ -3,12 +3,7 @@
 namespace App\Http\Controllers\Api\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Models\Listing;
-use App\Models\ListingReview;
-use App\Models\ListingReviewReport;
-use App\Models\Support\SupportTicket;
-use App\Models\User;
-use App\Models\Visit;
+use App\Services\AdminPropertyReportService;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -16,129 +11,110 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class AdminPropertyReportController extends Controller
 {
-    public function index(Request $request): JsonResponse
+    private const REPORTS = ['overview', 'users', 'listings', 'visits', 'reviews', 'support'];
+
+    public function index(Request $request, AdminPropertyReportService $reports): JsonResponse
     {
-        [$from, $to] = $this->period($request);
-
-        $listingPeriod = Listing::withTrashed()->whereBetween('created_at', [$from, $to]);
-        $visitPeriod = Visit::query()->whereBetween('created_at', [$from, $to]);
-        $reviewPeriod = ListingReview::query()->whereBetween('created_at', [$from, $to]);
-        $ticketPeriod = SupportTicket::query()->whereBetween('created_at', [$from, $to]);
-
-        $listingStatuses = Listing::withTrashed()
-            ->selectRaw('moderation_status, COUNT(*) as total')
-            ->groupBy('moderation_status')
-            ->pluck('total', 'moderation_status')
-            ->map(fn ($count) => (int) $count);
-
-        $visitStatuses = Visit::query()
-            ->selectRaw('status, COUNT(*) as total')
-            ->groupBy('status')
-            ->pluck('total', 'status')
-            ->map(fn ($count) => (int) $count);
-
-        $ticketStatuses = SupportTicket::query()
-            ->selectRaw('status, COUNT(*) as total')
-            ->groupBy('status')
-            ->pluck('total', 'status')
-            ->map(fn ($count) => (int) $count);
-
-        $ratingDistribution = ListingReview::query()
-            ->where('status', 'published')
-            ->whereBetween('created_at', [$from, $to])
-            ->selectRaw('rating, COUNT(*) as total')
-            ->groupBy('rating')
-            ->pluck('total', 'rating')
-            ->map(fn ($count) => (int) $count);
+        $filters = $this->filters($request);
+        [$from, $to] = $this->period($filters);
+        $name = $filters['report'] ?? 'overview';
+        $data = $reports->report($name, $filters, $from, $to);
 
         return response()->json([
             'success' => true,
-            'period' => [
-                'from' => $from->toDateString(),
-                'to' => $to->toDateString(),
-            ],
-            'data' => [
-                'summary' => [
-                    'new_owners' => User::query()
-                        ->whereHas('roles', fn ($roles) => $roles->where('roles.name', 'owner'))
-                        ->whereBetween('created_at', [$from, $to])
-                        ->count(),
-                    'new_tenants' => User::query()
-                        ->whereHas('roles', fn ($roles) => $roles->where('roles.name', 'tenant'))
-                        ->whereBetween('created_at', [$from, $to])
-                        ->count(),
-                    'listings_created' => (clone $listingPeriod)->count(),
-                    'listings_published' => (clone $listingPeriod)->where('status', 'published')->where('moderation_status', 'normal')->count(),
-                    'available_listings' => Listing::query()->where('status', 'published')->where('moderation_status', 'normal')->where('availability_status', 'available')->count(),
-                    'rented_listings' => Listing::query()->where('availability_status', 'rented')->count(),
-                    'removed_listings' => Listing::query()->where('moderation_status', 'removed')->count(),
-                    'visits_created' => (clone $visitPeriod)->count(),
-                    'visits_completed' => (clone $visitPeriod)->where('status', 'completed')->count(),
-                    'visits_no_show' => (clone $visitPeriod)->where('status', 'no_show')->count(),
-                    'reviews_created' => (clone $reviewPeriod)->count(),
-                    'published_reviews' => (clone $reviewPeriod)->where('status', 'published')->count(),
-                    'average_published_rating' => round((float) (
-                        (clone $reviewPeriod)->where('status', 'published')->avg('rating') ?? 0
-                    ), 2),
-                    'review_reports_open' => ListingReviewReport::query()->where('status', 'open')->count(),
-                    'support_open' => SupportTicket::query()->whereIn('status', ['open', 'reopened'])->count(),
-                    'support_urgent' => SupportTicket::query()
-                        ->where('priority', 'urgent')
-                        ->whereNotIn('status', ['resolved', 'closed'])
-                        ->count(),
-                    'support_created' => (clone $ticketPeriod)->count(),
-                ],
-                'listings_by_moderation_status' => $listingStatuses,
-                'visits_by_status' => $visitStatuses,
-                'support_by_status' => $ticketStatuses,
-                'published_reviews_by_rating' => $ratingDistribution,
+            'data' => $data,
+            'period' => ['from' => $from->toDateString(), 'to' => $to->toDateString()],
+            'meta' => [
+                'report' => $name,
+                'timezone' => $filters['timezone'],
+                'generated_at' => now()->toIso8601String(),
+                'page' => $filters['page'],
+                'per_page' => $filters['per_page'],
             ],
         ]);
     }
 
-    public function export(Request $request): StreamedResponse
+    public function export(Request $request, AdminPropertyReportService $reports): StreamedResponse
     {
-        [$from, $to] = $this->period($request);
-        $report = $this->index($request)->getData(true);
-        $summary = $report['data']['summary'] ?? [];
+        $filters = $this->filters($request);
+        abort_unless(($filters['format'] ?? 'csv') === 'csv', 422, 'Seul le format CSV est actuellement pris en charge.');
+        [$from, $to] = $this->period($filters);
+        $name = $filters['report'] ?? 'overview';
+        $data = $reports->report($name, $filters, $from, $to);
 
-        return response()->streamDownload(function () use ($summary, $from, $to) {
-            $output = fopen('php://output', 'w');
-            if ($output === false) {
-                return;
+        return response()->streamDownload(function () use ($data, $from, $to, $name) {
+            $out = fopen('php://output', 'w');
+            if ($out === false) return;
+            fwrite($out, "\xEF\xBB\xBF");
+            fputcsv($out, ['Rapport LogeFacile', $name, $from->toDateString(), $to->toDateString()]);
+            fputcsv($out, ['Indicateur', 'Valeur']);
+            foreach (($data['summary'] ?? []) as $key => $value) fputcsv($out, [$this->csvCell($key), $this->csvCell($value)]);
+            foreach (($data['breakdown'] ?? []) as $group => $rows) {
+                fputcsv($out, []);
+                fputcsv($out, [$this->csvCell($group), 'Valeur']);
+                foreach ($rows as $row) fputcsv($out, [$this->csvCell($row['label'] ?? ''), $this->csvCell($row['value'] ?? '')]);
             }
-
-            fputcsv($output, ['Rapport LogeFacile', $from->toDateString(), $to->toDateString()]);
-            fputcsv($output, ['Indicateur', 'Valeur']);
-            foreach ($summary as $key => $value) {
-                fputcsv($output, [$key, $value]);
-            }
-            fclose($output);
-        }, 'logefacile-rapport-'.$from->toDateString().'-'.$to->toDateString().'.csv', [
+            fclose($out);
+        }, "logefacile-{$name}-{$from->toDateString()}-{$to->toDateString()}.csv", [
             'Content-Type' => 'text/csv; charset=UTF-8',
             'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'private, no-store',
         ]);
     }
 
-    /**
-     * @return array{CarbonImmutable, CarbonImmutable}
-     */
-    private function period(Request $request): array
+    private function csvCell(mixed $value): string
+    {
+        $text = is_scalar($value) || $value === null ? (string) ($value ?? '') : json_encode($value, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        return preg_match('/^[\\s]*[=+@\\-]/u', $text) ? "'".$text : $text;
+    }
+
+    private function filters(Request $request): array
     {
         $data = $request->validate([
+            'report' => ['nullable', 'string', 'in:overview,users,listings,visits,reviews,support'],
+            'period' => ['nullable', 'string', 'in:today,7d,30d,90d,12m,month_to_date,previous_month,year_to_date,custom'],
             'from' => ['nullable', 'date_format:Y-m-d'],
             'to' => ['nullable', 'date_format:Y-m-d', 'after_or_equal:from'],
+            'timezone' => ['nullable', 'timezone'],
+            'group_by' => ['nullable', 'in:day,week,month'],
+            'page' => ['nullable', 'integer', 'min:1'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
+            'format' => ['nullable', 'in:csv'],
+            'role' => ['nullable', 'in:owner,seller,tenant,client'],
+            'status' => ['nullable', 'string', 'max:40'],
+            'property_type' => ['nullable', 'in:apartment,house,studio,villa'],
+            'publication_status' => ['nullable', 'in:draft,published'],
+            'availability_status' => ['nullable', 'in:available,rented,unavailable'],
+            'moderation_status' => ['nullable', 'string', 'max:40'],
+            'neighborhood' => ['nullable', 'string', 'max:120'],
+            'listing_id' => ['nullable', 'integer', 'min:1'],
+            'rating' => ['nullable', 'integer', 'between:1,5'],
+            'priority' => ['nullable', 'in:low,medium,high,urgent'],
+            'category' => ['nullable', 'string', 'max:80'],
         ]);
+        $data['timezone'] = $data['timezone'] ?? config('app.timezone', 'UTC');
+        $data['page'] = (int) ($data['page'] ?? 1);
+        $data['per_page'] = (int) ($data['per_page'] ?? 25);
+        return $data;
+    }
 
-        $to = isset($data['to'])
-            ? CarbonImmutable::parse($data['to'])->endOfDay()
-            : CarbonImmutable::now()->endOfDay();
-        $from = isset($data['from'])
-            ? CarbonImmutable::parse($data['from'])->startOfDay()
-            : $to->subDays(29)->startOfDay();
-
-        abort_if($from->diffInDays($to) > 366, 422, 'La période ne peut pas dépasser 366 jours.');
-
-        return [$from, $to];
+    /** @return array{CarbonImmutable, CarbonImmutable} */
+    private function period(array $filters): array
+    {
+        $tz = $filters['timezone'];
+        $now = CarbonImmutable::now($tz);
+        $period = $filters['period'] ?? (isset($filters['from'], $filters['to']) ? 'custom' : '30d');
+        [$start, $end] = match ($period) {
+            'today' => [$now->startOfDay(), $now->endOfDay()],
+            '7d' => [$now->subDays(6)->startOfDay(), $now->endOfDay()],
+            '90d' => [$now->subDays(89)->startOfDay(), $now->endOfDay()],
+            '12m' => [$now->subMonths(11)->startOfMonth(), $now->endOfDay()],
+            'month_to_date' => [$now->startOfMonth(), $now->endOfDay()],
+            'previous_month' => [$now->subMonth()->startOfMonth(), $now->subMonth()->endOfMonth()],
+            'year_to_date' => [$now->startOfYear(), $now->endOfDay()],
+            default => [CarbonImmutable::parse($filters['from'] ?? $now->subDays(29)->toDateString(), $tz)->startOfDay(), CarbonImmutable::parse($filters['to'] ?? $now->toDateString(), $tz)->endOfDay()],
+        };
+        abort_if($start->diffInDays($end) > 366, 422, 'La période ne peut pas dépasser 366 jours.');
+        return [$start->utc(), $end->utc()];
     }
 }

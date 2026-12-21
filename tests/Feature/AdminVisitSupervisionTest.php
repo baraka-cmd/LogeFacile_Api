@@ -87,6 +87,51 @@ class AdminVisitSupervisionTest extends TestCase
         $this->getJson('/api/v1/admin/visits')->assertForbidden();
     }
 
+    public function test_admin_visit_owner_groups_are_server_paginated_and_respect_visit_filters(): void
+    {
+        $staff = $this->staff(['admin.visits.view']);
+        Sanctum::actingAs($staff);
+
+        $this->getJson('/api/v1/admin/visits/owners?status=completed&per_page=10')
+            ->assertOk()
+            ->assertJsonPath('data.0.owner.id', $this->owner->id)
+            ->assertJsonPath('data.0.visits.total', 1)
+            ->assertJsonPath('data.0.visits.completed', 1)
+            ->assertJsonPath('pagination.per_page', 10);
+
+        Sanctum::actingAs($this->staff([]));
+        $this->getJson('/api/v1/admin/visits/owners')->assertForbidden();
+    }
+
+    public function test_admin_visit_stats_respect_period_and_participant_filters_even_when_table_status_is_selected(): void
+    {
+        $recentPending = Visit::create([
+            'reference' => 'VST-RECENT-PENDING',
+            'listing_id' => $this->listing->id,
+            'tenant_id' => $this->tenant->id,
+            'owner_id' => $this->owner->id,
+            'requested_for' => now()->addDay(),
+            'status' => 'pending',
+        ]);
+        $oldPending = Visit::create([
+            'reference' => 'VST-OLD-PENDING',
+            'listing_id' => $this->listing->id,
+            'tenant_id' => $this->otherTenant->id,
+            'owner_id' => $this->owner->id,
+            'requested_for' => now()->addDay(),
+            'status' => 'pending',
+        ]);
+        $oldPending->forceFill(['created_at' => now()->subDays(3), 'updated_at' => now()->subDays(3)])->save();
+        Sanctum::actingAs($this->staff(['admin.visits.view']));
+
+        $this->getJson('/api/v1/admin/visits/stats?date_from='.now()->toDateString().'&tenant_id='.$this->tenant->id.'&status=pending')
+            ->assertOk()
+            ->assertJsonPath('data.total', 2)
+            ->assertJsonPath('data.pending', 1)
+            ->assertJsonPath('data.completed', 1)
+            ->assertJsonPath('data.by_status.pending', 1);
+    }
+
     public function test_admin_detail_redacts_phone_without_sensitive_permission(): void
     {
         $staff = $this->staff(['admin.visits.view_details', 'admin.visits.view_history']);

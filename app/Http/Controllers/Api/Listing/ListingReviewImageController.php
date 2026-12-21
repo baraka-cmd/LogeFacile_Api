@@ -42,7 +42,30 @@ class ListingReviewImageController extends Controller
 
         $disk = Storage::disk('local');
         abort_unless($disk->exists($image->image_path), 404);
+        $stream = $disk->readStream($image->image_path);
+        abort_unless(is_resource($stream), 404);
 
-        return $disk->response($image->image_path);
+        $extension = strtolower(pathinfo($image->image_path, PATHINFO_EXTENSION));
+        $contentType = match ($extension) {
+            'jpg', 'jpeg' => 'image/jpeg',
+            'png' => 'image/png',
+            'webp' => 'image/webp',
+            'gif' => 'image/gif',
+            'avif' => 'image/avif',
+            default => 'application/octet-stream',
+        };
+
+        return response()->stream(function () use ($stream): void {
+            try {
+                fpassthru($stream);
+            } finally {
+                fclose($stream);
+            }
+        }, 200, [
+            'Content-Type' => $contentType,
+            'Content-Disposition' => 'inline',
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'private, no-store',
+        ]);
     }
 }

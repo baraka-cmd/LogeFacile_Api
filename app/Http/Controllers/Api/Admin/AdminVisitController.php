@@ -5,9 +5,8 @@ namespace App\Http\Controllers\Api\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Admin\AdminVisitIndexRequest;
 use App\Http\Resources\Api\Admin\AdminVisitResource;
-use App\Models\Visit;
 use App\Models\Admin\AdminLog;
-use App\Models\Admin\Setting;
+use App\Models\Visit;
 use App\Services\Admin\AdminVisitService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -17,34 +16,11 @@ class AdminVisitController extends Controller
 {
     public function __construct(private readonly AdminVisitService $visits) {}
 
-    public function stats(?Request $request = null): JsonResponse
+    public function stats(AdminVisitIndexRequest $request): JsonResponse
     {
-        $request ??= request();
         $actor = $request->user();
-        if ($actor !== null) {
-            Gate::authorize('adminViewAny', Visit::class);
-        }
-        $result = $this->visits->paginate([], $actor);
-
-        $byStatus = Visit::query()
-            ->select('status')
-            ->selectRaw('COUNT(*) as total')
-            ->groupBy('status')
-            ->pluck('total', 'status')
-            ->map(fn ($total) => (int) $total)
-            ->all();
-
-        $summary = $result['summary'];
-        $summary['by_status'] = $byStatus;
-        $summary['absence_reported'] = Visit::query()
-            ->whereNotNull('no_show_reported_by')
-            ->count();
-        $responseTargetHours = (int) Setting::get('real_estate.visit_response_target_hours', 24);
-        $summary['response_target_hours'] = $responseTargetHours;
-        $summary['pending_response_overdue'] = Visit::query()
-            ->where('status', 'pending')
-            ->where('created_at', '<=', now()->subHours($responseTargetHours))
-            ->count();
+        Gate::authorize('adminViewAny', Visit::class);
+        $summary = $this->visits->stats($request->validated(), $actor);
 
         return response()->json([
             'success' => true,
@@ -66,6 +42,24 @@ class AdminVisitController extends Controller
                 'last_page' => $result['visits']->lastPage(),
                 'per_page' => $result['visits']->perPage(),
                 'has_more' => $result['visits']->hasMorePages(),
+            ],
+        ]);
+    }
+
+    public function owners(AdminVisitIndexRequest $request): JsonResponse
+    {
+        Gate::authorize('adminViewAny', Visit::class);
+        $owners = $this->visits->owners($request->validated(), $request->user());
+
+        return response()->json([
+            'success' => true,
+            'data' => $owners->items(),
+            'pagination' => [
+                'total' => $owners->total(),
+                'current_page' => $owners->currentPage(),
+                'last_page' => $owners->lastPage(),
+                'per_page' => $owners->perPage(),
+                'has_more' => $owners->hasMorePages(),
             ],
         ]);
     }

@@ -33,6 +33,7 @@ class SettingsSeeder extends Seeder
             ['key' => 'facebook_url', 'value' => null, 'group' => 'social', 'type' => 'string', 'is_public' => true],
             ['key' => 'instagram_url', 'value' => null, 'group' => 'social', 'type' => 'string', 'is_public' => true],
             ['key' => 'contact_address', 'value' => null, 'group' => 'communication', 'type' => 'string', 'description' => 'Adresse officielle de contact de LogeFacile.', 'is_public' => true],
+            ['key' => 'maintenance_message', 'value' => null, 'group' => 'communication', 'type' => 'string', 'description' => 'Message informatif public lié à une maintenance. Ne met pas la plateforme en mode maintenance.', 'is_public' => true],
             ['key' => 'whatsapp_number', 'value' => null, 'group' => 'social', 'type' => 'string', 'is_public' => true],
             ['key' => 'real_estate.allowed_currencies', 'value' => json_encode(['USD', 'CDF']), 'group' => 'real_estate', 'type' => 'json', 'description' => 'Devises acceptées pour les nouvelles annonces.', 'is_public' => true],
             ['key' => 'real_estate.max_listing_images', 'value' => '8', 'group' => 'real_estate', 'type' => 'integer', 'description' => 'Nombre maximal de photos par logement.', 'is_public' => true],

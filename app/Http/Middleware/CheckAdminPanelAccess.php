@@ -221,7 +221,12 @@ class CheckAdminPanelAccess
                 return ['admin.support.reply'];
             }
             if (preg_match('#^support/tickets/[^/]+/status$#', $path) && in_array($method, ['PATCH', 'PUT'], true)) {
-                return ['admin.support.manage'];
+                return match ($request?->input('status')) {
+                    'resolved' => ['admin.support.resolve', 'admin.support.manage'],
+                    'closed' => ['admin.support.close', 'admin.support.manage'],
+                    'reopened' => ['admin.support.reopen', 'admin.support.manage'],
+                    default => ['admin.support.change_status', 'admin.support.manage'],
+                };
             }
             return in_array($method, ['GET', 'HEAD'], true)
                 ? ['admin.support.view']
@@ -232,7 +237,14 @@ class CheckAdminPanelAccess
             return ['admin.reports.export'];
         }
         if ($path === 'reports/properties' && in_array($method, ['GET', 'HEAD'], true)) {
-            return ['admin.reports.view'];
+            return match ($request?->query('report', 'overview')) {
+                'users' => ['admin.reports.view', 'admin.users.view'],
+                'listings' => ['admin.reports.view', 'admin.listings.view'],
+                'visits' => ['admin.reports.view', 'admin.visits.view'],
+                'reviews' => ['admin.reports.view', 'admin.listing_reviews.view'],
+                'support' => ['admin.reports.view', 'admin.support.view'],
+                default => ['admin.reports.view', 'admin.dashboard.view'],
+            };
         }
 
         if (preg_match('#^notifications/campaigns/[^/]+/recipients$#', $path)) {

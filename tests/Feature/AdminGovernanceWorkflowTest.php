@@ -237,6 +237,56 @@ class AdminGovernanceWorkflowTest extends TestCase
             ->assertJsonPath('data.0.category.name', 'Commandes');
     }
 
+    public function test_faq_admin_endpoint_applies_server_side_search_audience_and_pagination(): void
+    {
+        Sanctum::actingAs($this->createAdmin());
+        $category = $this->postJson('/api/v1/admin/faq-categories', [
+            'name' => 'Logement',
+            'slug' => 'logement',
+        ])->assertCreated()->json('data');
+        $this->postJson("/api/v1/admin/faq-categories/{$category['id']}/publish")
+            ->assertOk();
+
+        foreach ([
+            ['Question locataire Alpha', 'tenant'],
+            ['Question propriétaire Beta', 'owner'],
+            ['Question commune Gamma', 'all'],
+        ] as [$question, $audience]) {
+            $this->postJson('/api/v1/admin/faqs', [
+                'faq_category_id' => $category['id'],
+                'question' => $question,
+                'answer' => 'Réponse de test.',
+                'audience' => $audience,
+            ])->assertCreated();
+        }
+
+        $this->getJson('/api/v1/admin/faqs?audience=tenant&search=Alpha&per_page=1')
+            ->assertOk()
+            ->assertJsonPath('data.total', 1)
+            ->assertJsonPath('data.data.0.audience', 'tenant')
+            ->assertJsonPath('data.data.0.question', 'Question locataire Alpha');
+
+        $this->getJson('/api/v1/admin/faqs?per_page=2&page=2')
+            ->assertOk()
+            ->assertJsonPath('data.current_page', 2)
+            ->assertJsonPath('data.last_page', 2)
+            ->assertJsonCount(1, 'data.data');
+    }
+
+    public function test_real_estate_legal_document_types_are_supported(): void
+    {
+        Sanctum::actingAs($this->createAdmin());
+
+        $this->postJson('/api/v1/admin/legal-documents', [
+            'title' => 'Règles des visites',
+            'slug' => 'regles-visites',
+            'type' => 'visit_rules',
+            'content' => '<p>Contenu à valider avant publication.</p>',
+            'version' => '1.0',
+        ])->assertCreated()
+            ->assertJsonPath('data.type', 'visit_rules');
+    }
+
     private function createAdmin(): User
     {
         $role = Role::firstOrCreate(

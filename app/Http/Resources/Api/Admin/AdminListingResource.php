@@ -77,9 +77,12 @@ class AdminListingResource extends JsonResource
                 'confirmed' => (int) ($this->visits_confirmed ?? 0),
                 'completed' => (int) ($this->visits_completed ?? 0),
                 'cancelled' => (int) ($this->visits_cancelled ?? 0),
+                'disputed' => (int) ($this->visits_disputed ?? 0),
             ],
             'reviews' => [
                 'count' => (int) ($this->reviews_count ?? 0),
+                'hidden' => (int) ($this->reviews_hidden_count ?? 0),
+                'reported' => (int) ($this->reviews_reported_count ?? 0),
                 'average' => $this->reviews_average !== null ? (float) $this->reviews_average : null,
             ],
             'reports_count' => (int) ($this->reports_count ?? 0),

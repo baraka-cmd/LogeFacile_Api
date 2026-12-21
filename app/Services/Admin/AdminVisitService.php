@@ -5,10 +5,100 @@ namespace App\Services\Admin;
 use App\Models\Visit;
 use App\Models\VisitDispute;
 use App\Models\User;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 
 class AdminVisitService
 {
+    public function owners(array $filters, ?User $actor = null): LengthAwarePaginator
+    {
+        $canSearchPhones = $actor !== null && ($actor->isAdmin() || $actor->hasAnyPermission(['admin.visits.view_sensitive_details']));
+        unset($filters['page']);
+        $grouped = $this->filteredQuery($filters, $canSearchPhones)
+            ->selectRaw('owner_id, COUNT(*) as visits_total')
+            ->selectRaw("SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) as pending_total")
+            ->selectRaw("SUM(CASE WHEN status = 'confirmed' THEN 1 ELSE 0 END) as confirmed_total")
+            ->selectRaw("SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) as completed_total")
+            ->groupBy('owner_id')
+            ->orderByDesc('visits_total')
+            ->orderBy('owner_id')
+            ->paginate((int) ($filters['per_page'] ?? 25));
+
+        $ownerIds = collect($grouped->items())->pluck('owner_id');
+        $owners = User::query()->with('profile')->whereIn('id', $ownerIds)->get()->keyBy('id');
+        $canViewDisputes = $actor !== null && ($actor->isAdmin() || $actor->hasAnyPermission(['admin.visit_disputes.view']));
+        $disputeCounts = $canViewDisputes ? VisitDispute::query()
+            ->join('visits', 'visits.id', '=', 'visit_disputes.visit_id')
+            ->whereIn('visits.owner_id', $ownerIds)
+            ->whereIn('visit_disputes.visit_id', $this->filteredQuery($filters, $canSearchPhones)->select('id'))
+            ->selectRaw('visits.owner_id, COUNT(*) as total')
+            ->selectRaw("SUM(CASE WHEN visit_disputes.status NOT IN ('resolved', 'dismissed') THEN 1 ELSE 0 END) as open_total")
+            ->groupBy('visits.owner_id')
+            ->get()
+            ->keyBy('owner_id') : collect();
+        $grouped->getCollection()->transform(function ($row) use ($owners, $disputeCounts, $canViewDisputes): array {
+            $owner = $owners->get($row->owner_id);
+            $disputes = $disputeCounts->get($row->owner_id);
+            return [
+                'owner' => $owner ? [
+                    'id' => $owner->id,
+                    'name' => $owner->profile?->full_name ?: $owner->name,
+                    'avatar' => $owner->avatar,
+                    'account_status' => $owner->account_status,
+                    'is_active' => (bool) $owner->is_active,
+                ] : ['id' => (int) $row->owner_id, 'name' => 'Propriétaire indisponible'],
+                'visits' => [
+                    'total' => (int) $row->visits_total,
+                    'pending' => (int) $row->pending_total,
+                    'confirmed' => (int) $row->confirmed_total,
+                    'completed' => (int) $row->completed_total,
+                    ...($canViewDisputes ? [
+                        'disputes' => (int) ($disputes?->total ?? 0),
+                        'open_disputes' => (int) ($disputes?->open_total ?? 0),
+                    ] : []),
+                ],
+            ];
+        });
+
+        return $grouped;
+    }
+
+    public function stats(array $filters, ?User $actor = null): array
+    {
+        $canSearchPhones = $actor !== null && ($actor->isAdmin() || $actor->hasAnyPermission(['admin.visits.view_sensitive_details']));
+        // Summary cards should follow the selected period and participant/listing
+        // filters, while remaining useful when the table is filtered to one status.
+        unset($filters['status'], $filters['page'], $filters['per_page']);
+        $base = $this->filteredQuery($filters, $canSearchPhones);
+        $summary = ['total' => (clone $base)->count()];
+        foreach (Visit::STATUSES as $status) {
+            $summary[$status] = (clone $base)->where('status', $status)->count();
+        }
+        $summary['by_status'] = collect(Visit::STATUSES)
+            ->mapWithKeys(fn (string $status) => [$status => $summary[$status]])
+            ->all();
+        $summary['absence_reported'] = (clone $base)->whereNotNull('no_show_reported_by')->count();
+        $responseTargetHours = (int) \App\Models\Admin\Setting::get('real_estate.visit_response_target_hours', 24);
+        $summary['response_target_hours'] = $responseTargetHours;
+        $summary['pending_response_overdue'] = (clone $base)
+            ->where('status', 'pending')
+            ->where('created_at', '<=', now()->subHours($responseTargetHours))
+            ->count();
+
+        if ($actor !== null && ($actor->isAdmin() || $actor->hasAnyPermission(['admin.visit_disputes.view']))) {
+            $summary['open_disputes'] = VisitDispute::query()
+                ->whereNotIn('status', ['resolved', 'dismissed'])
+                ->whereIn('visit_id', (clone $base)->select('id'))
+                ->count();
+            $summary['awaiting_response'] = VisitDispute::query()
+                ->whereIn('status', ['awaiting_response', 'awaiting_evidence'])
+                ->whereIn('visit_id', (clone $base)->select('id'))
+                ->count();
+        }
+
+        return $summary;
+    }
+
     public function paginate(array $filters, ?User $actor = null)
     {
         $canSearchPhones = $actor !== null && ($actor->isAdmin() || $actor->hasAnyPermission(['admin.visits.view_sensitive_details']));
@@ -33,7 +123,7 @@ class AdminVisitService
         }
 
         $query = $this->filteredQuery($filters, $canSearchPhones)->with([
-            'listing', 'tenant.profile', 'owner.profile',
+            'listing.image', 'tenant.profile', 'owner.profile',
             'disputes' => fn ($q) => $q->latest('created_at'),
         ])->orderByDesc('created_at');
 
@@ -43,7 +133,7 @@ class AdminVisitService
     public function find(Visit $visit, ?User $actor = null): Visit
     {
         $relations = [
-            'listing', 'tenant.profile', 'owner.profile', 'histories.actor.profile',
+            'listing.image', 'tenant.profile', 'owner.profile', 'histories.actor.profile',
             'disputes.opener.profile', 'disputes.assignee.profile',
         ];
 

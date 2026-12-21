@@ -56,7 +56,6 @@ class SupportTicketQueryService
             ->map(fn (User $user) => [
                 'id' => $user->id,
                 'name' => $user->profile?->full_name ?: $user->name,
-                'email' => $user->email,
                 'is_active' => $user->canAccessApplication(),
             ]);
     }

@@ -18,6 +18,11 @@ class LegalDocument extends Model
     public const TYPE_PRIVACY = 'privacy_policy';
     public const TYPE_REFUND = 'refund_policy';
     public const TYPE_SHIPPING = 'shipping_policy';
+    public const TYPE_LISTING_PUBLICATION_RULES = 'listing_publication_rules';
+    public const TYPE_VISIT_RULES = 'visit_rules';
+    public const TYPE_REVIEW_RULES = 'review_rules';
+    public const TYPE_MODERATION_POLICY = 'moderation_policy';
+    public const TYPE_OWNER_VERIFICATION_POLICY = 'owner_verification_policy';
     public const TYPE_ABOUT = 'about';
     public const TYPE_OTHER = 'other';
 

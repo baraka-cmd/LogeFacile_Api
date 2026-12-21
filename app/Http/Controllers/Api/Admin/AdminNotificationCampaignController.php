@@ -235,7 +235,6 @@ class AdminNotificationCampaignController extends Controller
                 'Seules les campagnes validées peuvent être planifiées.');
             abort_if($campaign->requires_approval && ! $campaign->approved_at,
                 Response::HTTP_FORBIDDEN, 'Cette campagne doit être approuvée avant sa planification.');
-            $this->campaignService->snapshot($campaign);
             $campaign->forceFill(['status' => 'scheduled', 'scheduled_at' => $data['scheduled_at']])->save();
             $this->logChange($request, 'schedule_notification_campaign', $campaign,
                 ['status' => 'draft'], ['status' => 'scheduled', 'scheduled_at' => $campaign->scheduled_at?->toIso8601String()]);

@@ -161,6 +161,27 @@ class AdminListingReviewModerationTest extends TestCase
             ->assertJsonPath('data.listing_id', $this->listing->id);
     }
 
+    public function test_review_details_respect_report_permission_and_return_correct_open_report_count(): void
+    {
+        ListingReviewReport::create([
+            'listing_review_id' => $this->review->id,
+            'owner_id' => $this->owner->id,
+            'reason' => 'misleading_information',
+            'status' => 'open',
+        ]);
+
+        Sanctum::actingAs($this->staffWith([
+            'admin.listing_reviews.view',
+            'admin.listing_reviews.view_details',
+        ]));
+
+        $this->getJson("/api/v1/admin/listing-reviews/{$this->review->id}")
+            ->assertOk()
+            ->assertJsonPath('data.reports_count', 1)
+            ->assertJsonPath('data.open_reports_count', 1)
+            ->assertJsonMissingPath('data.reports');
+    }
+
     public function test_authenticated_user_can_report_a_published_review_but_author_cannot_report_own_review(): void
     {
         Sanctum::actingAs($this->otherTenant);
@@ -179,6 +200,23 @@ class AdminListingReviewModerationTest extends TestCase
         $this->postJson("/api/v1/listing-reviews/{$this->review->id}/reports", [
             'reason' => 'other',
         ])->assertForbidden();
+    }
+
+    public function test_new_review_reports_notify_authorized_administrative_recipients(): void
+    {
+        $moderator = $this->staffWith(['admin.listing_reviews.view_reports']);
+        Sanctum::actingAs($this->otherTenant);
+
+        $this->postJson("/api/v1/listing-reviews/{$this->review->id}/reports", [
+            'reason' => 'insulting_content',
+            'details' => 'Le contenu doit être examiné par la modération.',
+        ])->assertCreated();
+
+        $this->assertDatabaseHas('notifications', [
+            'user_id' => $moderator->id,
+            'type' => 'system',
+            'target_type' => 'listing_review_report',
+        ]);
     }
 
     public function test_moderation_is_justified_append_only_and_restoration_keeps_previous_decision(): void

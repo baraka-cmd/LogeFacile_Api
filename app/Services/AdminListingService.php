@@ -148,7 +148,12 @@ class AdminListingService
                 'visits as visits_confirmed' => fn ($visits) => $visits->where('status', 'confirmed'),
                 'visits as visits_completed' => fn ($visits) => $visits->where('status', 'completed'),
                 'visits as visits_cancelled' => fn ($visits) => $visits->where('status', 'cancelled'),
+                'visits as visits_disputed' => fn ($visits) => $visits->whereHas('disputes', fn ($disputes) => $disputes
+                    ->whereIn('status', ['open', 'under_review', 'awaiting_response', 'awaiting_evidence', 'escalated'])),
                 'reviews as reviews_count' => fn ($reviews) => $reviews->where('status', 'published'),
+                'reviews as reviews_hidden_count' => fn ($reviews) => $reviews->where('status', 'hidden'),
+                'reviews as reviews_reported_count' => fn ($reviews) => $reviews->whereHas('reports', fn ($reports) => $reports
+                    ->whereIn('status', ['open', 'under_review', 'escalated'])),
                 'reports as reports_count',
                 'reports as open_reports_count' => fn ($reports) => $reports->whereIn('status', ['open', 'in_review']),
             ])

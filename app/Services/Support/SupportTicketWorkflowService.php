@@ -25,7 +25,8 @@ class SupportTicketWorkflowService
     public function assign(User $actor, int $ticketId, ?int $agentId): SupportTicket
     {
         $oldStatus = null;
-        $ticket = DB::transaction(function () use ($actor, $ticketId, $agentId, &$oldStatus) {
+        $oldAgentId = null;
+        $ticket = DB::transaction(function () use ($actor, $ticketId, $agentId, &$oldStatus, &$oldAgentId) {
             $ticket = SupportTicket::query()->lockForUpdate()->findOrFail($ticketId);
             Gate::forUser($actor)->authorize('assign', $ticket);
             abort_if(in_array($ticket->status, ['resolved', 'closed'], true), Response::HTTP_CONFLICT, 'Un ticket résolu ou fermé doit être rouvert avant réaffectation.');
@@ -45,6 +46,7 @@ class SupportTicketWorkflowService
             }
 
             $oldAgent = $ticket->assigned_to;
+            $oldAgentId = $oldAgent;
             $oldStatus = $ticket->status;
             $ticket->forceFill([
                 'assigned_to' => $agent?->id,
@@ -69,6 +71,14 @@ class SupportTicketWorkflowService
         if ($oldStatus !== null && $oldStatus !== $ticket->status) {
             try {
                 app(NotificationService::class)->notifySupportTicketStatusChanged($ticket, $oldStatus, $ticket->status);
+            } catch (\Throwable $notificationException) {
+                report($notificationException);
+            }
+        }
+
+        if ($agentId !== null && $agentId !== $oldAgentId) {
+            try {
+                app(NotificationService::class)->notifySupportTicketAssigned($ticket, User::query()->findOrFail($agentId));
             } catch (\Throwable $notificationException) {
                 report($notificationException);
             }
@@ -107,7 +117,7 @@ class SupportTicketWorkflowService
         $oldStatus = null;
         $ticket = DB::transaction(function () use ($actor, $ticketId, $newStatus, $reason, &$oldStatus) {
             $ticket = SupportTicket::query()->lockForUpdate()->findOrFail($ticketId);
-            Gate::forUser($actor)->authorize('changeStatus', $ticket);
+            Gate::forUser($actor)->authorize('changeStatus', [$ticket, $newStatus]);
             $oldStatus = $ticket->status;
 
             if ($oldStatus === $newStatus) {

@@ -15,14 +15,9 @@ return new class extends Migration
             $table->id();
             $table->string('title', 255);
             $table->string('slug', 280)->unique();
-            $table->enum('type', [
-                'terms_conditions',
-                'privacy_policy',
-                'refund_policy',
-                'shipping_policy',
-                'about',
-                'other',
-            ])->default('other');
+            // A string allows platform-specific document types to be added without
+            // rebuilding an enum constraint for every new policy category.
+            $table->string('type', 50)->default('other');
             $table->longText('content');
             $table->string('version', 20)->default('1.0.0');
             $table->timestamp('published_at')->nullable();

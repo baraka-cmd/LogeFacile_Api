@@ -88,7 +88,11 @@ class AdminListingReviewService
                 'moderationEvents.actor',
                 'moderationEvents.report',
             ])
-            ->withCount('reports')
+            ->withCount([
+                'reports',
+                'reports as open_reports_count' => fn ($query) => $query
+                    ->whereIn('status', ['open', 'under_review', 'escalated']),
+            ])
             ->firstOrFail();
     }
 

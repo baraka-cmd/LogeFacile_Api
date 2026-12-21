@@ -379,7 +379,7 @@ class ListingReviewService
         string $reason,
         ?string $details,
     ): ListingReviewReport {
-        return DB::transaction(function () use ($owner, $review, $reason, $details) {
+        $report = DB::transaction(function () use ($owner, $review, $reason, $details) {
             $report = ListingReviewReport::firstOrCreate(
                 [
                     'listing_review_id' => $review->id,

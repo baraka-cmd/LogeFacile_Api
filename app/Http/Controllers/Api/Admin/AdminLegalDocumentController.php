@@ -18,6 +18,11 @@ class AdminLegalDocumentController extends Controller
         'privacy_policy',
         'refund_policy',
         'shipping_policy',
+        'listing_publication_rules',
+        'visit_rules',
+        'review_rules',
+        'moderation_policy',
+        'owner_verification_policy',
         'about',
         'other',
     ];
@@ -243,43 +248,37 @@ class AdminLegalDocumentController extends Controller
         $data = $request->validate([
             'effective_at' => ['nullable', 'date'],
         ]);
-        $document = LegalDocument::query()->findOrFail($id);
-        $draft = $document->versions()
-            ->whereIn('status', ['approved', 'scheduled'])
-            ->latest('created_at')
-            ->first();
-        if (!$draft) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Seule une version approuvée peut être publiée.',
-                'code' => 'LEGAL_VERSION_NOT_APPROVED',
-            ], 409);
-        }
         $effectiveAt = isset($data['effective_at'])
             ? \Illuminate\Support\Carbon::parse($data['effective_at'])
             : now();
 
-        if ($effectiveAt->isFuture()) {
-            $draft->update([
-                'status' => 'scheduled',
-                'published_at' => $effectiveAt,
-                'is_active' => false,
-            ]);
-            $this->logChange($request, 'schedule_legal_document', $document, [
-                'status' => $document->status,
-            ], [
-                'version' => $draft->version,
-                'effective_at' => $effectiveAt->toIso8601String(),
-            ]);
+        $publication = DB::transaction(function () use ($id, $effectiveAt, $request) {
+            $document = LegalDocument::query()->lockForUpdate()->findOrFail($id);
+            $draft = $document->versions()
+                ->whereIn('status', ['approved', 'scheduled'])
+                ->orderByDesc('created_at')
+                ->lockForUpdate()
+                ->first();
+            if (!$draft) {
+                return null;
+            }
 
-            return response()->json([
-                'success' => true,
-                'message' => 'Publication programmée.',
-                'data' => $this->versionPayload($draft->fresh()),
-            ], 202);
-        }
+            if ($effectiveAt->isFuture()) {
+                $draft->update([
+                    'status' => 'scheduled',
+                    'published_at' => $effectiveAt,
+                    'is_active' => false,
+                ]);
+                $this->logChange($request, 'schedule_legal_document', $document, [
+                    'status' => $document->status,
+                ], [
+                    'version' => $draft->version,
+                    'effective_at' => $effectiveAt->toIso8601String(),
+                ]);
 
-        DB::transaction(function () use ($document, $draft, $effectiveAt, $request) {
+                return ['scheduled' => true, 'version' => $draft->fresh()];
+            }
+
             $document->versions()
                 ->whereIn('status', ['published', 'scheduled'])
                 ->update(['status' => 'archived']);
@@ -304,11 +303,28 @@ class AdminLegalDocumentController extends Controller
                 'version' => $draft->version,
                 'status' => 'published',
             ]);
+            return ['scheduled' => false, 'version' => $this->documentPayload($document->fresh()->load('versions'))];
         });
+
+        if (!$publication) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Seule une version approuvée peut être publiée.',
+                'code' => 'LEGAL_VERSION_NOT_APPROVED',
+            ], 409);
+        }
+
+        if ($publication['scheduled']) {
+            return response()->json([
+                'success' => true,
+                'message' => 'Publication programmée.',
+                'data' => $this->versionPayload($publication['version']),
+            ], 202);
+        }
 
         return response()->json([
             'success' => true,
-            'data' => $this->documentPayload($document->fresh()->load('versions')),
+            'data' => $publication['version'],
         ]);
     }
 

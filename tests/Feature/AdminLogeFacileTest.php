@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Listing;
+use App\Models\OwnerVerification\OwnerVerificationCase;
 use App\Models\User;
 use App\Models\User\Permission;
 use App\Models\User\Role;
@@ -175,6 +176,65 @@ class AdminLogeFacileTest extends TestCase
 
         $this->getJson('/api/v1/admin/dashboard')->assertOk();
         $this->getJson('/api/v1/admin/annonces')->assertForbidden();
+    }
+
+    public function test_dashboard_accepts_a_valid_custom_period_and_rejects_invalid_ranges(): void
+    {
+        $adminRole = Role::create([
+            'name' => 'admin',
+            'display_name' => 'Administrateur',
+            'is_active' => true,
+        ]);
+        $admin = User::factory()->create();
+        $admin->roles()->attach($adminRole);
+        $ownerRole = Role::create([
+            'name' => 'owner',
+            'display_name' => 'Propriétaire',
+            'is_active' => true,
+        ]);
+        $pendingOwner = User::factory()->create();
+        $pendingOwner->roles()->attach($ownerRole);
+        OwnerVerificationCase::create([
+            'owner_id' => $pendingOwner->id,
+            'reference' => 'OV-PENDING-TEST',
+            'status' => 'under_review',
+        ]);
+        $verifiedOwner = User::factory()->create();
+        $verifiedOwner->roles()->attach($ownerRole);
+        OwnerVerificationCase::create([
+            'owner_id' => $verifiedOwner->id,
+            'reference' => 'OV-VERIFIED-TEST',
+            'status' => 'approved',
+            'identity_status' => 'verified',
+            'authority_status' => 'verified',
+        ]);
+        Sanctum::actingAs($admin);
+
+        $from = now()->subDays(18)->toDateString();
+        $to = now()->toDateString();
+        $this->getJson("/api/v1/admin/dashboard?period=custom&from={$from}&to={$to}")
+            ->assertOk()
+            ->assertJsonPath('data.period.key', 'custom')
+            ->assertJsonPath('data.period.timezone', config('app.timezone'))
+            ->assertJsonPath('data.attention.owners_pending_verification', 1)
+            ->assertJsonPath('data.attention.owners_verified', 1)
+            ->assertJsonStructure([
+                'data' => [
+                    'statistics' => ['total_utilisateurs', 'annonces_publiees'],
+                    'charts' => ['inscriptions', 'publications_annonces'],
+                    'recent_activity' => ['data', 'pagination'],
+                    'permissions',
+                    'unavailable_metrics',
+                ],
+            ]);
+
+        $this->getJson("/api/v1/admin/dashboard?period=custom&from={$to}&to={$from}")
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('to');
+
+        $this->getJson('/api/v1/admin/dashboard?period=unknown')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('period');
     }
 
     private function createListing(

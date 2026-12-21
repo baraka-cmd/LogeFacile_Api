@@ -219,6 +219,11 @@ class AdminSupportInboxTest extends TestCase
             'target_type' => 'support_ticket',
             'target_id' => $this->ticket->id,
         ]);
+        $this->assertDatabaseHas('notifications', [
+            'user_id' => $secondAgent->id,
+            'target_type' => 'support_ticket',
+            'target_id' => $this->ticket->id,
+        ]);
         $this->assertDatabaseHas('admin_logs', [
             'user_id' => $this->staff->id,
             'action' => 'assign_support_ticket',
@@ -439,6 +444,45 @@ class AdminSupportInboxTest extends TestCase
         $this->assertDatabaseHas('support_tickets', [
             'id' => $this->ticket->id,
             'status' => 'closed',
+        ]);
+    }
+
+    public function test_status_permissions_are_scoped_to_each_transition(): void
+    {
+        $permissionNames = ['admin.support.view', 'admin.support.change_status'];
+        foreach ($permissionNames as $name) {
+            Permission::firstOrCreate(
+                ['name' => $name],
+                [
+                    'display_name' => $name,
+                    'group' => 'support',
+                    'action' => 'test',
+                    'is_active' => true,
+                    'is_system' => true,
+                ],
+            );
+        }
+        $role = Role::firstOrCreate(
+            ['name' => 'admin_support_status_limited'],
+            ['display_name' => 'Agent statut limité', 'is_active' => true, 'level' => 80],
+        );
+        $role->permissions()->sync(Permission::query()->whereIn('name', $permissionNames)->pluck('id'));
+        $limitedAgent = User::factory()->create(['is_active' => true, 'account_status' => 'active']);
+        $baseRole = Role::query()->where('name', 'admin_staff')->firstOrFail();
+        $limitedAgent->roles()->attach([$baseRole->id, $role->id]);
+
+        Sanctum::actingAs($limitedAgent);
+        $this->patchJson('/api/v1/admin/support/tickets/'.$this->ticket->id.'/status', [
+            'status' => 'in_progress',
+        ])->assertOk();
+
+        $this->patchJson('/api/v1/admin/support/tickets/'.$this->ticket->id.'/status', [
+            'status' => 'resolved',
+        ])->assertForbidden();
+
+        $this->assertDatabaseHas('support_tickets', [
+            'id' => $this->ticket->id,
+            'status' => 'in_progress',
         ]);
     }
 }

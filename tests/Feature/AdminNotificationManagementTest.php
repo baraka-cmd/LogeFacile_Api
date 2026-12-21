@@ -374,6 +374,29 @@ class AdminNotificationManagementTest extends TestCase
         $this->assertNotNull($campaign->fresh()->audience_snapshot_at);
     }
 
+    public function test_scheduling_a_campaign_freezes_its_audience_only_when_the_scheduler_launches_it(): void
+    {
+        Queue::fake();
+        config(['queue.default' => 'database']);
+        $staff = $this->createStaff(['admin.notifications.manage', 'admin.notifications.broadcast']);
+        $campaign = NotificationCampaign::create([
+            'name' => 'Rappel de visite',
+            'title' => 'Rappel LogeFacile',
+            'body' => 'Consultez vos visites dans votre espace.',
+            'audience' => 'tenant',
+            'channels' => ['in_app'],
+            'status' => 'draft',
+        ]);
+
+        Sanctum::actingAs($staff);
+        $this->postJson('/api/v1/admin/notifications/campaigns/'.$campaign->id.'/schedule', [
+            'scheduled_at' => now()->addHour()->toIso8601String(),
+        ])->assertAccepted()->assertJsonPath('data.status', 'scheduled');
+
+        $this->assertNull($campaign->fresh()->audience_snapshot_at);
+        $this->assertDatabaseCount('notification_campaign_deliveries', 0);
+    }
+
 
     public function test_notification_view_permission_is_read_only(): void
     {
