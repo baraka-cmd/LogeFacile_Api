@@ -989,13 +989,9 @@ class AdminUserController extends Controller
                 'avatar' => 'required|image|mimes:jpeg,jpg,png,webp|max:5120',
             ]);
 
-            // Supprimer l'ancien avatar
-            if ($user->profile?->avatar && Storage::disk('public')->exists($user->profile->avatar)) {
-                Storage::disk('public')->delete($user->profile->avatar);
-            }
-
-            // Sauvegarder le nouveau
-            $avatarPath = $request->file('avatar')->store('avatars', 'public');
+            // Upload first; replace the stored reference only after Cloudinary confirms success.
+            $oldAvatarPath = $user->profile?->avatar;
+            $avatarPath = $this->media->store($request->file('avatar'), 'avatars/'.$user->id);
 
             // Mettre à jour le profil (c'est LUI qui contient l'avatar)
             if ($user->profile) {
@@ -1008,11 +1004,15 @@ class AdminUserController extends Controller
                 ]);
             }
 
+            if ($oldAvatarPath && $oldAvatarPath !== $avatarPath) {
+                $this->media->delete($oldAvatarPath);
+            }
+
             return response()->json([
                 'success' => true,
                 'message' => 'Avatar mis à jour',
                 'data' => [
-                    'avatar' => asset('storage/' . $avatarPath),
+                    'avatar' => $this->media->url($avatarPath),
                 ],
             ], 200);
 
@@ -1044,9 +1044,7 @@ class AdminUserController extends Controller
 
             // Supprimer l'avatar du profil
             if ($user->profile?->avatar) {
-                if (Storage::disk('public')->exists($user->profile->avatar)) {
-                    Storage::disk('public')->delete($user->profile->avatar);
-                }
+                if ($this->media->delete($user->profile->avatar);
                 $user->profile->avatar = null;
                 $user->profile->save();
             }
@@ -1296,7 +1294,7 @@ private function formatUserDetailed(User $user): array
         $avatar = $user->profile?->avatar;
         if (!$avatar) return null;
         if (str_starts_with($avatar, 'http')) return $avatar;
-        return asset('storage/' . $avatar);
+        return $this->media->url($avatar);
     }
 
     private function assertCanManageRoles(User $actor): void
