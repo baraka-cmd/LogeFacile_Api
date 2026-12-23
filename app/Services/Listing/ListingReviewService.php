@@ -157,7 +157,9 @@ class ListingReviewService
             }
             throw $exception;
         } catch (\Throwable $exception) {
-            foreach ($storedPaths as $storedPath) {\n                $this->media->delete($storedPath);\n            }
+            foreach ($storedPaths as $storedPath) {
+                $this->media->delete($storedPath);
+            }
             throw $exception;
         }
     }
