@@ -7,6 +7,7 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use RuntimeException;
 use Throwable;
 
@@ -34,7 +35,11 @@ class MediaStorageService
         $secret = (string) config('services.cloudinary.api_secret');
         $timestamp = time();
         $folder = trim('logeFacile/'.$folder, '/');
-        $parameters = ['folder' => $folder, 'timestamp' => $timestamp];
+        $parameters = [
+            'folder' => $folder,
+            'public_id' => (string) Str::uuid(),
+            'timestamp' => $timestamp,
+        ];
 
         try {
             $response = Http::timeout(60)
