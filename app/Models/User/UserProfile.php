@@ -106,7 +106,7 @@ class UserProfile extends Model
     public function getAvatarUrlAttribute(): string
     {
         if ($this->avatar) {
-            return asset('storage/'.$this->avatar);
+            return app(MediaStorageService::class)->url($this->avatar) ?? asset('images/default-avatar.png');
         }
 
         return asset('images/default-avatar.png');
