@@ -18,6 +18,9 @@ class AdminListingResource extends JsonResource
         $image = $this->resource->relationLoaded('image')
             ? $this->resource->image
             : null;
+        $images = $this->resource->relationLoaded('images')
+            ? $this->resource->images
+            : collect($image ? [$image] : []);
 
         return [
             'id' => $this->id,
@@ -36,6 +39,13 @@ class AdminListingResource extends JsonResource
                 'url' => $image->url,
                 'mime_type' => $image->mime_type,
             ] : null,
+            'photo_url' => $image?->url,
+            'images' => $images->map(fn ($photo) => [
+                'id' => $photo->id,
+                'url' => $photo->url,
+                'mime_type' => $photo->mime_type,
+                'position' => (int) $photo->position,
+            ])->values(),
             'proprietaire' => $owner ? [
                 'id' => $owner->id,
                 'nom' => $owner->name,

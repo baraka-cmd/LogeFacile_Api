@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Admin\AdminLog;
 use App\Models\Admin\SecurityEvent;
 use Illuminate\Http\Request;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -36,6 +37,16 @@ class AdminAuditController extends Controller
         $logs->getCollection()->transform(fn (AdminLog $log) => $this->logPayload($log));
 
         return response()->json(['success' => true, 'data' => $logs]);
+    }
+
+    public function show(int $log): JsonResponse
+    {
+        $entry = AdminLog::query()->with('user:id,name')->findOrFail($log);
+
+        return response()->json([
+            'success' => true,
+            'data' => $this->logPayload($entry),
+        ]);
     }
 
     public function securityEvents(Request $request)
