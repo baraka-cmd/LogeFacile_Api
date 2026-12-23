@@ -69,6 +69,21 @@ class AdminListingReviewController extends Controller
         ]);
     }
 
+    public function show(ListingReview $review): JsonResponse
+    {
+        $review->load([
+            'listing.owner.profile',
+            'tenant.profile',
+            'images',
+            'response.owner.profile',
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'data' => (new ListingReviewResource($review))->resolve(request()),
+        ]);
+    }
+
     public function reports(): JsonResponse
     {
         $reports = ListingReviewReport::query()
