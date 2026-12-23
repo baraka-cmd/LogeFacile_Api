@@ -113,6 +113,11 @@ class AdminUserController extends Controller
         } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
             throw $e;
         } catch (\Exception $e) {
+            \Illuminate\Support\Facades\Log::error('Admin user API request failed.', [
+                'method' => __METHOD__,
+                'actor_id' => request()->user()?->id,
+                'exception' => $e,
+            ]);
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de la récupération des utilisateurs',
@@ -157,6 +162,11 @@ class AdminUserController extends Controller
         } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
             throw $e;
         } catch (\Exception $e) {
+            \Illuminate\Support\Facades\Log::error('Admin user API request failed.', [
+                'method' => __METHOD__,
+                'actor_id' => request()->user()?->id,
+                'exception' => $e,
+            ]);
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de la récupération de l\'utilisateur',
@@ -192,6 +202,11 @@ class AdminUserController extends Controller
         } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
             throw $e;
         } catch (\Exception $e) {
+            \Illuminate\Support\Facades\Log::error('Admin user API request failed.', [
+                'method' => __METHOD__,
+                'actor_id' => request()->user()?->id,
+                'exception' => $e,
+            ]);
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de la récupération de l\'utilisateur',
@@ -234,6 +249,11 @@ class AdminUserController extends Controller
         } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
             throw $e;
         } catch (\Exception $e) {
+            \Illuminate\Support\Facades\Log::error('Admin user API request failed.', [
+                'method' => __METHOD__,
+                'actor_id' => request()->user()?->id,
+                'exception' => $e,
+            ]);
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de la récupération des utilisateurs récents',
@@ -363,6 +383,11 @@ class AdminUserController extends Controller
             DB::rollBack();
             throw $e;
         } catch (\Exception $e) {
+            \Illuminate\Support\Facades\Log::error('Admin user API request failed.', [
+                'method' => __METHOD__,
+                'actor_id' => request()->user()?->id,
+                'exception' => $e,
+            ]);
             DB::rollBack();
             return response()->json([
                 'success' => false,
@@ -538,6 +563,11 @@ class AdminUserController extends Controller
             DB::rollBack();
             throw $e;
         } catch (\Exception $e) {
+            \Illuminate\Support\Facades\Log::error('Admin user API request failed.', [
+                'method' => __METHOD__,
+                'actor_id' => request()->user()?->id,
+                'exception' => $e,
+            ]);
             DB::rollBack();
             return response()->json([
                 'success' => false,
@@ -600,6 +630,11 @@ class AdminUserController extends Controller
         } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
             throw $e;
         } catch (\Exception $e) {
+            \Illuminate\Support\Facades\Log::error('Admin user API request failed.', [
+                'method' => __METHOD__,
+                'actor_id' => request()->user()?->id,
+                'exception' => $e,
+            ]);
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de la suppression de l\'utilisateur',
@@ -643,6 +678,11 @@ class AdminUserController extends Controller
         } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
             throw $e;
         } catch (\Exception $e) {
+            \Illuminate\Support\Facades\Log::error('Admin user API request failed.', [
+                'method' => __METHOD__,
+                'actor_id' => request()->user()?->id,
+                'exception' => $e,
+            ]);
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de la restauration',
@@ -711,6 +751,11 @@ class AdminUserController extends Controller
         } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
             throw $e;
         } catch (\Exception $e) {
+            \Illuminate\Support\Facades\Log::error('Admin user API request failed.', [
+                'method' => __METHOD__,
+                'actor_id' => request()->user()?->id,
+                'exception' => $e,
+            ]);
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors du changement de rôle',
@@ -774,6 +819,11 @@ class AdminUserController extends Controller
         } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
             throw $e;
         } catch (\Exception $e) {
+            \Illuminate\Support\Facades\Log::error('Admin user API request failed.', [
+                'method' => __METHOD__,
+                'actor_id' => request()->user()?->id,
+                'exception' => $e,
+            ]);
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de l\'activation',
@@ -819,6 +869,11 @@ class AdminUserController extends Controller
         } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
             throw $e;
         } catch (\Exception $e) {
+            \Illuminate\Support\Facades\Log::error('Admin user API request failed.', [
+                'method' => __METHOD__,
+                'actor_id' => request()->user()?->id,
+                'exception' => $e,
+            ]);
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de la désactivation',
@@ -1008,6 +1063,11 @@ class AdminUserController extends Controller
             ], 200);
 
         } catch (\Exception $e) {
+            \Illuminate\Support\Facades\Log::error('Admin user API request failed.', [
+                'method' => __METHOD__,
+                'actor_id' => request()->user()?->id,
+                'exception' => $e,
+            ]);
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de l\'upload de l\'avatar',
@@ -1047,6 +1107,11 @@ class AdminUserController extends Controller
             ], 200);
 
         } catch (\Exception $e) {
+            \Illuminate\Support\Facades\Log::error('Admin user API request failed.', [
+                'method' => __METHOD__,
+                'actor_id' => request()->user()?->id,
+                'exception' => $e,
+            ]);
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de la suppression de l\'avatar',
@@ -1103,6 +1168,11 @@ class AdminUserController extends Controller
             ], 200);
 
         } catch (\Exception $e) {
+            \Illuminate\Support\Facades\Log::error('Admin user API request failed.', [
+                'method' => __METHOD__,
+                'actor_id' => request()->user()?->id,
+                'exception' => $e,
+            ]);
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de la récupération des statistiques',
@@ -1140,6 +1210,11 @@ class AdminUserController extends Controller
             ], 200);
 
         } catch (\Exception $e) {
+            \Illuminate\Support\Facades\Log::error('Admin user API request failed.', [
+                'method' => __METHOD__,
+                'actor_id' => request()->user()?->id,
+                'exception' => $e,
+            ]);
             return response()->json([
                 'success' => false,
                 'message' => 'Erreur lors de la récupération par rôle',
