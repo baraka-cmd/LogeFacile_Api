@@ -154,12 +154,12 @@ class BannerController extends Controller
         if ($request->hasFile('image_mobile')) {
             $old = $banner->image_mobile;
             $validated['image_mobile'] = $this->storeImage($request, 'image_mobile');
-            if ($old) Storage::disk('public')->delete($old);
+            if ($old) $this->media->delete($old);
         }
         if ($request->hasFile('thumbnail')) {
             $old = $banner->thumbnail;
             $validated['thumbnail'] = $this->storeImage($request, 'thumbnail');
-            if ($old) Storage::disk('public')->delete($old);
+            if ($old) $this->media->delete($old);
         }
 
         $banner->update($validated);
