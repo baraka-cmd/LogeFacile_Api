@@ -4,8 +4,8 @@ namespace App\Http\Controllers\Api\About;
 
 use App\Http\Controllers\Controller;
 use App\Models\Admin\Setting;
+use App\Services\Media\MediaStorageService;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Facades\Storage;
 
 class AboutController extends Controller
 {
@@ -13,7 +13,7 @@ class AboutController extends Controller
      * Retourne uniquement les informations publiques actives de LogeFacile.
      * Les clés internes et paramètres non publics ne sont jamais exposés.
      */
-    public function show(): JsonResponse
+    public function show(MediaStorageService $media): JsonResponse
     {
         $allowedKeys = [
             'site_name',
@@ -53,7 +53,7 @@ class AboutController extends Controller
 
         $logo = $value('site_logo');
         if (is_string($logo) && trim($logo) !== '') {
-            $logo = $httpsUrl($logo) ?? Storage::disk('public')->url($logo);
+            $logo = $httpsUrl($logo) ?? $media->url($logo);
         } else {
             $logo = null;
         }
