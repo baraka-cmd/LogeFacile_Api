@@ -35,18 +35,22 @@ RUN apt-get update \
         unzip \
     && rm -rf /var/lib/apt/lists/*
 
-RUN docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp
-
-RUN docker-php-ext-install -j"$(nproc)" \
-        bcmath \
-        exif \
-        gd \
-        intl \
-        opcache \
-        pcntl \
-        pdo_mysql \
-        sockets \
-        zip
+RUN set -eux; \
+    extensions="bcmath curl dom exif gd intl mbstring opcache pcntl pdo_mysql simplexml sockets xml xmlreader xmlwriter zip"; \
+    missing=""; \
+    for extension in $extensions; do \
+        if ! php -r "exit(extension_loaded('$extension') ? 0 : 1);"; then \
+            missing="$missing $extension"; \
+        fi; \
+    done; \
+    if [ -n "$missing" ]; then \
+        for extension in $missing; do \
+            if [ "$extension" = "gd" ]; then \
+                docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp; \
+            fi; \
+        done; \
+        docker-php-ext-install -j"$(nproc)" $missing; \
+    fi
 
 RUN php -r '$required = ["bcmath", "curl", "dom", "exif", "gd", "intl", "mbstring", "opcache", "pcntl", "pdo_mysql", "simplexml", "sockets", "xml", "xmlreader", "xmlwriter", "zip"]; foreach ($required as $extension) { if (! extension_loaded($extension)) { fwrite(STDERR, "Missing PHP extension: {$extension}\n"); exit(1); } }' \
     && a2enmod expires headers rewrite
