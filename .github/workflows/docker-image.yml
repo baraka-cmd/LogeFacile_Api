@@ -1,0 +1,59 @@
+name: Docker image build
+
+on:
+  push:
+    branches:
+      - main
+      - 'recovery/**'
+      - 'codex/**'
+    paths:
+      - 'Dockerfile'
+      - '.dockerignore'
+      - 'docker/**'
+      - 'render.yaml'
+      - 'composer.json'
+      - 'composer.lock'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'resources/**'
+      - 'public/**'
+      - 'vite.config.js'
+      - '.github/workflows/docker-image.yml'
+  pull_request:
+    paths:
+      - 'Dockerfile'
+      - '.dockerignore'
+      - 'docker/**'
+      - 'render.yaml'
+      - 'composer.json'
+      - 'composer.lock'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'resources/**'
+      - 'public/**'
+      - 'vite.config.js'
+      - '.github/workflows/docker-image.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build production image
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile
+          push: false
+          tags: logefacile-api:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

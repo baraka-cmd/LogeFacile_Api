@@ -25,6 +25,10 @@ Les anciennes routes de commerce (produits, commandes, vendeurs, boutiques, paie
 - MariaDB/MySQL (ou SQLite pour un environnement de test compatible).
 - Node.js uniquement si vous devez compiler des ressources frontend Laravel.
 
+## Déploiement sur Render
+
+Le dépôt fournit un Dockerfile PHP 8.4/Apache et un Blueprint Render. Consultez le [guide de déploiement Render](docs/render-deployment.md) pour les variables à renseigner, la base MySQL/MariaDB, le stockage persistant, les sauvegardes S3 et les processus de queue/planification.
+
 ## Installation locale
 
 ```powershell
