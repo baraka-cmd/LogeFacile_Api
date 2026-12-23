@@ -4,14 +4,16 @@ namespace App\Http\Controllers\Api\Banner;
 
 use App\Http\Controllers\Controller;
 use App\Models\Marketing\Banner;
+use App\Services\Media\MediaStorageService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class BannerController extends Controller
 {
+    public function __construct(private readonly MediaStorageService $media) {} 
+
     private const INTERNAL_ROUTES = [
         'owner_registration',
         'owner_dashboard',
@@ -147,7 +149,7 @@ class BannerController extends Controller
         if ($request->hasFile('image')) {
             $old = $banner->image;
             $validated['image'] = $this->storeImage($request, 'image');
-            if ($old) Storage::disk('public')->delete($old);
+            if ($old) $this->media->delete($old);
         }
         if ($request->hasFile('image_mobile')) {
             $old = $banner->image_mobile;
@@ -252,7 +254,7 @@ class BannerController extends Controller
             return null;
         }
 
-        return $request->file($field)->store('banners/'.$field, 'public');
+        return $this->media->store($request->file($field), 'banners/'.$field);
     }
 
     private function publicResource(Banner $banner): array
@@ -262,9 +264,9 @@ class BannerController extends Controller
             'title' => $banner->title,
             'subtitle' => $banner->subtitle,
             'description' => $banner->description,
-            'image_url' => $banner->image ? asset('storage/'.$banner->image) : null,
-            'image_mobile_url' => $banner->image_mobile ? asset('storage/'.$banner->image_mobile) : null,
-            'thumbnail_url' => $banner->thumbnail ? asset('storage/'.$banner->thumbnail) : null,
+            'image_url' => $this->media->url($banner->image),
+            'image_mobile_url' => $this->media->url($banner->image_mobile),
+            'thumbnail_url' => $this->media->url($banner->thumbnail),
             'target' => [
                 'type' => $banner->target_type,
                 'key' => $banner->target_key,
