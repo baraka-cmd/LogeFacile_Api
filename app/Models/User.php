@@ -366,7 +366,7 @@ class User extends Authenticatable
     public function getAvatarUrlAttribute(): string
     {
         if ($this->profile && $this->profile->avatar) {
-            return asset('storage/' . $this->profile->avatar);
+            return app(MediaStorageService::class)->url($this->profile->avatar) ?? asset('images/default-avatar.png');
         }
 
         return asset('images/default-avatar.png');
