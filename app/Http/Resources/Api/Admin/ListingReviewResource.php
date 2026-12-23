@@ -4,7 +4,7 @@ namespace App\Http\Resources\Api\Admin;
 
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
-use Illuminate\Support\Facades\Storage;
+use App\Services\Media\MediaStorageService;
 
 class ListingReviewResource extends JsonResource
 {
