@@ -129,7 +129,7 @@ class PublicOwnerController extends Controller
             'city' => $owner->profile?->city,
             'country' => $owner->profile?->country,
             'avatar_url' => $owner->profile?->avatar
-                ? Storage::disk('public')->url($owner->profile->avatar)
+                ? app(MediaStorageService::class)->url($owner->profile->avatar)
                 : null,
             // Never expose a private contact number. Public visibility is
             // evaluated server-side for every public owner response.
