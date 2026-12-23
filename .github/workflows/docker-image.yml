@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - logefacile-phase-1
       - 'recovery/**'
       - 'codex/**'
     paths:
