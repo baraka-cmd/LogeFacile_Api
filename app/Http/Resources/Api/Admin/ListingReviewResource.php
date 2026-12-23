@@ -54,13 +54,13 @@ class ListingReviewResource extends JsonResource
                 'owner_id' => $listing->owner_id,
             ] : null,
             'images' => $this->whenLoaded('images', fn () => $this->images->map(function ($image): array {
-                $available = Storage::disk('public')->exists($image->image_path);
+                $media = app(MediaStorageService::class);\n                $available = $media->exists($image->image_path);
 
                 return [
                     'id' => $image->id,
                     'position' => (int) $image->position,
                     'available' => $available,
-                    'url' => $available ? Storage::disk('public')->url($image->image_path) : null,
+                    'url' => $available ? $media->url($image->image_path) : null,
                 ];
             })->values()),
             'owner_response' => $this->whenLoaded('response', fn () => $this->response ? [
