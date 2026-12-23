@@ -264,9 +264,14 @@ class BannerController extends Controller
             'title' => $banner->title,
             'subtitle' => $banner->subtitle,
             'description' => $banner->description,
-            'image_url' => $this->media->url($banner->image),
-            'image_mobile_url' => $this->media->url($banner->image_mobile),
+            'image_url' => $this->media->url($banner->image) ?? $banner->image_url,
+            'image_mobile_url' => $this->media->url($banner->image_mobile) ?? $banner->mobile_image_url,
             'thumbnail_url' => $this->media->url($banner->thumbnail),
+            // Backward-compatible aliases consumed by older Flutter builds.
+            'image' => $this->media->url($banner->image) ?? $banner->image_url,
+            'image_mobile' => $this->media->url($banner->image_mobile) ?? $banner->mobile_image_url,
+            'thumbnail' => $this->media->url($banner->thumbnail),
+            'alt_text' => $banner->alt_text,
             'target' => [
                 'type' => $banner->target_type,
                 'key' => $banner->target_key,
