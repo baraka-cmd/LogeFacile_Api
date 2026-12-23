@@ -3,6 +3,7 @@
 namespace App\Models\Marketing;
 
 use Illuminate\Database\Eloquent\Model;
+use App\Services\Media\MediaStorageService;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Banner extends Model
@@ -111,7 +112,7 @@ class Banner extends Model
     public function getImageUrlAttribute(): string
     {
         if ($this->image) {
-            return asset('storage/' . $this->image);
+            return app(MediaStorageService::class)->url($this->image) ?? asset('images/default-banner.png');
         }
         return asset('images/default-banner.png');
     }
@@ -124,7 +125,7 @@ class Banner extends Model
     public function getMobileImageUrlAttribute(): string
     {
         if ($this->image_mobile) {
-            return asset('storage/' . $this->image_mobile);
+            return app(MediaStorageService::class)->url($this->image_mobile) ?? $this->image_url;
         }
         return $this->image_url;
     }
