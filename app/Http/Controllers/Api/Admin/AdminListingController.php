@@ -27,7 +27,7 @@ class AdminListingController extends Controller
             'per_page' => ['nullable', 'integer', 'min:1', 'max:50'],
         ]);
 
-        $query = Listing::query()->with(['owner.profile', 'image']);
+        $query = Listing::query()->with(['owner.profile', 'image', 'images']);
 
         if (! empty($filters['search'])) {
             $search = trim($filters['search']);
@@ -93,7 +93,7 @@ class AdminListingController extends Controller
             'success' => true,
             'message' => 'Annonce récupérée.',
             'data' => new AdminListingResource(
-                $listing->load(['owner.profile', 'image']),
+                $listing->load(['owner.profile', 'image', 'images']),
             ),
         ]);
     }
