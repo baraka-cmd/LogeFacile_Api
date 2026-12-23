@@ -7,14 +7,16 @@ use App\Models\User;
 use App\Models\User\UserProfile;
 use App\Models\User\Role;
 use App\Models\Admin\AdminLog;
+use App\Services\Media\MediaStorageService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 
 class AdminUserController extends Controller
 {
+    public function __construct(private readonly MediaStorageService $media) {} 
+
     // ============================================
     // LISTE
     // ============================================
@@ -305,7 +307,7 @@ class AdminUserController extends Controller
             // 2. Upload de l'avatar (le stockage se fait APRÈS le profil)
             $avatarPath = null;
             if ($request->hasFile('avatar')) {
-                $avatarPath = $request->file('avatar')->store('avatars', 'public');
+                $avatarPath = $this->media->store($request->file('avatar'), 'avatars/'.$user->id);
                 // ❌ NE PAS faire $user->avatar = ...
                 // L'avatar est stocké UNIQUEMENT dans user_profiles
             }
@@ -345,6 +347,10 @@ class AdminUserController extends Controller
             ]);
 
             DB::commit();
+
+            if ($avatarPath && $oldAvatarPath && $oldAvatarPath !== $avatarPath) {
+                $this->media->delete($oldAvatarPath);
+            }
 
             // 5. Recharger
             $user->load(['roles', 'profile']);
@@ -467,14 +473,11 @@ class AdminUserController extends Controller
                 $user->password = Hash::make($validated['password']);
             }
 
-            // 2. Upload du nouvel avatar
-            // 2. Upload du nouvel avatar (stocké dans user_profiles)
+            // Upload the replacement first; keep the previous image until the DB commit succeeds.
+            $oldAvatarPath = $user->profile?->avatar;
             $avatarPath = null;
             if ($request->hasFile('avatar')) {
-                if ($user->profile?->avatar && Storage::disk('public')->exists($user->profile->avatar)) {
-                    Storage::disk('public')->delete($user->profile->avatar);
-                }
-                $avatarPath = $request->file('avatar')->store('avatars', 'public');
+                $avatarPath = $this->media->store($request->file('avatar'), 'avatars/'.$user->id);
             }
             $user->save();
             if ($user->wasChanged('is_active') && !$user->is_active) {
