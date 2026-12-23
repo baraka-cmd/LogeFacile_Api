@@ -54,7 +54,8 @@ class ListingReviewResource extends JsonResource
                 'owner_id' => $listing->owner_id,
             ] : null,
             'images' => $this->whenLoaded('images', fn () => $this->images->map(function ($image): array {
-                $media = app(MediaStorageService::class);\n                $available = $media->exists($image->image_path);
+                $media = app(MediaStorageService::class);
+                $available = $media->exists($image->image_path);
 
                 return [
                     'id' => $image->id,
