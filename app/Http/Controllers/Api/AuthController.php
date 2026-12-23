@@ -27,6 +27,7 @@ use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Storage;
 use App\Models\RefreshToken;
 use App\Services\Auth\SellerRegistrationService;
+use App\Services\Media\MediaStorageService;
 use Throwable;
 
 
@@ -515,12 +516,12 @@ class AuthController extends Controller
      * @param Request $request
      * @return \Illuminate\Http\JsonResponse
      */
-    public function uploadAvatar(UploadAvatarRequest $request)
+    public function uploadAvatar(UploadAvatarRequest $request, MediaStorageService $media)
 {
     try {
         $user = $request->user();
         $oldAvatar = $user->profile?->avatar;
-        $path = $request->file('avatar')->store('avatars', 'public');
+        $path = $media->store($request->file('avatar'), 'avatars/'.$user->id);
 
         try {
             if ($user->profile) {
@@ -529,12 +530,12 @@ class AuthController extends Controller
                 $user->profile()->create(['avatar' => $path]);
             }
         } catch (\Throwable $exception) {
-            Storage::disk('public')->delete($path);
+            $media->delete($path);
             throw $exception;
         }
 
         if ($oldAvatar && $oldAvatar !== $path) {
-            Storage::disk('public')->delete($oldAvatar);
+            $media->delete($oldAvatar);
         }
 
         // Recharger avec les relations
@@ -545,7 +546,7 @@ class AuthController extends Controller
             'message' => 'Photo de profil mise à jour',
             'data' => [
                 'user' => new UserResource($user),
-                'avatar_url' => asset('storage/' . $path),
+                'avatar_url' => $media->url($path),
             ],
         ], 200);
 
