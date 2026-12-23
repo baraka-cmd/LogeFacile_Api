@@ -48,7 +48,7 @@ class ListingReviewResource extends JsonResource
             'images' => $this->whenLoaded('images', fn () => $this->images
                 ->map(fn (ListingReviewImage $image) => [
                     'id' => $image->id,
-                    'url' => asset('storage/'.$image->image_path),
+                    'url' => app(MediaStorageService::class)->url($image->image_path),
                 ])
                 ->values()),
             'response' => $this->whenLoaded('response', fn () => $this->response ? [
