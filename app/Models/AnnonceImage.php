@@ -36,6 +36,6 @@ class AnnonceImage extends Model
 
     public function getUrlAttribute(): string
     {
-        return Storage::disk('public')->url($this->image_path);
+        return app(MediaStorageService::class)->url($this->image_path) ?? '';
     }
 }
