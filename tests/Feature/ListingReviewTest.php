@@ -186,9 +186,10 @@ class ListingReviewTest extends TestCase
         $response->assertCreated()->assertJsonCount(1, 'data.images');
         $this->assertDatabaseCount('listing_review_images', 1);
         $path = $response->json('data.images.0.url');
-        $this->assertStringContainsString('/storage/listing-reviews/', $path);
+        $reviewId = $response->json('data.id');
+        $this->assertStringContainsString('/storage/listing-reviews/'.$reviewId.'/', $path);
         Storage::disk('public')->assertExists(
-            'listing-reviews/'.basename(parse_url($path, PHP_URL_PATH)),
+            'listing-reviews/'.$reviewId.'/'.basename(parse_url($path, PHP_URL_PATH)),
         );
     }
 
