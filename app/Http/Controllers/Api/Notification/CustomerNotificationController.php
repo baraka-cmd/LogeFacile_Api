@@ -7,6 +7,7 @@ use App\Http\Resources\Api\NotificationResource;
 use App\Models\Support\Notification;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use App\Services\Media\MediaStorageService;
 
 class CustomerNotificationController extends Controller
 {
@@ -146,7 +147,7 @@ class CustomerNotificationController extends Controller
             'body' => $notification->body,
             'type' => $notification->type,
             'image_url' => $notification->image
-                ? asset('storage/' . $notification->image)
+                ? app(MediaStorageService::class)->url($notification->image)
                 : null,
             'target_type' => $notification->target_type,
             'target_id' => $notification->target_id,
