@@ -453,6 +453,7 @@ class AdminDashboardService
                     $row->id,
                     $row->published_at,
                     'listing',
+                    $row->image?->url,
                 );
             }
         }
