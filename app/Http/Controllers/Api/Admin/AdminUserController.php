@@ -31,21 +31,13 @@ class AdminUserController extends Controller
                 'per_page' => ['nullable', 'integer', 'min:1', 'max:50'],
                 'page' => ['nullable', 'integer', 'min:1'],
                 'search' => ['nullable', 'string', 'max:120'],
-                'role' => ['nullable', 'string', 'in:admin,admin_staff,seller,owner,client,tenant,delivery_driver'],
+                'role' => ['nullable', 'string', 'in:admin,admin_staff,owner,client,tenant'],
                 'status' => ['nullable', 'string', 'in:active,inactive,deactivated,suspended,banned'],
                 'sort_by' => ['nullable', 'string', 'in:created_at,name,email,last_login_at'],
                 'sort_direction' => ['nullable', 'string', 'in:asc,desc'],
             ]);
 
-            $query = User::with(['roles', 'profile'])
-                ->withCount([
-                    'orders as total_orders',
-                    'favorites as favorites_count',
-                    'reviews as reviews_count',
-                ])
-                ->withSum([
-                    'orders as total_spent' => fn ($orders) => $orders->where('payment_status', 'paid'),
-                ], 'total');
+            $query = $this->withLogeFacileActivityCounts(User::with(['roles', 'profile']));
 
             // Filtre recherche (nom ou email)
             if (!empty($filters['search'])) {
@@ -131,15 +123,7 @@ class AdminUserController extends Controller
     public function show($id)
     {
         try {
-            $user = User::with(['roles', 'profile', 'addresses'])
-                ->withCount([
-                    'orders as total_orders',
-                    'favorites as favorites_count',
-                    'reviews as reviews_count',
-                ])
-                ->withSum([
-                    'orders as total_spent' => fn ($orders) => $orders->where('payment_status', 'paid'),
-                ], 'total')
+            $user = $this->withLogeFacileActivityCounts(User::with(['roles', 'profile']))
                 ->find($id);
 
             if (!$user) {
@@ -213,15 +197,7 @@ class AdminUserController extends Controller
                 'limit' => ['nullable', 'integer', 'min:1', 'max:50'],
             ])['limit'] ?? 10;
 
-            $users = User::with(['roles', 'profile'])
-                ->withCount([
-                    'orders as total_orders',
-                    'favorites as favorites_count',
-                    'reviews as reviews_count',
-                ])
-                ->withSum([
-                    'orders as total_spent' => fn ($orders) => $orders->where('payment_status', 'paid'),
-                ], 'total')
+            $users = $this->withLogeFacileActivityCounts(User::with(['roles', 'profile']))
                 ->orderByDesc('created_at')
                 ->limit($limit)
                 ->get();
@@ -276,7 +252,7 @@ class AdminUserController extends Controller
                 'name' => 'required|string|max:255',
                 'email' => 'required|email|unique:users,email',
                 'password' => 'required|string|min:6|confirmed',
-                'role' => 'nullable|string|in:admin,admin_staff,seller,owner,client,tenant,delivery_driver',
+                'role' => 'nullable|string|in:admin,admin_staff,owner,client,tenant',
                 'phone' => 'nullable|string|max:20',
                 'country' => 'nullable|string|max:100',
                 'city' => 'nullable|string|max:100',
@@ -420,7 +396,7 @@ class AdminUserController extends Controller
                 'city' => 'nullable|string|max:100',
                 'address' => 'nullable|string|max:255',
                 'is_active' => 'sometimes|boolean',
-                'role' => 'nullable|string|in:admin,admin_staff,seller,owner,client,tenant,delivery_driver',
+                'role' => 'nullable|string|in:admin,admin_staff,owner,client,tenant',
                 'avatar' => 'nullable|image|mimes:jpeg,jpg,png,webp|max:5120',
             ]);
 
@@ -679,7 +655,7 @@ class AdminUserController extends Controller
 
             $this->assertCanManageAdminTarget($request->user(), $user);
             $validated = $request->validate([
-                'role' => 'required|string|in:admin,admin_staff,seller,owner,client,tenant,delivery_driver',
+                'role' => 'required|string|in:admin,admin_staff,owner,client,tenant',
             ]);
 
             if (in_array($validated['role'], ['admin', 'admin_staff'], true)) {
@@ -1082,11 +1058,9 @@ class AdminUserController extends Controller
             $admins = User::whereHas('roles', function ($q) {
                 $q->where('name', 'admin');
             })->count();
-            $sellers = User::whereHas('roles', function ($q) {
-                $q->where('name', 'seller');
-            })->count();
+            $owners = User::whereHas('roles', fn ($q) => $q->where('name', 'owner'))->count();
             $clients = User::whereHas('roles', function ($q) {
-                $q->where('name', 'client');
+                $q->whereIn('name', ['client', 'tenant']);
             })->count();
             $staff = User::whereHas('roles', function ($q) {
                 $q->where('name', 'admin_staff');
@@ -1103,8 +1077,9 @@ class AdminUserController extends Controller
                     'banned' => (int) $banned,
                     'admins' => (int) $admins,
                     'staff' => (int) $staff,
-                    'sellers' => (int) $sellers,
+                    'owners' => (int) $owners,
                     'clients' => (int) $clients,
+                    'tenants' => (int) User::whereHas('roles', fn ($q) => $q->where('name', 'tenant'))->count(),
                     'new_this_month' => User::where('created_at', '>=', now()->startOfMonth())->count(),
                 ],
             ], 200);
@@ -1129,12 +1104,11 @@ class AdminUserController extends Controller
                 'admin' => User::whereHas('roles', function ($q) {
                     $q->where('name', 'admin');
                 })->count(),
-                'seller' => User::whereHas('roles', function ($q) {
-                    $q->where('name', 'seller');
-                })->count(),
+                'owner' => User::whereHas('roles', fn ($q) => $q->where('name', 'owner'))->count(),
                 'client' => User::whereHas('roles', function ($q) {
-                    $q->where('name', 'client');
+                    $q->whereIn('name', ['client', 'tenant']);
                 })->count(),
+                'tenant' => User::whereHas('roles', fn ($q) => $q->where('name', 'tenant'))->count(),
                 'admin_staff' => User::whereHas('roles', function ($q) {
                     $q->where('name', 'admin_staff');
                 })->count(),
@@ -1164,16 +1138,21 @@ class AdminUserController extends Controller
     /**
  * Formater un utilisateur (version simple — pour la liste).
  */
-private function formatUser(User $user): array
+    private function formatUser(User $user): array
 {
     // Charger le profil si pas déjà chargé
     if (!$user->relationLoaded('profile')) {
         $user->load('profile');
     }
 
-    $ordersCount = $user->getAttribute('total_orders')
-        ?? $user->orders()->count();
-    $totalSpent = $user->getAttribute('total_spent') ?? 0;
+    $roles = $user->roles->pluck('name');
+    $listingsCount = (int) ($user->getAttribute('listings_count') ?? 0);
+    $favoritesCount = (int) ($user->getAttribute('listing_favorites_count') ?? 0);
+    $tenantReviewsCount = (int) ($user->getAttribute('listing_reviews_count') ?? 0);
+    $ownerReviewsCount = (int) ($user->getAttribute('owner_reviews_published_count') ?? 0);
+    $visitsRequestedCount = (int) ($user->getAttribute('visits_as_tenant_count') ?? 0);
+    $visitsReceivedCount = (int) ($user->getAttribute('visits_as_owner_count') ?? 0);
+    $supportTicketsCount = (int) ($user->getAttribute('support_tickets_count') ?? 0);
 
     return [
         'id' => $user->id,
@@ -1196,10 +1175,28 @@ private function formatUser(User $user): array
         'suspension_reason' => $user->suspension_reason,
         'ban_reason' => $user->ban_reason,
 
-        'total_orders' => (int) $ordersCount,
-        'total_spent' => (float) $totalSpent,
-        'favorites_count' => (int) ($user->getAttribute('favorites_count') ?? $user->favorites()->count()),
-        'reviews_count' => (int) ($user->getAttribute('reviews_count') ?? $user->reviews()->count()),
+        'profile_type' => $roles->contains(fn ($role) => in_array($role, ['admin', 'admin_staff'], true))
+            ? 'admin'
+            : ($roles->contains('owner') ? 'owner' : ($roles->contains(fn ($role) => in_array($role, ['tenant', 'client'], true)) ? 'tenant' : null)),
+        'listings_count' => $listingsCount,
+        'listing_favorites_count' => $favoritesCount,
+        'listing_reviews_count' => $tenantReviewsCount,
+        'visits_requested_count' => $visitsRequestedCount,
+        'visits_received_count' => $visitsReceivedCount,
+        'support_tickets_count' => $supportTicketsCount,
+        'activity' => [
+            'owner' => [
+                'listings_total' => $listingsCount,
+                'visits_received' => $visitsReceivedCount,
+                'reviews_published' => $ownerReviewsCount,
+            ],
+            'tenant' => [
+                'favorites_total' => $favoritesCount,
+                'visits_requested' => $visitsRequestedCount,
+                'reviews_published' => $tenantReviewsCount,
+            ],
+            'support_tickets_count' => $supportTicketsCount,
+        ],
 
         // ✅ CORRECTION : lire la vraie valeur depuis la DB
         'last_login_at' => $user->last_login_at
@@ -1224,28 +1221,24 @@ private function formatUser(User $user): array
     /**
  * Formater un utilisateur détaillé (avec profil et stats).
  */
-private function formatUserDetailed(User $user): array
+    private function formatUserDetailed(User $user): array
 {
     // Charger les relations
-    $user->load(['profile', 'roles', 'addresses']);
+    $user->load(['profile', 'roles']);
 
-    if (!array_key_exists('total_orders', $user->getAttributes())) {
+    if (!array_key_exists('listings_count', $user->getAttributes())) {
         $user->loadCount([
-            'orders as total_orders',
-            'favorites as favorites_count',
-            'reviews as reviews_count',
+            'listings',
+            'listingFavorites',
+            'listingReviews as listing_reviews_count' => fn ($query) => $query->where('status', 'published'),
+            'receivedListingReviews as owner_reviews_published_count' => fn ($query) => $query->where('status', 'published'),
+            'visitsAsTenant',
+            'visitsAsOwner',
+            'supportTickets',
         ]);
     }
-    if (!array_key_exists('total_spent', $user->getAttributes())) {
-        $user->loadSum([
-            'orders as total_spent' => fn ($orders) => $orders->where('payment_status', 'paid'),
-        ], 'total');
-    }
-    $lastOrder = $user->orders()->latest()->first();
 
     $data = $this->formatUser($user);
-
-    $data['last_order_at'] = $lastOrder?->created_at?->toIso8601String();
 
     // ✅ Profil détaillé
     if ($user->profile) {
@@ -1275,13 +1268,21 @@ private function formatUserDetailed(User $user): array
         $data['currency'] = $user->profile->currency ?? 'FCFA';
     }
 
-    // ✅ Adresses
-    if ($user->addresses) {
-        $data['addresses_count'] = $user->addresses->count();
-    }
-
     return $data;
 }
+
+    private function withLogeFacileActivityCounts($query)
+    {
+        return $query->withCount([
+            'listings',
+            'listingFavorites',
+            'listingReviews as listing_reviews_count' => fn ($reviews) => $reviews->where('status', 'published'),
+            'receivedListingReviews as owner_reviews_published_count' => fn ($reviews) => $reviews->where('status', 'published'),
+            'visitsAsTenant',
+            'visitsAsOwner',
+            'supportTickets',
+        ]);
+    }
 
     
 

@@ -14,10 +14,6 @@ API Laravel de la plateforme LogeFacile : mise en relation entre propriétaires 
 
 Les montants, statuts, autorisations et transitions métier sont contrôlés côté serveur. Les identifiants de propriétaire proviennent de l'utilisateur authentifié, jamais d'une valeur fournie par le client.
 
-## Isolement des anciens modules SHOPPRO
-
-Les anciennes routes de commerce (produits, commandes, vendeurs, boutiques, paiements, stocks, promotions, retours et livreurs) sont désactivées par défaut. La configuration `LOGEFACILE_LEGACY_COMMERCE_ENABLED=false` doit rester ainsi pour LogeFacile. Ne l'activez pas pour un déploiement normal.
-
 ## Prérequis
 
 - PHP et extensions requises par Laravel 13.
@@ -40,7 +36,7 @@ Configurez la base dans `.env`. Exemple pour XAMPP/MariaDB :
 ```dotenv
 APP_ENV=local
 APP_DEBUG=true
-APP_URL=http://127.0.0.1:8002
+APP_URL=http://127.0.0.1:8000
 
 DB_CONNECTION=mysql
 DB_HOST=127.0.0.1
@@ -56,10 +52,10 @@ Créez d'abord la base `logefacile` dans MariaDB, puis :
 php artisan migrate
 php artisan storage:link
 php artisan db:seed
-php artisan serve --host=0.0.0.0 --port=8002
+php artisan serve --host=0.0.0.0 --port=8000
 ```
 
-L'API est alors disponible sous `http://127.0.0.1:8002/api/v1`.
+L'API est alors disponible sous `http://127.0.0.1:8000/api/v1`.
 
 Le seeder principal charge les rôles/permissions, les référentiels, les FAQ, les documents légaux et un jeu de démonstration propriétaire/locataire. Il refuse volontairement de s'exécuter hors de l'environnement `local`.
 
@@ -97,13 +93,13 @@ Les tests couvrent notamment l'isolation entre utilisateurs, les autorisations p
 
 ## Configuration mobile
 
-Le client Flutter utilise le port local **8002** par défaut. Pour un émulateur Android, démarrez l'application mobile avec :
+Le serveur Laravel local écoute sur le port **8000**. Pour un émulateur Android, démarrez l'application mobile avec :
 
 ```powershell
-flutter run --dart-define=LOGEFACILE_API_BASE_URL=http://10.0.2.2:8002/api/v1
+flutter run --dart-define=LOGEFACILE_API_BASE_URL=http://10.0.2.2:8000/api/v1
 ```
 
-Pour un téléphone Android physique connecté en USB, utilisez `adb reverse tcp:8002 tcp:8002` et l'URL `http://127.0.0.1:8002/api/v1`. Pour un réseau Wi-Fi, démarrez Laravel avec `--host=0.0.0.0` et utilisez l'adresse IPv4 du PC.
+Pour un téléphone Android physique connecté en USB, utilisez `adb reverse tcp:8001 tcp:8000` et l'URL `http://127.0.0.1:8001/api/v1`. Pour un réseau Wi-Fi, démarrez Laravel avec `--host=0.0.0.0` et utilisez l'adresse IPv4 du PC sur le port 8000.
 
 ## Sécurité et données
 

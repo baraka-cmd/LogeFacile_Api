@@ -3,7 +3,6 @@
 namespace App\Models\Support;
 
 use App\Models\User;
-use App\Models\Order\Order;
 use App\Models\Listing;
 use App\Models\Visit;
 use Illuminate\Database\Eloquent\Model;
@@ -101,14 +100,6 @@ class SupportTicket extends Model
     public function assignedAgent(): BelongsTo
     {
         return $this->belongsTo(User::class, 'assigned_to');
-    }
-
-    /**
-     * La commande liée au ticket (optionnelle).
-     */
-    public function order(): BelongsTo
-    {
-        return $this->belongsTo(Order::class);
     }
 
     public function listing(): BelongsTo

@@ -17,7 +17,7 @@ class ProfileSummaryService
      */
     public function summarize(User $user): array
     {
-        if ($user->isOwner() || $user->isSeller()) {
+        if ($user->isOwner()) {
             return [
                 'role' => 'owner',
                 'activity' => [

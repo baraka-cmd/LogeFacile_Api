@@ -6,6 +6,7 @@ use App\Models\AnnonceImage;
 use App\Models\Listing;
 use App\Models\ListingFavorite;
 use App\Models\Marketing\Banner;
+use App\Models\OwnerVerification\OwnerVerificationCase;
 use App\Models\User;
 use App\Models\User\Role;
 use App\Models\User\UserProfile;
@@ -184,8 +185,6 @@ class LogeFacileDemoSeeder extends Seeder
         }
 
         DB::transaction(function (): void {
-            $this->disableLegacyRetailCatalog();
-
             $ownerRole = Role::where('name', 'owner')->firstOrFail();
             $tenantRole = Role::where('name', 'tenant')->firstOrFail();
 
@@ -195,6 +194,22 @@ class LogeFacileDemoSeeder extends Seeder
                 ['name' => 'Propriétaire démo 3', 'email' => 'proprietaire3@logefacile.test', 'phone' => '+243000000103'],
                 ['name' => 'Propriétaire démo 4', 'email' => 'proprietaire4@logefacile.test', 'phone' => '+243000000104'],
             ])->map(fn (array $data): User => $this->demoUser($data, $ownerRole));
+
+            foreach ($owners as $owner) {
+                OwnerVerificationCase::query()->firstOrCreate(
+                    ['reference' => 'OV-LOGEFACILE-DEMO-'.$owner->id],
+                    [
+                        'owner_id' => $owner->id,
+                        'representation_type' => 'owner',
+                        'status' => 'approved',
+                        'identity_status' => 'verified',
+                        'authority_status' => 'verified',
+                        'submitted_at' => now(),
+                        'decided_at' => now(),
+                        'decision_reason' => 'Compte de démonstration local LogeFacile.',
+                    ],
+                );
+            }
 
             $tenants = collect([
                 ['name' => 'Locataire démo 1', 'email' => 'locataire1@logefacile.test', 'phone' => '+243000000201'],
@@ -342,10 +357,4 @@ class LogeFacileDemoSeeder extends Seeder
         }
     }
 
-    private function disableLegacyRetailCatalog(): void
-    {
-        DB::table('products')->update(['is_active' => false]);
-        DB::table('categories')->update(['is_active' => false]);
-        DB::table('brands')->update(['is_active' => false]);
-    }
 }

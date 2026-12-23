@@ -17,7 +17,7 @@ class FaqAudienceResolver
             $audiences[] = 'tenant';
         }
 
-        if ($user?->isOwner() || $user?->isSeller()) {
+        if ($user?->isOwner()) {
             $audiences[] = 'owner';
         }
 

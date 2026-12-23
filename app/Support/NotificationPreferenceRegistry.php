@@ -23,7 +23,7 @@ final class NotificationPreferenceRegistry
             $keys = [...$keys, 'favorite_availability', 'visit_updates', 'messages'];
         }
 
-        if ($user->isOwner() || $user->isSeller()) {
+        if ($user->isOwner()) {
             $keys = [...$keys, 'listing_updates', 'visit_requests', 'visit_updates', 'messages'];
         }
 

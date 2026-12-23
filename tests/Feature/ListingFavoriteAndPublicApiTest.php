@@ -165,6 +165,59 @@ class ListingFavoriteAndPublicApiTest extends TestCase
             ->assertJsonPath('pagination.has_more', false);
     }
 
+    public function test_public_housing_categories_return_backend_slugs_and_visible_counts(): void
+    {
+        Listing::create([
+            'owner_id' => $this->owner->id,
+            'title' => 'Appartement publié',
+            'property_type' => 'apartment',
+            'neighborhood' => 'Katindo',
+            'monthly_rent' => 180,
+            'currency' => 'USD',
+            'bedrooms' => 2,
+            'description' => 'Appartement visible dans le catalogue.',
+            'status' => 'published',
+            'availability_status' => 'available',
+        ]);
+        Listing::create([
+            'owner_id' => $this->owner->id,
+            'title' => 'Maison publiée',
+            'property_type' => 'house',
+            'neighborhood' => 'Himbi',
+            'monthly_rent' => 250,
+            'currency' => 'USD',
+            'bedrooms' => 3,
+            'description' => 'Maison visible dans le catalogue.',
+            'status' => 'published',
+            'availability_status' => 'available',
+        ]);
+        Listing::create([
+            'owner_id' => $this->owner->id,
+            'title' => 'Studio brouillon',
+            'property_type' => 'studio',
+            'neighborhood' => 'Mabanga',
+            'monthly_rent' => 120,
+            'currency' => 'USD',
+            'bedrooms' => 1,
+            'description' => 'Annonce non publiée.',
+            'status' => 'draft',
+        ]);
+
+        $this->getJson('/api/v1/annonces/categories')
+            ->assertOk()
+            ->assertJsonPath('data.0.slug', 'all')
+            ->assertJsonPath('data.0.listings_count', 2)
+            ->assertJsonPath('data.1.slug', 'apartment')
+            ->assertJsonPath('data.1.name', 'Appartement')
+            ->assertJsonPath('data.1.listings_count', 1)
+            ->assertJsonPath('data.2.slug', 'house')
+            ->assertJsonPath('data.2.listings_count', 1)
+            ->assertJsonPath('data.3.slug', 'studio')
+            ->assertJsonPath('data.3.listings_count', 0)
+            ->assertJsonPath('data.4.slug', 'villa')
+            ->assertJsonPath('data.4.listings_count', 0);
+    }
+
     public function test_public_owners_group_visible_homes_and_hide_owners_without_available_listings(): void
     {
         $ownerRole = Role::firstOrCreate(

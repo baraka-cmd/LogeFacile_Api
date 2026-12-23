@@ -32,6 +32,9 @@ class OwnerDashboardVisitResource extends JsonResource
                 'id' => $listing->id,
                 'title' => $listing->title,
                 'neighborhood' => $listing->neighborhood,
+                'photo_url' => $listing->relationLoaded('image')
+                    ? $listing->image?->url
+                    : null,
             ] : null,
             'tenant' => $tenant ? [
                 'name' => $tenantProfile?->full_name ?: $tenant->name,

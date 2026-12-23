@@ -42,8 +42,6 @@ class UserProfile extends Model
         'newsletter_subscribed',
         'sms_notifications',
         'push_notifications',
-        'total_orders',
-        'total_spent',
         'owner_onboarding_dismissed_at',
     ];
 
@@ -65,8 +63,6 @@ class UserProfile extends Model
         'sms_notifications' => 'boolean',
         'push_notifications' => 'boolean',
         'contact_phone_visible' => 'boolean',
-        'total_orders' => 'integer',
-        'total_spent' => 'float',
         'owner_onboarding_dismissed_at' => 'datetime',
     ];
 

@@ -294,7 +294,7 @@ class BannerController extends Controller
         if (!$user || !$user->canAccessApplication()) {
             return ['all'];
         }
-        if ($user->isOwner() || $user->isSeller()) {
+        if ($user->isOwner()) {
             return ['all', 'owner'];
         }
         if ($user->isTenant()) {

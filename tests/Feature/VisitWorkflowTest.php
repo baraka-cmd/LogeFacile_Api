@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Listing;
+use App\Models\AnnonceImage;
 use App\Models\OwnerVerification\OwnerVerificationCase;
 use App\Models\User;
 use App\Models\User\Role;
@@ -10,6 +11,7 @@ use App\Models\Visit;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -148,6 +150,16 @@ class VisitWorkflowTest extends TestCase
 
     public function test_visit_lists_and_details_are_scoped_to_the_participants(): void
     {
+        Storage::fake('public');
+        $photoPath = 'annonces/test/maison-visite.jpg';
+        Storage::disk('public')->put($photoPath, 'demo-image-content');
+        AnnonceImage::create([
+            'annonce_id' => $this->listing->id,
+            'position' => 0,
+            'image_path' => $photoPath,
+            'mime_type' => 'image/jpeg',
+            'file_size' => Storage::disk('public')->size($photoPath),
+        ]);
         $visit = $this->requestVisit(now()->addDays(4));
 
         Sanctum::actingAs($this->otherTenant);
@@ -156,10 +168,12 @@ class VisitWorkflowTest extends TestCase
         Sanctum::actingAs($this->owner);
         $this->getJson('/api/v1/owner/visits')
             ->assertOk()
-            ->assertJsonCount(1, 'data');
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.listing.photo_url', Storage::disk('public')->url($photoPath));
         $this->getJson("/api/v1/owner/visits/{$visit->id}")
             ->assertOk()
-            ->assertJsonPath('data.tenant.name', 'Aline Mubenga');
+            ->assertJsonPath('data.tenant.name', 'Aline Mubenga')
+            ->assertJsonPath('data.listing.photo_url', Storage::disk('public')->url($photoPath));
     }
 
     public function test_both_participants_must_accept_a_proposed_new_time(): void

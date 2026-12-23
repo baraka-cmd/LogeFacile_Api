@@ -9,13 +9,6 @@ use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 
 // Models
-use App\Models\User;
-use App\Models\Catalog\Product;
-use App\Models\Catalog\Stock;
-use App\Models\Order\Order;
-use App\Models\Marketing\Promotion;
-use App\Models\Review\Review;
-use App\Models\Seller\SellerPayout;
 use App\Models\Listing;
 use App\Models\Support\Notification;
 use App\Models\Support\NotificationCampaign;
@@ -26,15 +19,8 @@ use App\Models\ListingReview;
 use App\Models\OwnerVerification\OwnerVerificationCase;
 use App\Models\OwnerVerification\OwnerVerificationDocument;
 use App\Models\Conversation;
-use App\Models\Order\OrderItem;
 
 // Policies
-use App\Policies\ProductPolicy;
-use App\Policies\StockPolicy;
-use App\Policies\OrderPolicy;
-use App\Policies\PromotionPolicy;
-use App\Policies\ReviewPolicy;
-use App\Policies\PayoutPolicy;
 use App\Policies\ListingPolicy;
 use App\Policies\NotificationPolicy;
 use App\Policies\NotificationCampaignPolicy;
@@ -44,12 +30,11 @@ use App\Policies\VisitDisputePolicy;
 use App\Policies\ListingReviewPolicy;
 use App\Policies\OwnerVerificationCasePolicy;
 use App\Policies\OwnerVerificationDocumentPolicy;
+use App\Models\Backup;
+use App\Policies\BackupPolicy;
 use App\Policies\ConversationPolicy;
 
 // Observers
-use App\Observers\UserObserver;
-use App\Observers\OrderItemObserver;
-use App\Observers\StockObserver;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -90,12 +75,6 @@ class AppServiceProvider extends ServiceProvider
         // ============================================
         // POLICIES
         // ============================================
-        Gate::policy(Product::class,       ProductPolicy::class);
-        Gate::policy(Order::class,         OrderPolicy::class);
-        Gate::policy(Review::class,        ReviewPolicy::class);
-        Gate::policy(Stock::class,         StockPolicy::class);
-        Gate::policy(Promotion::class,     PromotionPolicy::class);
-        Gate::policy(SellerPayout::class,  PayoutPolicy::class);
         Gate::policy(Listing::class,       ListingPolicy::class);
         Gate::policy(Visit::class,         VisitPolicy::class);
         Gate::policy(VisitDispute::class,  VisitDisputePolicy::class);
@@ -106,14 +85,7 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(SupportTicket::class, SupportTicketPolicy::class);
         Gate::policy(OwnerVerificationCase::class, OwnerVerificationCasePolicy::class);
         Gate::policy(OwnerVerificationDocument::class, OwnerVerificationDocumentPolicy::class);
+        Gate::policy(Backup::class, BackupPolicy::class);
 
-        // ============================================
-        // OBSERVERS
-        // ============================================
-        User::observe(UserObserver::class);
-
-        // Dans la méthode boot(), à côté de User::observe(UserObserver::class)
-        OrderItem::observe(OrderItemObserver::class);
-        Stock::observe(StockObserver::class);
     }
 }

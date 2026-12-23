@@ -15,21 +15,11 @@ class RolesAndPermissionsSeeder extends Seeder
     {
         // 📊 Créer les permissions de base
         $permissions = [
-            // Produits
-            ['name' => 'create-product', 'display_name' => 'Créer un produit', 'group' => 'products', 'action' => 'create'],
-            ['name' => 'read-product', 'display_name' => 'Lire un produit', 'group' => 'products', 'action' => 'read'],
-            ['name' => 'update-product', 'display_name' => 'Modifier un produit', 'group' => 'products', 'action' => 'update'],
-            ['name' => 'delete-product', 'display_name' => 'Supprimer un produit', 'group' => 'products', 'action' => 'delete'],
             ['name' => 'create-listing', 'display_name' => 'Créer une annonce immobilière', 'group' => 'listings', 'action' => 'create'],
             ['name' => 'read-listing', 'display_name' => 'Lire une annonce immobilière', 'group' => 'listings', 'action' => 'read'],
             ['name' => 'update-listing', 'display_name' => 'Modifier une annonce immobilière', 'group' => 'listings', 'action' => 'update'],
             ['name' => 'delete-listing', 'display_name' => 'Supprimer une annonce immobilière', 'group' => 'listings', 'action' => 'delete'],
             
-            // Commandes
-            ['name' => 'create-order', 'display_name' => 'Créer une commande', 'group' => 'orders', 'action' => 'create'],
-            ['name' => 'read-order', 'display_name' => 'Lire une commande', 'group' => 'orders', 'action' => 'read'],
-            ['name' => 'update-order', 'display_name' => 'Modifier une commande', 'group' => 'orders', 'action' => 'update'],
-            ['name' => 'delete-order', 'display_name' => 'Supprimer une commande', 'group' => 'orders', 'action' => 'delete'],
             
             // Utilisateurs
             ['name' => 'create-user', 'display_name' => 'Créer un utilisateur', 'group' => 'users', 'action' => 'create'],
@@ -37,16 +27,7 @@ class RolesAndPermissionsSeeder extends Seeder
             ['name' => 'update-user', 'display_name' => 'Modifier un utilisateur', 'group' => 'users', 'action' => 'update'],
             ['name' => 'delete-user', 'display_name' => 'Supprimer un utilisateur', 'group' => 'users', 'action' => 'delete'],
             
-            // Catégories
-            ['name' => 'create-category', 'display_name' => 'Créer une catégorie', 'group' => 'categories', 'action' => 'create'],
-            ['name' => 'read-category', 'display_name' => 'Lire une catégorie', 'group' => 'categories', 'action' => 'read'],
-            ['name' => 'update-category', 'display_name' => 'Modifier une catégorie', 'group' => 'categories', 'action' => 'update'],
-            ['name' => 'delete-category', 'display_name' => 'Supprimer une catégorie', 'group' => 'categories', 'action' => 'delete'],
             
-            // Paiements
-            ['name' => 'create-payment', 'display_name' => 'Créer un paiement', 'group' => 'payments', 'action' => 'create'],
-            ['name' => 'read-payment', 'display_name' => 'Lire un paiement', 'group' => 'payments', 'action' => 'read'],
-            ['name' => 'update-payment', 'display_name' => 'Modifier un paiement', 'group' => 'payments', 'action' => 'update'],
             
             // Avis
             ['name' => 'moderate-review', 'display_name' => 'Modérer un avis', 'group' => 'reviews', 'action' => 'manage'],
@@ -55,18 +36,6 @@ class RolesAndPermissionsSeeder extends Seeder
             ['name' => 'manage-settings', 'display_name' => 'Gérer les paramètres', 'group' => 'settings', 'action' => 'manage'],
 
             // Administration marketplace
-            ['name' => 'admin.sellers.view', 'display_name' => 'Voir les vendeurs', 'group' => 'sellers', 'action' => 'read'],
-            ['name' => 'admin.sellers.update', 'display_name' => 'Modifier les boutiques', 'group' => 'sellers', 'action' => 'update'],
-            ['name' => 'admin.sellers.suspend', 'display_name' => 'Suspendre une boutique', 'group' => 'sellers', 'action' => 'suspend'],
-            ['name' => 'admin.sellers.activate', 'display_name' => 'Activer une boutique', 'group' => 'sellers', 'action' => 'activate'],
-            ['name' => 'admin.sellers.feature', 'display_name' => 'Mettre une boutique en avant', 'group' => 'sellers', 'action' => 'feature'],
-            ['name' => 'admin.sellers.finance', 'display_name' => 'Consulter les finances vendeur', 'group' => 'sellers', 'action' => 'finance'],
-            ['name' => 'admin.sellers.history', 'display_name' => 'Consulter l’historique vendeur', 'group' => 'sellers', 'action' => 'history'],
-            ['name' => 'admin.kyc.view', 'display_name' => 'Consulter les dossiers KYC', 'group' => 'kyc', 'action' => 'read'],
-            ['name' => 'admin.kyc.review', 'display_name' => 'Examiner les dossiers KYC', 'group' => 'kyc', 'action' => 'review'],
-            ['name' => 'admin.kyc.approve', 'display_name' => 'Valider les dossiers KYC', 'group' => 'kyc', 'action' => 'approve'],
-            ['name' => 'admin.kyc.reject', 'display_name' => 'Refuser les dossiers KYC', 'group' => 'kyc', 'action' => 'reject'],
-            ['name' => 'admin.kyc.view_sensitive', 'display_name' => 'Consulter les données KYC sensibles', 'group' => 'kyc', 'action' => 'view_sensitive'],
             ['name' => 'admin.owners.view', 'display_name' => 'Consulter les propriétaires', 'group' => 'owners', 'action' => 'read'],
             ['name' => 'admin.owners.verification.view', 'display_name' => 'Consulter les dossiers de vérification immobilière', 'group' => 'owner_verification', 'action' => 'read'],
             ['name' => 'admin.owners.verification.history.view', 'display_name' => 'Consulter l’historique des vérifications immobilières', 'group' => 'owner_verification', 'action' => 'history'],
@@ -88,8 +57,6 @@ class RolesAndPermissionsSeeder extends Seeder
             ['name' => 'admin.users.manage_roles', 'display_name' => 'Gérer les rôles utilisateurs', 'group' => 'users', 'action' => 'manage_roles'],
             ['name' => 'admin.users.manage_permissions', 'display_name' => 'Gérer les permissions du personnel', 'group' => 'users', 'action' => 'manage_permissions'],
             ['name' => 'admin.audit.view', 'display_name' => 'Consulter les audits administratifs', 'group' => 'audit', 'action' => 'read'],
-            ['name' => 'admin.products.view', 'display_name' => 'Consulter le catalogue produits', 'group' => 'products', 'action' => 'read'],
-            ['name' => 'admin.products.manage', 'display_name' => 'Gérer les produits', 'group' => 'products', 'action' => 'manage'],
             ['name' => 'admin.listings.view', 'display_name' => 'Consulter les annonces immobilières', 'group' => 'listings', 'action' => 'read'],
             ['name' => 'admin.listings.manage', 'display_name' => 'Modérer les annonces immobilières', 'group' => 'listings', 'action' => 'manage'],
             ['name' => 'admin.listings.view_details', 'display_name' => 'Consulter les détails administratifs des annonces', 'group' => 'listings', 'action' => 'view_details'],
@@ -128,12 +95,13 @@ class RolesAndPermissionsSeeder extends Seeder
             ['name' => 'admin.notifications.broadcast', 'display_name' => 'Diffuser des notifications massives', 'group' => 'notifications', 'action' => 'broadcast'],
             ['name' => 'admin.banners.view', 'display_name' => 'Consulter les bannières', 'group' => 'banners', 'action' => 'read'],
             ['name' => 'admin.banners.manage', 'display_name' => 'Gérer les bannières', 'group' => 'banners', 'action' => 'manage'],
-            ['name' => 'admin.catalog.view', 'display_name' => 'Consulter catégories et marques', 'group' => 'catalog', 'action' => 'read'],
-            ['name' => 'admin.catalog.manage', 'display_name' => 'Gérer catégories et marques', 'group' => 'catalog', 'action' => 'manage'],
-            ['name' => 'admin.orders.view', 'display_name' => 'Consulter les commandes marketplace', 'group' => 'orders', 'action' => 'read'],
-            ['name' => 'admin.orders.manage', 'display_name' => 'Gérer les commandes marketplace', 'group' => 'orders', 'action' => 'manage'],
-            ['name' => 'admin.stocks.view', 'display_name' => 'Consulter les stocks marketplace', 'group' => 'stocks', 'action' => 'read'],
-            ['name' => 'admin.stocks.adjust', 'display_name' => 'Ajuster les stocks marketplace', 'group' => 'stocks', 'action' => 'adjust'],
+            ['name' => 'admin.backups.view', 'display_name' => 'Consulter les sauvegardes', 'group' => 'backups', 'action' => 'read'],
+            ['name' => 'admin.backups.create', 'display_name' => 'Créer une sauvegarde', 'group' => 'backups', 'action' => 'create'],
+            ['name' => 'admin.backups.download', 'display_name' => 'Télécharger une sauvegarde', 'group' => 'backups', 'action' => 'download'],
+            ['name' => 'admin.backups.verify', 'display_name' => 'Vérifier une sauvegarde', 'group' => 'backups', 'action' => 'verify'],
+            ['name' => 'admin.backups.delete', 'display_name' => 'Supprimer une sauvegarde', 'group' => 'backups', 'action' => 'delete'],
+            ['name' => 'admin.backups.restore', 'display_name' => 'Tester une restauration isolée', 'group' => 'backups', 'action' => 'restore'],
+            ['name' => 'admin.backups.manage_schedule', 'display_name' => 'Gérer la planification des sauvegardes', 'group' => 'backups', 'action' => 'manage_schedule'],
         ];
 
         foreach ($permissions as $permission) {
@@ -160,23 +128,9 @@ class RolesAndPermissionsSeeder extends Seeder
                 'is_system' => true,
             ],
             [
-                'name' => 'seller',
-                'display_name' => 'Vendeur',
-                'description' => 'Gère ses propres produits et commandes',
-                'level' => 50,
-                'is_system' => false,
-            ],
-            [
-                'name' => 'delivery_driver',
-                'display_name' => 'Livreur',
-                'description' => 'Met à jour les livraisons qui lui sont affectées',
-                'level' => 30,
-                'is_system' => true,
-            ],
-            [
                 'name' => 'client',
                 'display_name' => 'Client',
-                'description' => 'Achète des produits',
+                'description' => 'Accès locataire historique conservé pour les comptes existants',
                 'level' => 10,
                 'is_system' => true,
             ],
@@ -205,13 +159,6 @@ class RolesAndPermissionsSeeder extends Seeder
             // Attribuer les permissions selon le rôle
             if ($role->name === 'admin') {
                 $role->givePermissionTo(Permission::all()->pluck('name')->toArray());
-            } elseif ($role->name === 'seller') {
-                $role->givePermissionTo([
-                    'create-product', 'read-product', 'update-product',
-                    'create-order', 'read-order', 'update-order',
-                    'read-user',
-                    'create-payment', 'read-payment',
-                ]);
             } elseif ($role->name === 'client') {
                 $role->givePermissionTo([
                     'read-listing',

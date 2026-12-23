@@ -19,10 +19,10 @@ class MessagingConversationDemoSeeder extends Seeder
     {
         $this->ensureLocalDatabase();
 
-        $owner = $this->activeUserWithRole('vendeur@shoppro.com', 'owner');
-        $tenant = $this->activeUserWithRole('jean@example.com', 'tenant');
-        $otherTenant = $this->activeUserWithRole('marie@example.com', 'tenant');
-        $otherOwner = $this->activeUserWithRole('proprietaire1@logefacile.test', 'owner');
+        $owner = $this->activeUserWithRole('proprietaire1@logefacile.test', 'owner');
+        $tenant = $this->activeUserWithRole('locataire1@logefacile.test', 'tenant');
+        $otherTenant = $this->activeUserWithRole('locataire2@logefacile.test', 'tenant');
+        $otherOwner = $this->activeUserWithRole('proprietaire2@logefacile.test', 'owner');
 
         $this->seedConversation(
             tenant: $tenant,

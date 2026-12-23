@@ -8,11 +8,13 @@
     "require": {
         "php": "^8.3",
         "barryvdh/laravel-dompdf": "^3.1",
+        "google/auth": "^1.56",
         "intervention/image": "^4.2",
         "laravel/framework": "^13.17",
         "laravel/sanctum": "^4.0",
         "laravel/tinker": "^3.0",
-        "maatwebsite/excel": "^4.0"
+        "maatwebsite/excel": "^4.0",
+        "phpseclib/phpseclib": "^3.0.36"
     },
     "require-dev": {
         "fakerphp/faker": "^1.23",

@@ -145,7 +145,7 @@ class AdminAuditController extends Controller
                 ]));
             }
             fclose($output);
-        }, 'shoppro-admin-audit.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+        }, 'logefacile-admin-audit.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
     private function validatedFilters(Request $request): array

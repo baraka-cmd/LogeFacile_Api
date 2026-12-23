@@ -352,7 +352,7 @@ class ListingReviewService
     private function assertTenantCanReview(User $tenant): void
     {
         abort_unless(
-            $tenant->isTenant() && ! $tenant->isOwner() && ! $tenant->isSeller(),
+            $tenant->isTenant() && ! $tenant->isOwner() && ! $tenant->hasRole('seller'),
             403,
             'La publication des avis est réservée aux locataires.',
         );

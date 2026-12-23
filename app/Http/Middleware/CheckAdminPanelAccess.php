@@ -91,6 +91,28 @@ class CheckAdminPanelAccess
     {
         $path = trim($path, '/');
 
+        if (preg_match('#^backup-restorations/[a-f0-9-]{36}$#i', $path) && $method === 'GET') {
+            return ['admin.backups.view'];
+        }
+        if ($path === 'backups/schedule') {
+            return [$method === 'PUT' ? 'admin.backups.manage_schedule' : 'admin.backups.view'];
+        }
+        if (preg_match('#^backups/[a-f0-9-]{36}$#i', $path) && $method === 'DELETE') {
+            return ['admin.backups.delete'];
+        }
+        if ($path === 'backups/stats' || $path === 'backups' || preg_match('#^backups/[a-f0-9-]{36}$#i', $path)) {
+            if ($path === 'backups' && $method === 'POST') return ['admin.backups.create'];
+            return $method === 'GET' ? ['admin.backups.view'] : [];
+        }
+        if (preg_match('#^backups/[a-f0-9-]{36}/download$#i', $path) && $method === 'GET') {
+            return ['admin.backups.download'];
+        }
+        if (preg_match('#^backups/[a-f0-9-]{36}/verify$#i', $path) && $method === 'POST') {
+            return ['admin.backups.verify'];
+        }
+        if (preg_match('#^backups/[a-f0-9-]{36}/restore$#i', $path) && $method === 'POST') {
+            return ['admin.backups.restore'];
+        }
         if (preg_match('#^visits/\\d+/history$#', $path)) {
             return ['admin.visits.view_history'];
         }
@@ -365,54 +387,6 @@ class CheckAdminPanelAccess
     {
         $path = trim($path, '/');
 
-        if (preg_match('#^listing-review-reports(?:/.*)?$#', $path)) {
-            return 'admin.reviews.moderate';
-        }
-
-        if (preg_match('#^sellers(?:/[^/]+)?$#', $path) && $method === 'GET') {
-            return 'admin.sellers.view';
-        }
-        if (preg_match('#^sellers/[^/]+/history$#', $path) && $method === 'GET') {
-            return 'admin.sellers.history';
-        }
-        if (preg_match('#^sellers/[^/]+$#', $path) && in_array($method, ['PUT', 'PATCH'], true)) {
-            return 'admin.sellers.update';
-        }
-        if (preg_match('#^sellers/[^/]+/(?:suspend|deactivate)$#', $path)) {
-            return 'admin.sellers.suspend';
-        }
-        if (preg_match('#^sellers/[^/]+/(?:unsuspend|activate)$#', $path)) {
-            return 'admin.sellers.activate';
-        }
-        if (preg_match('#^sellers/[^/]+/feature$#', $path)) {
-            return 'admin.sellers.feature';
-        }
-
-        if (preg_match('#^kyc(?:/stats)?$#', $path) && $method === 'GET') {
-            return 'admin.kyc.view';
-        }
-        if (preg_match('#^kyc/[^/]+(?:/history)?$#', $path) && $method === 'GET') {
-            return 'admin.kyc.view';
-        }
-        if (preg_match('#^kyc/[^/]+/documents/[^/]+$#', $path) && $method === 'GET') {
-            return 'admin.kyc.view_sensitive';
-        }
-        if (preg_match('#^kyc/[^/]+/identity-number$#', $path) && $method === 'GET') {
-            return 'admin.kyc.view_sensitive';
-        }
-        if (preg_match('#^kyc/[^/]+/claim$#', $path)) {
-            return 'admin.kyc.review';
-        }
-        if (preg_match('#^kyc/[^/]+/request-correction$#', $path)) {
-            return 'admin.kyc.review';
-        }
-        if (preg_match('#^kyc/[^/]+/approve$#', $path)) {
-            return 'admin.kyc.approve';
-        }
-        if (preg_match('#^kyc/[^/]+/reject$#', $path)) {
-            return 'admin.kyc.reject';
-        }
-
         if (preg_match('#^access/(?:permissions|staff-role)$#', $path) && $method === 'GET') {
             return 'admin.users.manage_permissions';
         }
@@ -456,19 +430,6 @@ class CheckAdminPanelAccess
         if (preg_match('#^users/[^/]+$#', $path) && in_array($method, ['PUT', 'PATCH'], true)) {
             return 'admin.users.update';
         }
-        if (preg_match('#^products(?:/[^/]+(?:/(?:history|images(?:/[^/]+)?|restore))?)?$#', $path)) {
-            return in_array($method, ['GET', 'HEAD'], true) ? 'admin.products.view' : 'admin.products.manage';
-        }
-        if (preg_match('#^(?:categories|brands)(?:/[^/]+)?$#', $path)) {
-            return in_array($method, ['GET', 'HEAD'], true) ? 'admin.catalog.view' : 'admin.catalog.manage';
-        }
-        if (preg_match('#^orders(?:/.*)?$#', $path)) {
-            return in_array($method, ['GET', 'HEAD'], true) ? 'admin.orders.view' : 'admin.orders.manage';
-        }
-        if (preg_match('#^stocks(?:/.*)?$#', $path)) {
-            return in_array($method, ['GET', 'HEAD'], true) ? 'admin.stocks.view' : 'admin.stocks.adjust';
-        }
-
         if (preg_match('#^audit/(?:logs|security|technical)$#', $path) && $method === 'GET') {
             return 'admin.audit.view';
         }
@@ -509,12 +470,6 @@ class CheckAdminPanelAccess
             return 'admin.notifications.manage';
         }
 
-        if (preg_match('#^dashboard/(?:sales-report|performance)$#', $path)) {
-            return 'admin.reports.financial';
-        }
-        if (preg_match('#^reports/(?:sellers|products|customers)$#', $path)) {
-            return 'admin.reports.financial';
-        }
         if ($path === 'reports/operations') {
             return 'admin.reports.view';
         }

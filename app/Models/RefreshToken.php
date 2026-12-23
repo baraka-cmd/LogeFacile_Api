@@ -3,7 +3,6 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Str;
 
 class RefreshToken extends Model
 {
@@ -27,6 +26,9 @@ class RefreshToken extends Model
         'revoked_at',
         'is_revoked',
         'is_active',
+        'family_id',
+        'replaced_by_id',
+        'access_token_id',
     ];
 
     /**
@@ -48,12 +50,17 @@ class RefreshToken extends Model
         return $this->belongsTo(User::class);
     }
 
+    public function replacement()
+    {
+        return $this->belongsTo(self::class, 'replaced_by_id');
+    }
+
     /**
      * Générer un refresh token unique
      */
     public static function generateToken(): string
     {
-        return hash('sha256', Str::random(64) . microtime());
+        return bin2hex(random_bytes(32));
     }
 
     /**
@@ -69,7 +76,7 @@ class RefreshToken extends Model
      */
     public function isValid(): bool
     {
-        return $this->is_active && !$this->is_revoked && !$this->isExpired();
+        return $this->is_active && ! $this->is_revoked && ! $this->isExpired();
     }
 
     /**
@@ -103,7 +110,7 @@ class RefreshToken extends Model
     public function scopeActive($query)
     {
         return $query->where('is_active', true)
-                     ->where('is_revoked', false);
+            ->where('is_revoked', false);
     }
 
     /**

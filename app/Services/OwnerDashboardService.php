@@ -73,7 +73,7 @@ class OwnerDashboardService
             ->get();
 
         $visitRelations = [
-            'listing' => fn ($query) => $query->withTrashed(),
+            'listing' => fn ($query) => $query->withTrashed()->with('image'),
             'tenant.profile',
         ];
         $pendingVisitList = (clone $visits)

@@ -18,11 +18,18 @@ class ListingReviewDemoSeeder extends Seeder
     {
         $this->ensureLocalDatabase();
 
-        $owner = $this->activeUserWithRole('vendeur@shoppro.com', 'owner');
+        $owner = $this->activeUserWithRole('proprietaire1@logefacile.test', 'owner');
+        $listings = Listing::query()
+            ->where('owner_id', $owner->id)
+            ->where('status', 'published')
+            ->orderBy('id')
+            ->get();
+        if ($listings->isEmpty()) {
+            throw new RuntimeException('Au moins une annonce publiée du propriétaire de démonstration est requise.');
+        }
+
         $fixtures = [
             [
-                'listing_id' => 15,
-                'tenant_email' => 'marie@example.com',
                 'days_ago' => 34,
                 'rating' => 5,
                 'title' => 'Une visite très agréable',
@@ -34,8 +41,6 @@ class ListingReviewDemoSeeder extends Seeder
                 'value_rating' => 5,
             ],
             [
-                'listing_id' => 16,
-                'tenant_email' => 'paul@example.com',
                 'days_ago' => 28,
                 'rating' => 4,
                 'title' => 'Belle villa et accueil soigné',
@@ -47,8 +52,6 @@ class ListingReviewDemoSeeder extends Seeder
                 'value_rating' => 4,
             ],
             [
-                'listing_id' => 17,
-                'tenant_email' => 'sophie@example.com',
                 'days_ago' => 21,
                 'rating' => 5,
                 'title' => 'Appartement conforme à mes attentes',
@@ -60,8 +63,6 @@ class ListingReviewDemoSeeder extends Seeder
                 'value_rating' => 4,
             ],
             [
-                'listing_id' => 18,
-                'tenant_email' => 'david@example.com',
                 'days_ago' => 15,
                 'rating' => 3,
                 'title' => 'Une visite utile malgré quelques réserves',
@@ -73,8 +74,6 @@ class ListingReviewDemoSeeder extends Seeder
                 'value_rating' => 3,
             ],
             [
-                'listing_id' => 13,
-                'tenant_email' => 'claire@example.com',
                 'days_ago' => 9,
                 'rating' => 4,
                 'title' => 'Bon emplacement et visite claire',
@@ -87,20 +86,12 @@ class ListingReviewDemoSeeder extends Seeder
             ],
         ];
 
-        foreach ($fixtures as $fixture) {
-            $listing = Listing::query()
-                ->whereKey($fixture['listing_id'])
-                ->where('owner_id', $owner->id)
-                ->where('status', 'published')
-                ->first();
-
-            if (! $listing) {
-                throw new RuntimeException(
-                    "L’annonce publiée {$fixture['listing_id']} du propriétaire attendu est introuvable.",
-                );
-            }
-
-            $tenant = $this->activeUserWithRole($fixture['tenant_email'], 'tenant');
+        foreach ($fixtures as $index => $fixture) {
+            $listing = $listings[$index % $listings->count()];
+            $tenantEmail = $index % 2 === 0
+                ? 'locataire1@logefacile.test'
+                : 'locataire2@logefacile.test';
+            $tenant = $this->activeUserWithRole($tenantEmail, 'tenant');
 
             if (ListingReview::query()
                 ->where('listing_id', $listing->id)
@@ -200,7 +191,7 @@ class ListingReviewDemoSeeder extends Seeder
             ! $user
             || ! $user->is_active
             || ! $user->roles->contains('name', $role)
-            || ($role === 'tenant' && ($user->isOwner() || $user->isSeller()))
+            || ($role === 'tenant' && ($user->isOwner() || $user->hasRole('seller')))
         ) {
             throw new RuntimeException(
                 "Le compte local actif {$email} avec le rôle {$role} est requis.",

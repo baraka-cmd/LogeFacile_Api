@@ -3,11 +3,13 @@
 namespace Tests\Feature;
 
 use App\Models\Listing;
+use App\Models\AnnonceImage;
 use App\Models\ListingReview;
 use App\Models\User;
 use App\Models\Visit;
 use App\Models\User\Role;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -86,6 +88,16 @@ class OwnerDashboardTest extends TestCase
         $tenant = User::factory()->create();
         $tenant->roles()->attach($tenantRole);
         $listing = $this->createListing($owner, 'published', 'available');
+        Storage::fake('public');
+        $photoPath = 'annonces/test/maison-visite.jpg';
+        Storage::disk('public')->put($photoPath, 'demo-image-content');
+        AnnonceImage::create([
+            'annonce_id' => $listing->id,
+            'position' => 0,
+            'image_path' => $photoPath,
+            'mime_type' => 'image/jpeg',
+            'file_size' => Storage::disk('public')->size($photoPath),
+        ]);
 
         $this->createVisit($listing, $tenant, $owner, 'pending');
         $this->createVisit(
@@ -133,6 +145,14 @@ class OwnerDashboardTest extends TestCase
             ->assertJsonPath('data.evolution_visites.6.count', 5)
             ->assertJsonPath('data.demandes_en_attente.0.tenant.name', $tenant->name)
             ->assertJsonPath('data.demandes_en_attente.0.listing.title', 'Annonce de test')
+            ->assertJsonPath(
+                'data.demandes_en_attente.0.listing.photo_url',
+                Storage::disk('public')->url($photoPath),
+            )
+            ->assertJsonPath(
+                'data.visites_recentes.0.listing.photo_url',
+                Storage::disk('public')->url($photoPath),
+            )
             ->assertJsonMissingPath('data.demandes_en_attente.0.tenant.phone')
             ->assertJsonMissingPath('data.demandes_en_attente.0.message')
             ->assertJsonMissingPath('data.demandes_en_attente.0.owner_id');
