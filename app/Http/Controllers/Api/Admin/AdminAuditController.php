@@ -38,6 +38,16 @@ class AdminAuditController extends Controller
         return response()->json(['success' => true, 'data' => $logs]);
     }
 
+    public function show(int $log): JsonResponse
+    {
+        $entry = AdminLog::query()->with('user:id,name')->findOrFail($log);
+
+        return response()->json([
+            'success' => true,
+            'data' => $this->logPayload($entry),
+        ]);
+    }
+
     public function securityEvents(Request $request)
     {
         $data = $request->validate([
