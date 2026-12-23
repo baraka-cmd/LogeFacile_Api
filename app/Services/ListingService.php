@@ -5,10 +5,9 @@ namespace App\Services;
 use App\Models\AnnonceImage;
 use App\Models\Listing;
 use App\Models\Visit;
+use App\Services\Media\MediaStorageService;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use App\Services\NotificationService;
 
@@ -17,6 +16,7 @@ class ListingService
     public function __construct(
         private readonly NotificationService $notifications,
         private readonly VisitService $visits,
+        private readonly MediaStorageService $media,
     ) {}
 
     public function create(array $data, int $ownerId): Listing
@@ -149,14 +149,7 @@ class ListingService
 
     public function replacePhoto(Listing $listing, UploadedFile $photo): AnnonceImage
     {
-        $directory = 'listings/'.$listing->id;
-        $extension = strtolower($photo->extension());
-        $filename = Str::uuid()->toString().'.'.$extension;
-        $newPath = $photo->storeAs($directory, $filename, 'public');
-
-        if (! $newPath) {
-            throw new \RuntimeException('Impossible d’enregistrer la photo.');
-        }
+        $newPath = $this->media->store($photo, 'listings/'.$listing->id);
 
         [$width, $height] = $this->getImageDimensions($photo);
         $oldImage = $listing->image()->first();
@@ -176,12 +169,12 @@ class ListingService
             DB::commit();
         } catch (\Throwable $exception) {
             DB::rollBack();
-            Storage::disk('public')->delete($newPath);
+            $this->media->delete($newPath);
             throw $exception;
         }
 
         if ($oldImage && $oldImage->image_path !== $newPath) {
-            Storage::disk('public')->delete($oldImage->image_path);
+            $this->media->delete($oldImage->image_path);
         }
 
         return $image;
@@ -215,7 +208,7 @@ class ListingService
 
         $deleted = $image->delete();
         if ($deleted) {
-            Storage::disk('public')->delete($image->image_path);
+            $this->media->delete($image->image_path);
             foreach ($listing->images()->orderBy('position')->orderBy('id')->get() as $position => $remaining) {
                 if ($remaining->position !== $position) {
                     $remaining->update(['position' => $position]);
@@ -270,12 +263,7 @@ class ListingService
 
     private function storePhoto(Listing $listing, UploadedFile $photo, int $position): AnnonceImage
     {
-        $directory = 'listings/'.$listing->id;
-        $filename = Str::uuid()->toString().'.'.strtolower($photo->extension());
-        $path = $photo->storeAs($directory, $filename, 'public');
-        if (! $path) {
-            throw new \RuntimeException('Impossible d’enregistrer la photo.');
-        }
+        $path = $this->media->store($photo, 'listings/'.$listing->id);
 
         [$width, $height] = $this->getImageDimensions($photo);
         try {
