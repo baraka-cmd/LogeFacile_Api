@@ -157,7 +157,7 @@ class ListingReviewService
             }
             throw $exception;
         } catch (\Throwable $exception) {
-            Storage::disk('public')->delete($storedPaths);
+            foreach ($storedPaths as $storedPath) {\n                $this->media->delete($storedPath);\n            }
             throw $exception;
         }
     }
