@@ -1,12 +1,12 @@
 <?php
 
-namespace App\\Services\\Media;
+namespace App\Services\Media;
 
-use Illuminate\\Http\\Client\\ConnectionException;
-use Illuminate\\Http\\UploadedFile;
-use Illuminate\\Support\\Facades\\Http;
-use Illuminate\\Support\\Facades\\Log;
-use Illuminate\\Support\\Facades\\Storage;
+use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 use RuntimeException;
 use Throwable;
 
