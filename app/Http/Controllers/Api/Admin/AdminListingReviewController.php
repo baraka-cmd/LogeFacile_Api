@@ -28,7 +28,6 @@ class AdminListingReviewController extends Controller
             'tenant.profile',
             'images',
             'response.owner.profile',
-            'response.revisions.owner.profile',
         ])->withCount([
             'reports',
             'reports as open_reports_count' => fn ($reports) => $reports->where('status', 'open'),
