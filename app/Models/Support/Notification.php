@@ -3,6 +3,7 @@
 namespace App\Models\Support;
 
 use Illuminate\Database\Eloquent\Model;
+use App\Services\Media\MediaStorageService;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use App\Models\User;
 
@@ -112,7 +113,7 @@ class Notification extends Model
     public function getImageUrlAttribute(): string
     {
         if ($this->image) {
-            return asset('storage/' . $this->image);
+            return app(MediaStorageService::class)->url($this->image) ?? asset('images/default-notification.png');
         }
         return asset('images/default-notification.png');
     }
