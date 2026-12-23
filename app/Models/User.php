@@ -132,6 +132,11 @@ class User extends Authenticatable
         return $this->hasMany(ListingFavorite::class);
     }
 
+    public function listingReviews()
+    {
+        return $this->hasMany(ListingReview::class, 'tenant_id');
+    }
+
     public function reviews()
     {
         return $this->hasMany(Review::class);

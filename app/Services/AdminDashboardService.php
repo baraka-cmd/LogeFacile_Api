@@ -424,15 +424,24 @@ class AdminDashboardService
         }
 
         if ($canListings) {
-            $query = Listing::query()->whereBetween('created_at', [$startUtc, $endUtc]);
+            $query = Listing::query()->with('image')->whereBetween('created_at', [$startUtc, $endUtc]);
             $total += (clone $query)->count();
             foreach ((clone $query)->select(['id', 'created_at'])->latest()->limit($limit)->get() as $row) {
-                $events[] = $this->event('listing', 'Nouvelle annonce créée', $row->id, $row->id, $row->created_at, 'listing');
+                $events[] = $this->event(
+                    'listing',
+                    'Nouvelle annonce créée',
+                    $row->id,
+                    $row->id,
+                    $row->created_at,
+                    'listing',
+                    $row->image?->url,
+                );
             }
         }
 
         if ($canListings) {
             $query = Listing::query()
+                ->with('image')
                 ->whereNotNull('published_at')
                 ->whereBetween('published_at', [$startUtc, $endUtc]);
             $total += (clone $query)->count();
@@ -444,6 +453,7 @@ class AdminDashboardService
                     $row->id,
                     $row->published_at,
                     'listing',
+                    $row->image?->url,
                 );
             }
         }
@@ -495,14 +505,26 @@ class AdminDashboardService
         ];
     }
 
-    private function event(string $type, string $label, int $eventId, int $targetId, $occurredAt, string $targetType): array
-    {
+    private function event(
+        string $type,
+        string $label,
+        int $eventId,
+        int $targetId,
+        $occurredAt,
+        string $targetType,
+        ?string $imageUrl = null,
+    ): array {
+        $target = ['type' => $targetType, 'id' => $targetId];
+        if ($imageUrl !== null && $imageUrl !== '') {
+            $target['image_url'] = $imageUrl;
+        }
+
         return [
             'id' => $type.':'.$eventId,
             'type' => $type,
             'label' => $label,
             'occurred_at' => CarbonImmutable::parse($occurredAt)->utc()->toIso8601String(),
-            'target' => ['type' => $targetType, 'id' => $targetId],
+            'target' => $target,
         ];
     }
 }
