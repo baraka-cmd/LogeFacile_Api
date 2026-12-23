@@ -255,7 +255,7 @@ class ListingService
 
         foreach ($listing->images()->get() as $image) {
             $image->delete();
-            Storage::disk('public')->delete($image->image_path);
+            $this->media->delete($image->image_path);
         }
 
         return true;
@@ -276,7 +276,7 @@ class ListingService
                 'height' => $height,
             ]);
         } catch (\Throwable $exception) {
-            Storage::disk('public')->delete($path);
+            $this->media->delete($path);
             throw $exception;
         }
     }
