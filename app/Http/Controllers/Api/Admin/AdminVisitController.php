@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Models\Visit;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Gate;
 
 class AdminVisitController extends Controller
 {
@@ -31,7 +30,7 @@ class AdminVisitController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        Gate::authorize('adminViewAny', Visit::class);
+        abort_unless($request->user()->isAdmin() || $request->user()->hasAnyPermission(['admin.visits.view']), 403);
 
         $filters = $request->validate([
             'status' => ['nullable', 'string', 'in:'.implode(',', Visit::STATUSES)],
@@ -103,7 +102,7 @@ class AdminVisitController extends Controller
 
     public function show(Visit $visit): JsonResponse
     {
-        Gate::authorize('adminView', $visit);
+        abort_unless(request()->user()->isAdmin() || request()->user()->hasAnyPermission(['admin.visits.view_details']), 403);
         $visit->load([
             'listing:id,title,neighborhood,property_type,monthly_rent,currency',
             'tenant:id,name,account_status,is_active',
