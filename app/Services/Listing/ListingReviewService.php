@@ -10,17 +10,20 @@ use App\Models\ListingReviewResponseRevision;
 use App\Models\User;
 use App\Models\Visit;
 use App\Services\NotificationService;
+use App\Services\Media\MediaStorageService;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class ListingReviewService
 {
-    public function __construct(private readonly NotificationService $notifications) {}
+    public function __construct(
+        private readonly NotificationService $notifications,
+        private readonly MediaStorageService $media,
+    ) {}
 
     /**
      * Eligibility is always derived from the authenticated tenant and a visit
@@ -128,7 +131,7 @@ class ListingReviewService
                 ]);
 
                 foreach ($images as $position => $image) {
-                    $path = $image->store('listing-reviews', 'public');
+                    $path = $this->media->store($image, 'listing-reviews/'.$review->id);
                     if (! $path) {
                         throw new \RuntimeException('Impossible de stocker une image de cet avis.');
                     }
@@ -144,7 +147,9 @@ class ListingReviewService
             $this->notifications->notifyListingReviewPublished($review);
             return $review;
         } catch (QueryException $exception) {
-            Storage::disk('public')->delete($storedPaths);
+            foreach ($storedPaths as $storedPath) {
+                $this->media->delete($storedPath);
+            }
             if (str_contains($exception->getMessage(), 'listing_reviews_tenant_listing_unique')) {
                 throw ValidationException::withMessages([
                     'review' => 'Vous avez déjà donné un avis sur ce logement.',
