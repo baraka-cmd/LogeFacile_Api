@@ -36,20 +36,13 @@ RUN apt-get update \
     && docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp \
     && docker-php-ext-install -j"$(nproc)" \
         bcmath \
-        curl \
-        dom \
         exif \
         gd \
         intl \
-        mbstring \
         opcache \
         pcntl \
         pdo_mysql \
-        simplexml \
         sockets \
-        xml \
-        xmlreader \
-        xmlwriter \
         zip \
     && php -r '$required = ["bcmath", "curl", "dom", "exif", "gd", "intl", "mbstring", "opcache", "pcntl", "pdo_mysql", "simplexml", "sockets", "xml", "xmlreader", "xmlwriter", "zip"]; foreach ($required as $extension) { if (! extension_loaded($extension)) { fwrite(STDERR, "Missing PHP extension: {$extension}\n"); exit(1); } } if (! class_exists(Pdo\Mysql::class)) { fwrite(STDERR, "Pdo\\Mysql is unavailable\n"); exit(1); }' \
     && a2enmod expires headers rewrite \
