@@ -24,13 +24,11 @@ class AdminListingReviewController extends Controller
         ]);
 
         $query = ListingReview::query()->with([
-            'listing',
+            'listing.owner.profile',
             'tenant.profile',
-            'owner.profile',
             'images',
             'response.owner.profile',
             'response.revisions.owner.profile',
-            'reports.reporter.profile',
         ])->withCount([
             'reports',
             'reports as open_reports_count' => fn ($reports) => $reports->where('status', 'open'),
