@@ -10,6 +10,65 @@ use Illuminate\Support\Facades\DB;
 
 class AdminListingReviewController extends Controller
 {
+    public function index(Request $request): JsonResponse
+    {
+        $filters = $request->validate([
+            'status' => ['nullable', 'string', 'in:published,pending,hidden,removed'],
+            'rating' => ['nullable', 'integer', 'min:1', 'max:5'],
+            'search' => ['nullable', 'string', 'max:120'],
+            'page' => ['nullable', 'integer', 'min:1'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:50'],
+        ]);
+
+        $query = ListingReview::query()->with([
+            'listing',
+            'tenant.profile',
+            'owner.profile',
+            'images',
+            'response.owner.profile',
+            'response.revisions.owner.profile',
+            'reports.reporter.profile',
+        ])->withCount([
+            'reports',
+            'reports as open_reports_count' => fn ($reports) => $reports->where('status', 'open'),
+        ]);
+
+        if (! empty($filters['status'])) {
+            $query->where('status', $filters['status']);
+        }
+        if (isset($filters['rating'])) {
+            $query->where('rating', $filters['rating']);
+        }
+        if (! empty($filters['search'])) {
+            $term = trim($filters['search']);
+            $query->where(function ($builder) use ($term) {
+                $builder->where('title', 'like', "%{$term}%")
+                    ->orWhere('content', 'like', "%{$term}%")
+                    ->orWhereHas('listing', fn ($listing) => $listing->where('title', 'like', "%{$term}%"))
+                    ->orWhereHas('tenant', fn ($tenant) => $tenant->where('name', 'like', "%{$term}%"));
+            });
+        }
+
+        $reviews = $query->latest('created_at')->paginate(
+            $filters['per_page'] ?? 20,
+            ['*'],
+            'page',
+            $filters['page'] ?? 1,
+        );
+
+        return response()->json([
+            'success' => true,
+            'data' => ListingReviewResource::collection($reviews->items())->resolve($request),
+            'pagination' => [
+                'total' => $reviews->total(),
+                'current_page' => $reviews->currentPage(),
+                'last_page' => $reviews->lastPage(),
+                'per_page' => $reviews->perPage(),
+                'has_more' => $reviews->hasMorePages(),
+            ],
+        ]);
+    }
+
     public function reports(): JsonResponse
     {
         $reports = ListingReviewReport::query()
