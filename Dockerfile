@@ -39,7 +39,9 @@ RUN set -eux; \
     extensions="bcmath curl dom exif gd intl mbstring opcache pcntl pdo_mysql simplexml sockets xml xmlreader xmlwriter zip"; \
     missing=""; \
     for extension in $extensions; do \
-        if ! php -r "exit(extension_loaded('$extension') ? 0 : 1);"; then \
+        check="$extension"; \
+        if [ "$extension" = "opcache" ]; then check="Zend OPcache"; fi; \
+        if ! php -r "exit(extension_loaded('$check') ? 0 : 1);"; then \
             missing="$missing $extension"; \
         fi; \
     done; \
@@ -52,7 +54,7 @@ RUN set -eux; \
         docker-php-ext-install -j"$(nproc)" $missing; \
     fi
 
-RUN php -r '$required = ["bcmath", "curl", "dom", "exif", "gd", "intl", "mbstring", "opcache", "pcntl", "pdo_mysql", "simplexml", "sockets", "xml", "xmlreader", "xmlwriter", "zip"]; foreach ($required as $extension) { if (! extension_loaded($extension)) { fwrite(STDERR, "Missing PHP extension: {$extension}\n"); exit(1); } }' \
+RUN php -r '$required = ["bcmath", "curl", "dom", "exif", "gd", "intl", "mbstring", "Zend OPcache", "pcntl", "pdo_mysql", "simplexml", "sockets", "xml", "xmlreader", "xmlwriter", "zip"]; foreach ($required as $extension) { if (! extension_loaded($extension)) { fwrite(STDERR, "Missing PHP extension: {$extension}\n"); exit(1); } }' \
     && a2enmod expires headers rewrite
 COPY --from=composer:2 /usr/bin/composer /usr/local/bin/composer
 
