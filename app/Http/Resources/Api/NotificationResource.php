@@ -4,6 +4,7 @@ namespace App\Http\Resources\Api;
 
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use App\Services\Media\MediaStorageService;
 
 class NotificationResource extends JsonResource
 {
@@ -25,7 +26,7 @@ class NotificationResource extends JsonResource
             'created_at' => $this->created_at?->toISOString(),
             'is_server_notification' => true,
             'image_url' => $this->image
-                ? asset('storage/'.$this->image)
+                ? app(MediaStorageService::class)->url($this->image)
                 : null,
         ];
     }
