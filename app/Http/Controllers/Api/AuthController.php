@@ -146,99 +146,109 @@ class AuthController extends Controller
      * @return \Illuminate\Http\JsonResponse
      */
     public function login(LoginRequest $request)
-{
-    try {
-        $user = User::where('email', $request->email)->first();
+    {
+        try {
+            $user = User::where('email', $request->email)->first();
 
-        if (!$user || !Hash::check($request->password, $user->password)) {
-            if ($user && ($user->isAdmin() || $user->hasRole('admin_staff'))) {
-                SecurityEvent::create([
-                    'user_id' => $user->id,
-                    'event_type' => 'admin_login_failed',
-                    'severity' => 'warning',
-                    'description' => 'Échec de connexion à un compte administratif.',
-                    'ip_address' => $request->ip(),
-                    'user_agent' => $request->userAgent(),
-                    'url' => $request->fullUrl(),
-                    'method' => $request->method(),
-                    'metadata' => ['account_type' => 'admin'],
-                    'created_at' => now(),
-                ]);
+            if (!$user || !Hash::check($request->password, $user->password)) {
+                if ($user && ($user->isAdmin() || $user->hasRole('admin_staff'))) {
+                    SecurityEvent::create([
+                        'user_id' => $user->id,
+                        'event_type' => 'admin_login_failed',
+                        'severity' => 'warning',
+                        'description' => 'Échec de connexion à un compte administratif.',
+                        'ip_address' => $request->ip(),
+                        'user_agent' => $request->userAgent(),
+                        'url' => $request->fullUrl(),
+                        'method' => $request->method(),
+                        'metadata' => ['account_type' => 'admin'],
+                        'created_at' => now(),
+                    ]);
+                }
+
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Identifiants incorrects',
+                    'errors' => [
+                        'email' => ['Email ou mot de passe incorrect'],
+                    ],
+                ], 401);
             }
 
+            $user->restoreExpiredSuspension();
+
+            if (!$user->canAccessApplication()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => match ($user->account_status) {
+                        'suspended' => 'Ce compte est temporairement suspendu.',
+                        'banned' => 'Ce compte est banni.',
+                        default => 'Ce compte est désactivé.',
+                    },
+                    'code' => match ($user->account_status) {
+                        'suspended' => 'ACCOUNT_SUSPENDED',
+                        'banned' => 'ACCOUNT_BANNED',
+                        default => 'ACCOUNT_INACTIVE',
+                    },
+                ], 403);
+            }
+
+            $user->update(['last_login_at' => now()]);
+
+            if (!$request->remember_me) {
+                $user->tokens()->delete();
+                RefreshToken::where('user_id', $user->id)
+                    ->active()
+                    ->get()
+                    ->each
+                    ->revoke();
+            }
+
+            $token = $user->createAuthToken('auth_token');
+
+            $refreshToken = RefreshToken::create([
+                'user_id' => $user->id,
+                'token' => RefreshToken::generateToken(),
+                'device_name' => $request->device_name ?? 'unknown',
+                'device_type' => $request->device_type ?? 'mobile',
+                'ip_address' => $request->ip(),
+                'user_agent' => $request->userAgent(),
+                'expires_at' => now()->addDays(30),
+                'is_active' => true,
+            ]);
+
+            $user->load('profile', 'roles.permissions');
+
             return response()->json([
-                'success' => false,
-                'message' => 'Identifiants incorrects',
-                'errors' => [
-                    'email' => ['Email ou mot de passe incorrect'],
+                'success' => true,
+                'message' => 'Connexion réussie',
+                'data' => [
+                    'user' => new UserResource($user),
+                    'token' => $token,
+                    'refresh_token' => $refreshToken->token,
+                    'expires_at' => now()
+                        ->addMinutes((int) config('sanctum.expiration', 1440))
+                        ->toISOString(),
                 ],
-            ], 401);
-        }
+            ], 200);
+        } catch (Throwable $exception) {
+            // Keep internal exception details in server logs only.
+            // The request ID lets us correlate the mobile response with Render logs.
+            $requestId = (string) Str::uuid();
 
-        $user->restoreExpiredSuspension();
-        if (!$user->canAccessApplication()) {
+            Log::error('Échec technique lors de la connexion.', [
+                'request_id' => $requestId,
+                'exception' => $exception,
+            ]);
+
             return response()->json([
                 'success' => false,
-                'message' => match ($user->account_status) {
-                    'suspended' => 'Ce compte est temporairement suspendu.',
-                    'banned' => 'Ce compte est banni.',
-                    default => 'Ce compte est désactivé.',
-                },
-                'code' => match ($user->account_status) {
-                    'suspended' => 'ACCOUNT_SUSPENDED',
-                    'banned' => 'ACCOUNT_BANNED',
-                    default => 'ACCOUNT_INACTIVE',
-                },
-            ], 403);
+                'message' => 'Une erreur est survenue lors de la connexion. Veuillez réessayer.',
+                'code' => 'AUTH_LOGIN_FAILED',
+                'request_id' => $requestId,
+            ], 500);
         }
-
-        // ✅ Mettre à jour la dernière connexion
-        $user->update(['last_login_at' => now()]);
-
-        // Révoquer les anciens tokens si "remember_me" est false
-        if (!$request->remember_me) {
-            $user->tokens()->delete();
-            RefreshToken::where('user_id', $user->id)->active()->get()->each->revoke();
-        }
-
-        // Créer le token d'accès
-        $token = $user->createAuthToken('auth_token');
-
-        // Créer le refresh token
-        $refreshToken = RefreshToken::create([
-            'user_id' => $user->id,
-            'token' => RefreshToken::generateToken(),
-            'device_name' => $request->device_name ?? 'unknown',
-            'device_type' => $request->device_type ?? 'mobile',
-            'ip_address' => $request->ip(),
-            'user_agent' => $request->userAgent(),
-            'expires_at' => now()->addDays(30),
-            'is_active' => true,
-        ]);
-
-        $user->load('profile', 'roles.permissions');
-
-        return response()->json([
-            'success' => true,
-            'message' => 'Connexion réussie',
-            'data' => [
-                'user' => new UserResource($user),
-                'token' => $token,
-                'refresh_token' => $refreshToken->token,
-                'expires_at' => now()
-                    ->addMinutes((int) config('sanctum.expiration', 1440))
-                    ->toISOString(),
-            ],
-        ], 200);
-
-    } catch (\Exception $e) {
-        return response()->json([
-            'success' => false,
-            'message' => 'Erreur lors de la connexion',
-            'error' => 'Une erreur interne est survenue.',
-        ], 500);
     }
-}
 
     /**
      * Déconnexion (révoquer le token courant)
