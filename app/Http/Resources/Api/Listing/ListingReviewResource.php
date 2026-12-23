@@ -3,6 +3,7 @@
 namespace App\Http\Resources\Api\Listing;
 
 use App\Models\ListingReviewImage;
+use App\Services\Media\MediaStorageService;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 
