@@ -404,6 +404,7 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'user.active'])->group(function
 Route::prefix('v1/admin')->middleware(['auth:sanctum', 'user.active', 'admin.panel'])->group(function () {
 
     Route::get('/listing-reviews', [AdminListingReviewController::class, 'index']);
+    Route::get('/listing-reviews/{review}', [AdminListingReviewController::class, 'show'])->whereNumber('review');
 
     Route::prefix('visits')->group(function () {
         Route::get('/stats', [AdminVisitController::class, 'stats']);
