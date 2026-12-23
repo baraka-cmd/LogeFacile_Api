@@ -36,6 +36,8 @@ use App\Http\Controllers\Api\Listing\PublicOwnerController;
 use App\Http\Controllers\Api\Admin\AdminDashboardController;
 use App\Http\Controllers\Api\Admin\AdminListingController;
 use App\Http\Controllers\Api\Admin\AdminListingReviewController;
+use App\Http\Controllers\Api\Admin\AdminVisitController;
+use App\Http\Controllers\Api\Admin\AdminSupportController;
 use App\Http\Controllers\Api\Support\FaqController;
 use App\Http\Controllers\Api\Support\FaqCategoryController;
 use App\Http\Controllers\Api\Support\SupportTicketController;
@@ -401,6 +403,21 @@ Route::prefix('v1')->middleware(['auth:sanctum', 'user.active'])->group(function
 // ============================================
 Route::prefix('v1/admin')->middleware(['auth:sanctum', 'user.active', 'admin.panel'])->group(function () {
 
+    Route::get('/listing-reviews', [AdminListingReviewController::class, 'index']);
+
+    Route::prefix('visits')->group(function () {
+        Route::get('/stats', [AdminVisitController::class, 'stats']);
+        Route::get('/', [AdminVisitController::class, 'index']);
+        Route::get('/{visit}', [AdminVisitController::class, 'show'])->whereNumber('visit');
+    });
+
+    Route::prefix('support')->group(function () {
+        Route::get('/agents', [AdminSupportController::class, 'agents']);
+        Route::get('/tickets/stats', [AdminSupportController::class, 'stats']);
+        Route::get('/tickets', [AdminSupportController::class, 'index']);
+        Route::get('/tickets/{ticket}', [AdminSupportController::class, 'show'])->whereNumber('ticket');
+    });
+
     Route::prefix('listing-review-reports')->group(function () {
         Route::get('/', [AdminListingReviewController::class, 'reports']);
         Route::post('/{report}/resolve', [AdminListingReviewController::class, 'resolve'])
@@ -536,6 +553,7 @@ Route::prefix('users')->group(function () {
     Route::prefix('audit')->group(function () {
         Route::get('/logs/export', [AdminAuditController::class, 'export']);
         Route::get('/logs', [AdminAuditController::class, 'logs']);
+        Route::get('/logs/{log}', [AdminAuditController::class, 'show'])->whereNumber('log');
         Route::get('/security', [AdminAuditController::class, 'securityEvents']);
         Route::get('/technical', [AdminAuditController::class, 'technical']);
     });
