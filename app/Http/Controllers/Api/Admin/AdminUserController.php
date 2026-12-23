@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Models\User\UserProfile;
 use App\Models\User\Role;
+use App\Models\Visit;
 use App\Models\Admin\AdminLog;
 use App\Services\Media\MediaStorageService;
 use Illuminate\Http\Request;
@@ -41,13 +42,11 @@ class AdminUserController extends Controller
 
             $query = User::with(['roles', 'profile'])
                 ->withCount([
-                    'orders as total_orders',
-                    'favorites as favorites_count',
-                    'reviews as reviews_count',
-                ])
-                ->withSum([
-                    'orders as total_spent' => fn ($orders) => $orders->where('payment_status', 'paid'),
-                ], 'total');
+                    'listingFavorites as favorites_count',
+                    'listingReviews as reviews_count',
+                    'visitsAsTenant as tenant_visits_count',
+                    'visitsAsOwner as owner_visits_count',
+                ]);
 
             // Filtre recherche (nom ou email)
             if (!empty($filters['search'])) {
@@ -135,13 +134,11 @@ class AdminUserController extends Controller
         try {
             $user = User::with(['roles', 'profile', 'addresses'])
                 ->withCount([
-                    'orders as total_orders',
-                    'favorites as favorites_count',
-                    'reviews as reviews_count',
+                    'listingFavorites as favorites_count',
+                    'listingReviews as reviews_count',
+                    'visitsAsTenant as tenant_visits_count',
+                    'visitsAsOwner as owner_visits_count',
                 ])
-                ->withSum([
-                    'orders as total_spent' => fn ($orders) => $orders->where('payment_status', 'paid'),
-                ], 'total')
                 ->find($id);
 
             if (!$user) {
@@ -217,13 +214,11 @@ class AdminUserController extends Controller
 
             $users = User::with(['roles', 'profile'])
                 ->withCount([
-                    'orders as total_orders',
-                    'favorites as favorites_count',
-                    'reviews as reviews_count',
+                    'listingFavorites as favorites_count',
+                    'listingReviews as reviews_count',
+                    'visitsAsTenant as tenant_visits_count',
+                    'visitsAsOwner as owner_visits_count',
                 ])
-                ->withSum([
-                    'orders as total_spent' => fn ($orders) => $orders->where('payment_status', 'paid'),
-                ], 'total')
                 ->orderByDesc('created_at')
                 ->limit($limit)
                 ->get();
@@ -347,10 +342,6 @@ class AdminUserController extends Controller
             ]);
 
             DB::commit();
-
-            if ($avatarPath && $oldAvatarPath && $oldAvatarPath !== $avatarPath) {
-                $this->media->delete($oldAvatarPath);
-            }
 
             // 5. Recharger
             $user->load(['roles', 'profile']);
@@ -1044,9 +1035,10 @@ class AdminUserController extends Controller
 
             // Supprimer l'avatar du profil
             if ($user->profile?->avatar) {
-                if ($this->media->delete($user->profile->avatar);
+                $avatarPath = $user->profile->avatar;
                 $user->profile->avatar = null;
                 $user->profile->save();
+                $this->media->delete($avatarPath);
             }
 
             return response()->json([
@@ -1172,9 +1164,10 @@ private function formatUser(User $user): array
         $user->load('profile');
     }
 
-    $ordersCount = $user->getAttribute('total_orders')
-        ?? $user->orders()->count();
-    $totalSpent = $user->getAttribute('total_spent') ?? 0;
+    $tenantVisitsCount = (int) ($user->getAttribute('tenant_visits_count')
+        ?? $user->visitsAsTenant()->count());
+    $ownerVisitsCount = (int) ($user->getAttribute('owner_visits_count')
+        ?? $user->visitsAsOwner()->count());
 
     return [
         'id' => $user->id,
@@ -1197,10 +1190,14 @@ private function formatUser(User $user): array
         'suspension_reason' => $user->suspension_reason,
         'ban_reason' => $user->ban_reason,
 
-        'total_orders' => (int) $ordersCount,
-        'total_spent' => (float) $totalSpent,
-        'favorites_count' => (int) ($user->getAttribute('favorites_count') ?? $user->favorites()->count()),
-        'reviews_count' => (int) ($user->getAttribute('reviews_count') ?? $user->reviews()->count()),
+        // Compatibilité avec les anciens clients : les commandes et paiements ne font pas partie de LogeFacile.
+        'total_orders' => 0,
+        'total_spent' => 0.0,
+        'total_visits' => $tenantVisitsCount + $ownerVisitsCount,
+        'tenant_visits_count' => $tenantVisitsCount,
+        'owner_visits_count' => $ownerVisitsCount,
+        'favorites_count' => (int) ($user->getAttribute('favorites_count') ?? $user->listingFavorites()->count()),
+        'reviews_count' => (int) ($user->getAttribute('reviews_count') ?? $user->listingReviews()->count()),
 
         // ✅ CORRECTION : lire la vraie valeur depuis la DB
         'last_login_at' => $user->last_login_at
@@ -1230,23 +1227,26 @@ private function formatUserDetailed(User $user): array
     // Charger les relations
     $user->load(['profile', 'roles', 'addresses']);
 
-    if (!array_key_exists('total_orders', $user->getAttributes())) {
+    if (!array_key_exists('favorites_count', $user->getAttributes())) {
         $user->loadCount([
-            'orders as total_orders',
-            'favorites as favorites_count',
-            'reviews as reviews_count',
+            'listingFavorites as favorites_count',
+            'listingReviews as reviews_count',
+            'visitsAsTenant as tenant_visits_count',
+            'visitsAsOwner as owner_visits_count',
         ]);
     }
-    if (!array_key_exists('total_spent', $user->getAttributes())) {
-        $user->loadSum([
-            'orders as total_spent' => fn ($orders) => $orders->where('payment_status', 'paid'),
-        ], 'total');
-    }
-    $lastOrder = $user->orders()->latest()->first();
+    $lastVisitAt = Visit::query()
+        ->where(function ($query) use ($user) {
+            $query->where('tenant_id', $user->id)
+                ->orWhere('owner_id', $user->id);
+        })
+        ->latest()
+        ->value('created_at');
 
     $data = $this->formatUser($user);
 
-    $data['last_order_at'] = $lastOrder?->created_at?->toIso8601String();
+    $data['last_order_at'] = null;
+    $data['last_visit_at'] = $lastVisitAt;
 
     // ✅ Profil détaillé
     if ($user->profile) {
