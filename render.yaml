@@ -6,7 +6,7 @@ services:
     dockerfilePath: ./Dockerfile
     dockerContext: .
     numInstances: 1
-    healthCheckPath: /up
+    healthCheckPath: /ready
     preDeployCommand: php artisan migrate --force
     autoDeploy: true
     disk:
@@ -31,7 +31,9 @@ services:
       - key: DB_HOST
         sync: false
       - key: DB_PORT
-        value: "3306"
+        value: "4000"
+      - key: MYSQL_ATTR_SSL_CA
+        value: /etc/ssl/certs/ca-certificates.crt
       - key: DB_DATABASE
         sync: false
       - key: DB_USERNAME
