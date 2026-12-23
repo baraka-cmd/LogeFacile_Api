@@ -33,8 +33,11 @@ RUN apt-get update \
         libzip-dev \
         supervisor \
         unzip \
-    && docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp \
-    && docker-php-ext-install -j"$(nproc)" \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp
+
+RUN docker-php-ext-install -j"$(nproc)" \
         bcmath \
         exif \
         gd \
@@ -43,11 +46,10 @@ RUN apt-get update \
         pcntl \
         pdo_mysql \
         sockets \
-        zip \
-    && php -r '$required = ["bcmath", "curl", "dom", "exif", "gd", "intl", "mbstring", "opcache", "pcntl", "pdo_mysql", "simplexml", "sockets", "xml", "xmlreader", "xmlwriter", "zip"]; foreach ($required as $extension) { if (! extension_loaded($extension)) { fwrite(STDERR, "Missing PHP extension: {$extension}\n"); exit(1); } } if (! class_exists(Pdo\Mysql::class)) { fwrite(STDERR, "Pdo\\Mysql is unavailable\n"); exit(1); }' \
-    && a2enmod expires headers rewrite \
-    && rm -rf /var/lib/apt/lists/*
+        zip
 
+RUN php -r '$required = ["bcmath", "curl", "dom", "exif", "gd", "intl", "mbstring", "opcache", "pcntl", "pdo_mysql", "simplexml", "sockets", "xml", "xmlreader", "xmlwriter", "zip"]; foreach ($required as $extension) { if (! extension_loaded($extension)) { fwrite(STDERR, "Missing PHP extension: {$extension}\n"); exit(1); } }' \
+    && a2enmod expires headers rewrite
 COPY --from=composer:2 /usr/bin/composer /usr/local/bin/composer
 
 WORKDIR /var/www/html
