@@ -170,7 +170,7 @@ Correction intégrée par la PR **#73** :
 - conservation de l'authentification et des contrôles d'accès ;
 - ajout du script SQL TiDB documenté pour les tables de conversations, participants et messages.
 
-Le code seul ne crée pas les tables TiDB. Vérifier et appliquer, si nécessaire, le script référencé dans `docs/database/tidb-private-messaging.sql` après inspection et sauvegarde.
+Le code seul ne crée pas les tables TiDB. Vérifier et appliquer, si nécessaire, le script référencé dans `docs/database/tidb-private-messaging.sql` après inspection et sauvegarde. Si l'envoi échoue avec `SQLSTATE 1364: Field 'id' doesn't have a default value`, consulter `docs/database/tidb-messages-id-repair.md` : une table `messages` préexistante peut avoir échappé au `CREATE TABLE IF NOT EXISTS` sans recevoir l'attribut `AUTO_INCREMENT`.
 
 ### Galerie de photos des annonces
 
