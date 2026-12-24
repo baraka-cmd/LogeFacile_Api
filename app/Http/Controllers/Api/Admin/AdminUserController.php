@@ -1140,6 +1140,14 @@ class AdminUserController extends Controller
             $admins = User::whereHas('roles', function ($q) {
                 $q->where('name', 'admin');
             })->count();
+            // Rôles métier LogeFacile. Les rôles historiques SHOPPRO restent
+            // exposés séparément pour ne pas casser les anciens clients.
+            $owners = User::whereHas('roles', function ($q) {
+                $q->where('name', 'owner');
+            })->count();
+            $tenants = User::whereHas('roles', function ($q) {
+                $q->where('name', 'tenant');
+            })->count();
             $sellers = User::whereHas('roles', function ($q) {
                 $q->where('name', 'seller');
             })->count();
@@ -1161,6 +1169,8 @@ class AdminUserController extends Controller
                     'banned' => (int) $banned,
                     'admins' => (int) $admins,
                     'staff' => (int) $staff,
+                    'owners' => (int) $owners,
+                    'tenants' => (int) $tenants,
                     'sellers' => (int) $sellers,
                     'clients' => (int) $clients,
                     'new_this_month' => User::where('created_at', '>=', now()->startOfMonth())->count(),
@@ -1192,6 +1202,14 @@ class AdminUserController extends Controller
                 'admin' => User::whereHas('roles', function ($q) {
                     $q->where('name', 'admin');
                 })->count(),
+                // Rôles canoniques LogeFacile.
+                'owner' => User::whereHas('roles', function ($q) {
+                    $q->where('name', 'owner');
+                })->count(),
+                'tenant' => User::whereHas('roles', function ($q) {
+                    $q->where('name', 'tenant');
+                })->count(),
+                // Compatibilité avec les comptes et clients SHOPPRO historiques.
                 'seller' => User::whereHas('roles', function ($q) {
                     $q->where('name', 'seller');
                 })->count(),
