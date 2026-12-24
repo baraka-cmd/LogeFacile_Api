@@ -422,41 +422,68 @@ class ListingApiTest extends TestCase
             ->assertJsonValidationErrors(['photo']);
     }
 
-    public function test_owner_mvp_rejects_a_second_listing_photo_and_keeps_the_main_photo(): void
+    public function test_owner_can_upload_eight_listing_photos_and_the_api_rejects_a_ninth(): void
     {
         Sanctum::actingAs($this->ownerA);
         $listing = Listing::create([
             'owner_id' => $this->ownerA->id,
-            'title' => 'Maison avec une photo principale',
+            'title' => 'Maison avec galerie complète',
             'property_type' => 'house',
             'neighborhood' => 'Himbi',
             'monthly_rent' => 150,
             'currency' => 'USD',
             'bedrooms' => 3,
-            'description' => 'Maison avec une photo principale.',
+            'description' => 'Maison avec une galerie de photos détaillée.',
             'status' => 'draft',
         ]);
 
-        $firstPhotoResponse = $this->post('/api/v1/owner/listings/'.$listing->id.'/photos', [
-            'photo' => UploadedFile::fake()->image('cover.jpg', 800, 600),
-        ])->assertCreated();
-        $firstPhotoId = $firstPhotoResponse->json('data.photos.0.id');
+        for ($position = 0; $position < 8; $position++) {
+            $response = $this->post('/api/v1/owner/listings/'.$listing->id.'/photos', [
+                'photo' => UploadedFile::fake()->image('photo-'.$position.'.jpg', 800, 600),
+            ]);
+            $response->assertCreated();
+            $this->assertDatabaseHas('annonce_images', [
+                'annonce_id' => $listing->id,
+                'position' => $position,
+            ]);
+        }
 
         $this->post('/api/v1/owner/listings/'.$listing->id.'/photos', [
-            'photo' => UploadedFile::fake()->image('living-room.jpg', 800, 600),
+            'photo' => UploadedFile::fake()->image('photo-9.jpg', 800, 600),
         ])->assertUnprocessable()->assertJsonValidationErrors(['photo']);
 
         $this->getJson('/api/v1/owner/listings/'.$listing->id)
             ->assertOk()
-            ->assertJsonCount(1, 'data.photos')
-            ->assertJsonPath('data.photos.0.id', $firstPhotoId);
+            ->assertJsonCount(8, 'data.photos');
 
-        $this->assertDatabaseCount('annonce_images', 1);
-        $this->assertDatabaseHas('annonce_images', [
-            'id' => $firstPhotoId,
-            'annonce_id' => $listing->id,
-            'position' => 0,
+        $this->assertDatabaseCount('annonce_images', 8);
+    }
+
+    public function test_owner_can_publish_listing_after_uploading_multiple_gallery_photos(): void
+    {
+        Sanctum::actingAs($this->ownerA);
+        $listing = Listing::create([
+            'owner_id' => $this->ownerA->id,
+            'title' => 'Villa prête à publier',
+            'property_type' => 'villa',
+            'neighborhood' => 'Himbi',
+            'monthly_rent' => 250,
+            'currency' => 'USD',
+            'bedrooms' => 4,
+            'description' => 'Villa lumineuse avec jardin et plusieurs pièces.',
+            'status' => 'draft',
         ]);
+
+        foreach (['cover.jpg', 'living-room.jpg', 'bedroom.jpg'] as $photo) {
+            $this->post('/api/v1/owner/listings/'.$listing->id.'/photos', [
+                'photo' => UploadedFile::fake()->image($photo, 1200, 800),
+            ])->assertCreated();
+        }
+
+        $this->postJson('/api/v1/owner/listings/'.$listing->id.'/publish')
+            ->assertOk()
+            ->assertJsonPath('data.status', 'published')
+            ->assertJsonCount(3, 'data.photos');
     }
 
     public function test_owner_listing_filters_and_archived_restore_are_scoped(): void
