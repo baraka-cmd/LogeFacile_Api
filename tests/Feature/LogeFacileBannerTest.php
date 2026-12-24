@@ -222,4 +222,44 @@ class LogeFacileBannerTest extends TestCase
             ->assertCreated()
             ->assertJsonPath('data.target.external_url', 'https://example.org/conseils');
     }
+
+    public function test_admin_and_public_banner_resources_return_image_urls(): void
+    {
+        Storage::fake('public');
+        Storage::disk('public')->put('banners/banner-visible.webp', 'image-content');
+
+        $adminRole = Role::create([
+            'name' => 'admin',
+            'display_name' => 'Administrateur',
+            'is_active' => true,
+        ]);
+        $admin = User::factory()->create();
+        $admin->roles()->attach($adminRole);
+
+        Banner::create([
+            'title' => 'Bannière visible',
+            'position' => 'home_top',
+            'target_type' => 'none',
+            'is_active' => true,
+            'image' => 'banners/banner-visible.webp',
+        ]);
+
+        $expectedUrl = Storage::disk('public')->url('banners/banner-visible.webp');
+
+        Sanctum::actingAs($admin);
+        $this->getJson('/api/v1/admin/banners')
+            ->assertOk()
+            ->assertJsonPath('data.0.title', 'Bannière visible')
+            ->assertJsonPath('data.0.image_url', $expectedUrl)
+            ->assertJsonPath('data.0.image', $expectedUrl);
+
+        auth()->forgetGuards();
+        $this->getJson('/api/v1/banners?position=home')
+            ->assertOk()
+            ->assertJsonPath('data.0.title', 'Bannière visible')
+            ->assertJsonPath('data.0.image_url', $expectedUrl)
+            ->assertJsonPath('data.0.image', $expectedUrl);
+    }
+
+
 }
