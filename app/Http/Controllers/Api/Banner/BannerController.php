@@ -9,6 +9,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 class BannerController extends Controller
 {
@@ -118,17 +119,31 @@ class BannerController extends Controller
         $validated = $this->validateBanner($request);
         $this->validateDestination($validated);
 
-        $image = $this->storeImage($request, 'image');
-        $imageMobile = $this->storeImage($request, 'image_mobile');
-        $thumbnail = $this->storeImage($request, 'thumbnail');
+        // Les fichiers sont envoyés avant l'écriture SQL. Si TiDB refuse
+        // l'insertion, supprimer les fichiers déjà déposés pour éviter les orphelins.
+        $storedMedia = [];
 
-        $banner = Banner::create([
-            ...$validated,
-            'image' => $image,
-            'image_mobile' => $imageMobile,
-            'thumbnail' => $thumbnail,
-            'created_by' => $request->user()->id,
-        ]);
+        try {
+            foreach (['image', 'image_mobile', 'thumbnail'] as $field) {
+                $storedMedia[$field] = $this->storeImage($request, $field);
+            }
+
+            $banner = Banner::create([
+                ...$validated,
+                'image' => $storedMedia['image'],
+                'image_mobile' => $storedMedia['image_mobile'],
+                'thumbnail' => $storedMedia['thumbnail'],
+                'created_by' => $request->user()->id,
+            ]);
+        } catch (Throwable $exception) {
+            foreach ($storedMedia as $path) {
+                if ($path) {
+                    $this->media->delete($path);
+                }
+            }
+
+            throw $exception;
+        }
 
         return response()->json([
             'success' => true,
@@ -146,23 +161,38 @@ class BannerController extends Controller
             $validated,
         ));
 
-        if ($request->hasFile('image')) {
-            $old = $banner->image;
-            $validated['image'] = $this->storeImage($request, 'image');
-            if ($old) $this->media->delete($old);
-        }
-        if ($request->hasFile('image_mobile')) {
-            $old = $banner->image_mobile;
-            $validated['image_mobile'] = $this->storeImage($request, 'image_mobile');
-            if ($old) $this->media->delete($old);
-        }
-        if ($request->hasFile('thumbnail')) {
-            $old = $banner->thumbnail;
-            $validated['thumbnail'] = $this->storeImage($request, 'thumbnail');
-            if ($old) $this->media->delete($old);
+        $replacedMedia = [];
+        $newMedia = [];
+
+        foreach (['image', 'image_mobile', 'thumbnail'] as $field) {
+            if (! $request->hasFile($field)) {
+                continue;
+            }
+
+            $replacedMedia[$field] = $banner->{$field};
+            $newMedia[$field] = $this->storeImage($request, $field);
+            $validated[$field] = $newMedia[$field];
         }
 
-        $banner->update($validated);
+        try {
+            $banner->update($validated);
+        } catch (Throwable $exception) {
+            // Préserver les anciennes images si la mise à jour SQL échoue.
+            foreach ($newMedia as $path) {
+                if ($path) {
+                    $this->media->delete($path);
+                }
+            }
+
+            throw $exception;
+        }
+
+        // Ne supprimer les anciennes images qu'après confirmation de l'écriture SQL.
+        foreach ($replacedMedia as $oldPath) {
+            if ($oldPath) {
+                $this->media->delete($oldPath);
+            }
+        }
 
         return response()->json([
             'success' => true,
