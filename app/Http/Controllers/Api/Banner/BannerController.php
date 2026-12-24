@@ -164,20 +164,20 @@ class BannerController extends Controller
         $replacedMedia = [];
         $newMedia = [];
 
-        foreach (['image', 'image_mobile', 'thumbnail'] as $field) {
-            if (! $request->hasFile($field)) {
-                continue;
+        try {
+            foreach (['image', 'image_mobile', 'thumbnail'] as $field) {
+                if (! $request->hasFile($field)) {
+                    continue;
+                }
+
+                $replacedMedia[$field] = $banner->{$field};
+                $newMedia[$field] = $this->storeImage($request, $field);
+                $validated[$field] = $newMedia[$field];
             }
 
-            $replacedMedia[$field] = $banner->{$field};
-            $newMedia[$field] = $this->storeImage($request, $field);
-            $validated[$field] = $newMedia[$field];
-        }
-
-        try {
             $banner->update($validated);
         } catch (Throwable $exception) {
-            // Préserver les anciennes images si la mise à jour SQL échoue.
+            // Préserver les anciennes images si le dépôt ou l'écriture SQL échoue.
             foreach ($newMedia as $path) {
                 if ($path) {
                     $this->media->delete($path);
