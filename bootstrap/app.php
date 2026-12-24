@@ -55,7 +55,10 @@ return Application::configure(basePath: dirname(__DIR__))
             if ($request->is('api/*') || $request->expectsJson()) {
                 return response()->json([
                     'success' => false,
-                    'message' => 'Erreur de validation.',
+                    // Rendre la première cause exploitable par Flutter sans exposer
+                    // de détails internes ni supprimer le tableau complet des erreurs.
+                    'message' => collect($e->errors())->flatten()->first()
+                        ?: 'Erreur de validation.',
                     'errors' => $e->errors(),
                 ], 422);
             }

@@ -23,14 +23,14 @@ return new class extends Migration
             throw new RuntimeException('The jobs table has no id column; its primary key cannot be repaired.');
         }
 
-        $primaryKeyColumns = DB::table('information_schema.statistics')
-            ->where('table_schema', DB::raw('DATABASE()'))
-            ->where('table_name', 'jobs')
-            ->where('index_name', 'PRIMARY')
-            ->orderBy('seq_in_index')
-            ->pluck('column_name')
-            ->map(fn (mixed $column): string => (string) $column)
-            ->all();
+        // SHOW INDEX is portable across MySQL and TiDB. Query Builder's pluck()
+        // against information_schema.statistics is not: column casing differs
+        // between supported database drivers.
+        $indexes = DB::select("SHOW INDEX FROM `jobs` WHERE `Key_name` = 'PRIMARY'");
+        $primaryKeyColumns = array_values(array_filter(array_map(
+            static fn (object $index): string => (string) ($index->Column_name ?? $index->column_name ?? ''),
+            $indexes,
+        )));
 
         if ($primaryKeyColumns === ['id']) {
             return;

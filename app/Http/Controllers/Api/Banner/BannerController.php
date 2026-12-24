@@ -184,6 +184,25 @@ class BannerController extends Controller
 
     private function validateBanner(Request $request, bool $updating = false): array
     {
+        // Les formulaires multipart Flutter sérialisent les booléens en texte.
+        // Normaliser explicitement ces deux champs avant la validation Laravel.
+        foreach (['is_active', 'is_animated'] as $field) {
+            if (! $request->exists($field)) {
+                continue;
+            }
+
+            $value = $request->input($field);
+            if (is_bool($value)) {
+                continue;
+            }
+
+            if ($value === 'true' || $value === '1' || $value === 1) {
+                $request->merge([$field => true]);
+            } elseif ($value === 'false' || $value === '0' || $value === 0) {
+                $request->merge([$field => false]);
+            }
+        }
+
         $required = $updating ? 'sometimes' : 'required';
 
         return $request->validate([
