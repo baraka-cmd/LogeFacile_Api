@@ -19,6 +19,7 @@ class ReadinessEndpointTest extends TestCase
     {
         config(['queue.default' => 'database']);
 
+        Schema::dropIfExists('jobs');
         Schema::create('jobs', function (Blueprint $table): void {
             $table->unsignedBigInteger('id');
         });
