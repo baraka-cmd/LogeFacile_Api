@@ -110,6 +110,16 @@ class User extends Authenticatable
         return $this->hasMany(UserAddress::class);
     }
 
+    public function conversationParticipants()
+    {
+        return $this->hasMany(ConversationParticipant::class);
+    }
+
+    public function sentMessages()
+    {
+        return $this->hasMany(Message::class, 'sender_id');
+    }
+
     public function roles()
     {
         return $this->belongsToMany(Role::class, 'role_user')
