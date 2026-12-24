@@ -25,8 +25,7 @@ class MessageService
         User $sender,
         array $data,
     ): Message {
-        $created = false;
-        $message = DB::transaction(function () use ($conversation, $sender, $data, &$created): Message {
+        $message = DB::transaction(function () use ($conversation, $sender, $data): Message {
             $lockedConversation = Conversation::query()
                 ->whereKey($conversation->id)
                 ->lockForUpdate()
@@ -50,7 +49,6 @@ class MessageService
                 'message_type' => 'text',
                 'idempotency_key' => $data['idempotency_key'],
             ]);
-            $created = true;
 
             $lockedConversation->update([
                 'last_message_id' => $message->id,
@@ -64,9 +62,9 @@ class MessageService
             return $message->load(['sender.profile', 'conversation.participants']);
         });
 
-        if ($created) {
-            $this->notifications->notifyMessageReceived($message);
-        }
+        // Retry notification delivery even when the idempotent message already exists.
+        // NotificationService::createOnce() uses a deduplication key to prevent duplicates.
+        $this->notifications->notifyMessageReceived($message);
 
         return $message;
     }
