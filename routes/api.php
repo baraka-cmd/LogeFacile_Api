@@ -54,6 +54,9 @@ use App\Http\Controllers\Api\Store\StoreController;
 use App\Http\Controllers\Api\Driver\DriverShipmentLocationController;
 use App\Http\Controllers\Api\Owner\OwnerDashboardController;
 use App\Http\Controllers\Api\Visit\VisitController;
+use App\Http\Controllers\Api\Messaging\ConversationController;
+use App\Http\Controllers\Api\Messaging\MessageController;
+use App\Http\Controllers\Api\Messaging\ContactEmailController;
 
 
 
@@ -173,6 +176,21 @@ if (config('legacy.commerce_enabled', false)) {
 // 🔒 ROUTES PROTÉGÉES (AUTHENTIFICATION REQUISE)
 // ============================================
 Route::prefix('v1')->middleware(['auth:sanctum', 'user.active'])->group(function () {
+    // ============ MESSAGERIE PRIVÉE LOCATAIRE–PROPRIÉTAIRE ============
+    Route::prefix('conversations')->middleware('role:owner,tenant,client')->group(function () {
+        Route::get('/', [ConversationController::class, 'index']);
+        Route::post('/', [ConversationController::class, 'start'])->middleware('throttle:20,1');
+        Route::get('/{conversation}', [ConversationController::class, 'show']);
+        Route::patch('/{conversation}/archive', [ConversationController::class, 'archive']);
+        Route::patch('/{conversation}/unarchive', [ConversationController::class, 'unarchive']);
+        Route::patch('/{conversation}/mute', [ConversationController::class, 'mute']);
+        Route::get('/{conversation}/messages/search', [MessageController::class, 'search']);
+        Route::get('/{conversation}/messages', [MessageController::class, 'index']);
+        Route::post('/{conversation}/messages', [MessageController::class, 'store'])->middleware('throttle:30,1');
+        Route::post('/{conversation}/read', [ConversationController::class, 'read']);
+        Route::post('/{conversation}/email', [ContactEmailController::class, 'store'])->middleware('throttle:5,1');
+    });
+
     Route::get('/me/profile-summary', ProfileSummaryController::class)
         ->middleware('role:tenant,client,owner');
     Route::get('/me/preferences', [UserPreferencesController::class, 'show']);
