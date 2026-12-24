@@ -26,7 +26,7 @@ return new class extends Migration
         // SHOW INDEX is portable across MySQL and TiDB. Query Builder's pluck()
         // against information_schema.statistics is not: column casing differs
         // between supported database drivers.
-        $indexes = DB::select("SHOW INDEX FROM \`jobs\` WHERE \`Key_name\` = 'PRIMARY'");
+        $indexes = DB::select("SHOW INDEX FROM `jobs` WHERE `Key_name` = 'PRIMARY'");
         $primaryKeyColumns = array_values(array_filter(array_map(
             static fn (object $index): string => (string) ($index->Column_name ?? $index->column_name ?? ''),
             $indexes,
@@ -47,7 +47,7 @@ return new class extends Migration
         }
 
         $duplicateId = DB::selectOne(
-            'SELECT \`id\` FROM \`jobs\` GROUP BY \`id\` HAVING COUNT(*) > 1 LIMIT 1'
+            'SELECT `id` FROM `jobs` GROUP BY `id` HAVING COUNT(*) > 1 LIMIT 1'
         );
 
         if ($duplicateId !== null) {
@@ -57,7 +57,7 @@ return new class extends Migration
         $version = (string) (DB::selectOne('SELECT VERSION() AS version')->version ?? '');
         $nonclustered = str_contains(strtolower($version), 'tidb') ? ' NONCLUSTERED' : '';
 
-        DB::statement('ALTER TABLE \`jobs\` ADD PRIMARY KEY (\`id\`)'.$nonclustered);
+        DB::statement('ALTER TABLE `jobs` ADD PRIMARY KEY (`id`)'.$nonclustered);
     }
 
     /**
