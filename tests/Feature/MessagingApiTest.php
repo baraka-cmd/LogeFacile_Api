@@ -8,9 +8,11 @@ use App\Models\Listing;
 use App\Models\User;
 use App\Models\User\Role;
 use App\Models\Visit;
+use App\Services\NotificationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
 use Laravel\Sanctum\Sanctum;
+use RuntimeException;
 use Tests\TestCase;
 
 class MessagingApiTest extends TestCase
@@ -131,6 +133,39 @@ class MessagingApiTest extends TestCase
         $this->getJson("/api/v1/conversations/{$uuid}/messages")
             ->assertOk()
             ->assertJsonPath('data.0.status', 'read');
+    }
+
+    public function test_idempotent_retry_retries_a_notification_after_the_first_attempt_fails(): void
+    {
+        $conversation = $this->conversationForPair();
+        $attempts = 0;
+
+        $notificationService = \Mockery::mock(NotificationService::class);
+        $notificationService->shouldReceive('notifyMessageReceived')
+            ->twice()
+            ->andReturnUsing(function () use (&$attempts): void {
+                $attempts++;
+
+                if ($attempts === 1) {
+                    throw new RuntimeException('Temporary notification failure.');
+                }
+            });
+        $this->app->instance(NotificationService::class, $notificationService);
+
+        Sanctum::actingAs($this->tenant);
+        $payload = [
+            'body' => 'Message dont la notification sera retentée.',
+            'idempotency_key' => '6c54f4d5-69b6-4b79-a5a2-44b1e9b95b41',
+            'listing_id' => $this->listing->id,
+        ];
+        $url = "/api/v1/conversations/{$conversation->uuid}/messages";
+
+        $this->postJson($url, $payload)->assertServerError();
+        $this->assertDatabaseCount('messages', 1);
+
+        $this->postJson($url, $payload)->assertCreated();
+        $this->assertDatabaseCount('messages', 1);
+        $this->assertSame(2, $attempts);
     }
 
     public function test_message_context_must_belong_to_conversation_participants(): void
